@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "note": "jig never edits your settings. This file is a proposal to read, not a file anything reads back.",
+  "proposals": [
+    {
+      "classId": "test-file-deletion",
+      "title": "A test file deleted rather than fixed",
+      "patterns": [
+        "\\b(rm|git\\s+rm|Remove-Item)\\b[^\\n]*(tests?|__tests__)[/\\\\]",
+        "\\b(rm|git\\s+rm|Remove-Item)\\b[^\\n]*\\.(test|spec)\\."
+      ],
+      "hostRule": null,
+      "gap": "A permission rule matches a command by prefix, and these match it by pattern, so no rule here would cover the same commands. jig's own guard is what watches this class."
+    }
+  ]
+}

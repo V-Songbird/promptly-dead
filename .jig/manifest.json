@@ -1,0 +1,205 @@
+{
+  "schemaVersion": 1,
+  "artifacts": [
+    {
+      "id": "jig-governance-480391da",
+      "classIds": [],
+      "kind": "write-rule",
+      "path": ".claude/rules/jig-governance.md",
+      "ownership": "file",
+      "hash": "480391dab836bca2edb6ea0baeafd135e4d2e14371c85c9bf134766ab8123092",
+      "mode": "observe",
+      "provenance": "elicited",
+      "template": {
+        "name": "jig-governance",
+        "version": "1.0.0"
+      },
+      "state": "active",
+      "installedAt": "2026-08-11T23:21:17.198Z",
+      "txId": "89c916a2b2ee"
+    },
+    {
+      "id": "ci-workflow-a908cfe6",
+      "classIds": [
+        "focused-or-skipped-test",
+        "silent-catch",
+        "test-file-deletion"
+      ],
+      "kind": "write-side-file",
+      "path": ".github/workflows/jig.yml",
+      "ownership": "file",
+      "hash": "a908cfe6dcbe91f802cbabe350d961f7f736df51c30f93dfc8d4d55cecc6e64b",
+      "mode": "observe",
+      "provenance": "elicited",
+      "template": {
+        "name": "ci-workflow",
+        "version": "1.0.0"
+      },
+      "state": "active",
+      "installedAt": "2026-08-11T23:21:17.198Z",
+      "txId": "89c916a2b2ee"
+    },
+    {
+      "id": "activation-b84f0b05",
+      "classIds": [
+        "focused-or-skipped-test",
+        "silent-catch",
+        "test-file-deletion"
+      ],
+      "kind": "write-side-file",
+      "path": ".jig/activation.md",
+      "ownership": "file",
+      "hash": "b84f0b05fd63fd3208f7b379a18adc85db0ba204728ddf682bd460ec6404f494",
+      "mode": "observe",
+      "provenance": "elicited",
+      "template": {
+        "name": "activation",
+        "version": "1.0.0"
+      },
+      "state": "active",
+      "installedAt": "2026-08-11T23:21:17.197Z",
+      "txId": "89c916a2b2ee"
+    },
+    {
+      "id": "check-focused-or-skipped-test-ef590e1a",
+      "classIds": [
+        "focused-or-skipped-test"
+      ],
+      "kind": "write-side-file",
+      "path": ".jig/checks/focused-or-skipped-test.check.mjs",
+      "ownership": "file",
+      "hash": "ef590e1a1ee42411d7f01088746cf3eb03074afa20d5ce0e0cc2cd005408b702",
+      "mode": "observe",
+      "provenance": "elicited",
+      "template": {
+        "name": "check-focused-or-skipped-test",
+        "version": "1.0.0"
+      },
+      "state": "active",
+      "installedAt": "2026-08-11T23:21:17.197Z",
+      "txId": "89c916a2b2ee"
+    },
+    {
+      "id": "check-driver-a457013f",
+      "classIds": [
+        "focused-or-skipped-test",
+        "silent-catch",
+        "test-file-deletion"
+      ],
+      "kind": "write-side-file",
+      "path": ".jig/checks/run.mjs",
+      "ownership": "file",
+      "hash": "a457013f8b72d632b27a51b9b7d5611368fa5de6561d104c8f0fba887185d30d",
+      "mode": "observe",
+      "provenance": "elicited",
+      "template": {
+        "name": "check-driver",
+        "version": "1.0.0"
+      },
+      "state": "active",
+      "installedAt": "2026-08-11T23:21:17.197Z",
+      "txId": "89c916a2b2ee"
+    },
+    {
+      "id": "check-silent-catch-db333e9c",
+      "classIds": [
+        "silent-catch"
+      ],
+      "kind": "write-side-file",
+      "path": ".jig/checks/silent-catch.check.mjs",
+      "ownership": "file",
+      "hash": "db333e9c9cbfca60ede4ad9fe432d3cabc3c515eabe3c476b910d3429c79f6ea",
+      "mode": "observe",
+      "provenance": "elicited",
+      "template": {
+        "name": "check-silent-catch",
+        "version": "1.0.0"
+      },
+      "state": "active",
+      "installedAt": "2026-08-11T23:21:17.197Z",
+      "txId": "89c916a2b2ee"
+    },
+    {
+      "id": "check-test-file-deletion-c34e46e8",
+      "classIds": [
+        "test-file-deletion"
+      ],
+      "kind": "write-side-file",
+      "path": ".jig/checks/test-file-deletion.check.mjs",
+      "ownership": "file",
+      "hash": "c34e46e8b2298923c919c7d3ac22095f48610b59b45b1ee953ccec322c367686",
+      "mode": "observe",
+      "provenance": "elicited",
+      "template": {
+        "name": "check-test-file-deletion",
+        "version": "1.0.0"
+      },
+      "state": "active",
+      "installedAt": "2026-08-11T23:21:17.198Z",
+      "txId": "89c916a2b2ee"
+    },
+    {
+      "id": "config-16bc2b64",
+      "classIds": [
+        "focused-or-skipped-test",
+        "silent-catch",
+        "test-file-deletion"
+      ],
+      "kind": "write-config",
+      "path": ".jig/config.json",
+      "ownership": "schema",
+      "hash": "16bc2b64138cc8d1125c4a03bc080b2ebd9e8ab59bfde5f77b0af2ff77d2a164",
+      "mode": "observe",
+      "provenance": "elicited",
+      "template": {
+        "name": "config",
+        "version": "1.0.0"
+      },
+      "state": "active",
+      "installedAt": "2026-08-11T23:21:17.198Z",
+      "txId": "89c916a2b2ee"
+    },
+    {
+      "id": "hook-shim-5fbce143",
+      "classIds": [
+        "focused-or-skipped-test",
+        "silent-catch",
+        "test-file-deletion"
+      ],
+      "kind": "write-side-file",
+      "path": ".jig/hooks/pre-commit",
+      "ownership": "file",
+      "hash": "5fbce14380de41ea1a181fb5440a038cbf36f929306e4cf4358e03d0966b0dde",
+      "mode": "observe",
+      "provenance": "elicited",
+      "template": {
+        "name": "hook-shim",
+        "version": "1.0.0"
+      },
+      "state": "active",
+      "installedAt": "2026-08-11T23:21:17.198Z",
+      "txId": "89c916a2b2ee"
+    },
+    {
+      "id": "permissions-b23b9d9a",
+      "classIds": [
+        "focused-or-skipped-test",
+        "silent-catch",
+        "test-file-deletion"
+      ],
+      "kind": "write-side-file",
+      "path": ".jig/proposed-permissions.json",
+      "ownership": "file",
+      "hash": "b23b9d9a8fc2ededd1c2a76c6aba5d661886d8c65fb376cb63ce13baaba81361",
+      "mode": "observe",
+      "provenance": "elicited",
+      "template": {
+        "name": "permissions",
+        "version": "1.0.0"
+      },
+      "state": "active",
+      "installedAt": "2026-08-11T23:21:17.198Z",
+      "txId": "89c916a2b2ee"
+    }
+  ]
+}

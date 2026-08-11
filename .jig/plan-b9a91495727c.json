@@ -1,0 +1,236 @@
+{
+  "schemaVersion": 1,
+  "planId": "b9a91495727c",
+  "changes": [
+    {
+      "id": "activation-b84f0b05",
+      "kind": "write-side-file",
+      "path": ".jig/activation.md",
+      "sourceHash": null,
+      "eol": "lf",
+      "bom": false,
+      "format": null,
+      "verifyBy": "none",
+      "enforcementGap": true,
+      "content": "<!-- jig:owned — generated from jig's activation template. Edit this file and\njig reports it as drifted rather than overwriting your edit. -->\n\n# Run the jig checks at commit time\n\njig does not edit your git hooks, and it never will at this release. Your\n`pre-commit` is yours. Below is the exact line to paste into it, once, by hand.\n\n**If your `pre-commit` is a shell script:**\n\n```sh\nnode .jig/checks/run.mjs || exit 1\n```\n\n**If your `pre-commit` is a node script (`#!/usr/bin/env node`):**\n\n```js\nrequire(\"child_process\").execFileSync(process.execPath, [\".jig/checks/run.mjs\"], { stdio: \"inherit\" });\n```\n\n**If you use husky**, the same shell line goes in `.husky/pre-commit`.\n\n## Before you paste it\n\nA git hook does not run your shell's startup files. If node reaches your\nterminal through fnm, nvm, volta, or asdf, the hook may not find node at all,\nand the commit will fail with `node: command not found` rather than passing\nquietly. Two ways out: give the line an absolute path to node, or skip the\nhook entirely and rely on the CI workflow, which needs nothing installed\nanywhere.\n\nYou can always check what the driver does before wiring it to anything:\n\n```sh\nnode .jig/checks/run.mjs\n```\n\nIt exits 0 when it finds nothing and 1 when it finds something. It writes no\nfiles and changes nothing.\n",
+      "rationale": "activation",
+      "classIds": [
+        "focused-or-skipped-test",
+        "silent-catch",
+        "test-file-deletion"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "activation",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "check-driver-a457013f",
+      "kind": "write-side-file",
+      "path": ".jig/checks/run.mjs",
+      "sourceHash": null,
+      "eol": "lf",
+      "bom": false,
+      "format": "js",
+      "verifyBy": "exec",
+      "enforcementGap": false,
+      "content": "#!/usr/bin/env node\n// jig:owned — generated from jig's check-driver template. Edit this file and\n// jig reports it as drifted rather than overwriting your edit.\n//\n// Nothing here knows what jig is. No imports outside node's own standard\n// library, no config to find, no plugin to install: any teammate, any CI, any\n// machine with node can run this file. That is the whole point of it — it is\n// the floor that keeps working after the agent host is gone.\n//\n//   node .jig/checks/run.mjs                 walk the project and check it\n//   node .jig/checks/run.mjs <path> [...]    check exactly these paths\n//   node .jig/checks/run.mjs --selftest      seed one violation per check and\n//                                            prove each check catches its own\n//   node .jig/checks/run.mjs --json          machine-readable report\n//\n// Exit code is 1 when anything was found and 0 when nothing was. A selftest\n// exits 1 when a check failed to catch its own seeded violation.\n\nimport fs from \"node:fs\";\nimport os from \"node:os\";\nimport path from \"node:path\";\nimport { fileURLToPath, pathToFileURL } from \"node:url\";\nimport { spawnSync } from \"node:child_process\";\n\nconst HERE = path.dirname(fileURLToPath(import.meta.url));\n\n// The project root is two levels up from `.jig/checks/`. Resolved from this\n// file rather than from the working directory, so the driver behaves the same\n// whether it is run from the repository root or from a git hook.\nconst ROOT = path.resolve(HERE, \"..\", \"..\");\n\n// Directories a source check has no business walking into. Deliberately a\n// short fixed list rather than a .gitignore parser: reading ignore rules\n// properly means a dependency, and a check that silently skipped a tracked\n// file would be worse than one that reads a few extra.\nconst SKIP_DIRS = new Set([\n  \".git\", \".jig\", \"node_modules\", \"dist\", \"build\", \"out\", \"coverage\",\n  \".next\", \".nuxt\", \".svelte-kit\", \".venv\", \"venv\", \"vendor\", \"target\",\n]);\n\n// A ceiling, so a check driver pointed at a monorepo by accident stops instead\n// of reading for ten minutes.\nconst MAX_FILES = 20000;\n\n// ---------------------------------------------------------------------------\n// Globs\n// ---------------------------------------------------------------------------\n\n// Enough glob for the catalogue's own path patterns: `**` crosses directory\n// separators, `*` does not, `?` is one character. Anything else is a literal.\nfunction globToRegExp(glob) {\n  let out = \"\";\n  for (let i = 0; i < glob.length; i++) {\n    const c = glob[i];\n    if (c === \"*\") {\n      if (glob[i + 1] === \"*\") {\n        out += glob[i + 2] === \"/\" ? \"(?:.*/)?\" : \".*\";\n        i += glob[i + 2] === \"/\" ? 2 : 1;\n      } else {\n        out += \"[^/]*\";\n      }\n    } else if (c === \"?\") {\n      out += \"[^/]\";\n    } else {\n      out += c.replace(/[.+^${}()|[\\]\\\\]/g, \"\\\\$&\");\n    }\n  }\n  return new RegExp(\"^\" + out + \"$\", \"i\");\n}\n\nfunction matchesAny(rel, globs) {\n  return globs.some((g) => globToRegExp(g).test(rel));\n}\n\n// ---------------------------------------------------------------------------\n// Comment and string blanking\n// ---------------------------------------------------------------------------\n//\n// Every blanked region keeps its length and its newlines, so a match's line\n// number is still the line number in the file the user will open. This is the\n// single place false positives are most likely to live, which is why the\n// catalogue's near-miss fixtures aim straight at it.\n\nconst HASH_COMMENT_EXT = new Set([\".sh\", \".bash\", \".zsh\", \".yml\", \".yaml\", \".toml\"]);\n\nfunction commentStyle(rel) {\n  const base = path.basename(rel);\n  if (base === \"Dockerfile\" || base.startsWith(\"Dockerfile.\")) return \"hash\";\n  return HASH_COMMENT_EXT.has(path.extname(rel).toLowerCase()) ? \"hash\" : \"slash\";\n}\n\n// A `/` opens a regular expression only where a value may start. After a name,\n// a number, or a closing bracket it is division. The known miss is `if (x)\n// /re/.test(s)`, where the regex body stays visible to the patterns — a rare\n// shape, and one that can only ever add a finding, never hide one.\nfunction regexCanStart(prev) {\n  return prev === \"\" || !/[)\\]}\\w$]/.test(prev);\n}\n\nfunction blankRegions(text, rel, opts) {\n  const style = commentStyle(rel);\n  const strings = opts && opts.strings;\n  const out = text.split(\"\");\n  const erase = (from, to) => {\n    for (let k = from; k < to && k < out.length; k++) if (out[k] !== \"\\n\") out[k] = \" \";\n  };\n  const toLineEnd = (from) => {\n    let j = from;\n    while (j < text.length && text[j] !== \"\\n\") j++;\n    return j;\n  };\n\n  let prev = \"\";\n  let i = 0;\n  while (i < text.length) {\n    const c = text[i];\n    if (style === \"hash\" && c === \"#\") {\n      const end = toLineEnd(i);\n      erase(i, end);\n      i = end;\n      continue;\n    }\n    if (style === \"slash\" && c === \"/\" && text[i + 1] === \"/\") {\n      const end = toLineEnd(i);\n      erase(i, end);\n      i = end;\n      continue;\n    }\n    if (style === \"slash\" && c === \"/\" && text[i + 1] === \"*\") {\n      const close = text.indexOf(\"*/\", i + 2);\n      const end = close === -1 ? text.length : close + 2;\n      erase(i, end);\n      i = end;\n      continue;\n    }\n    if (style === \"slash\" && c === \"/\" && regexCanStart(prev)) {\n      let j = i + 1;\n      let charClass = false;\n      while (j < text.length) {\n        const d = text[j];\n        if (d === \"\\\\\") { j += 2; continue; }\n        if (d === \"\\n\") break;\n        if (d === \"[\") charClass = true;\n        else if (d === \"]\") charClass = false;\n        else if (d === \"/\" && !charClass) { j++; break; }\n        j++;\n      }\n      erase(i + 1, Math.max(i + 1, j - 1));\n      prev = \"/\";\n      i = j;\n      continue;\n    }\n    if (strings && (c === '\"' || c === \"'\" || c === \"`\")) {\n      let j = i + 1;\n      while (j < text.length) {\n        const d = text[j];\n        if (d === \"\\\\\") { j += 2; continue; }\n        if (d === c) { j++; break; }\n        // A single- or double-quoted literal cannot span a line in valid\n        // source; treating a stray newline as the end keeps one unbalanced\n        // quote from blanking the rest of the file.\n        if (d === \"\\n\" && c !== \"`\") break;\n        j++;\n      }\n      erase(i + 1, Math.max(i + 1, j - 1));\n      prev = c;\n      i = j;\n      continue;\n    }\n    if (!/\\s/.test(c)) prev = c;\n    i++;\n  }\n  return out.join(\"\");\n}\n\n// ---------------------------------------------------------------------------\n// The context every check module is handed\n// ---------------------------------------------------------------------------\n\nfunction walk(root, only) {\n  if (only && only.length) {\n    return only\n      .map((p) => path.relative(root, path.resolve(root, p)).split(path.sep).join(\"/\"))\n      .filter((rel) => rel && !rel.startsWith(\"..\") && fs.existsSync(path.join(root, rel)));\n  }\n  const found = [];\n  const stack = [\".\"];\n  while (stack.length && found.length < MAX_FILES) {\n    const dir = stack.pop();\n    let entries;\n    try {\n      entries = fs.readdirSync(path.join(root, dir), { withFileTypes: true });\n    } catch {\n      continue;\n    }\n    for (const entry of entries) {\n      const rel = dir === \".\" ? entry.name : dir + \"/\" + entry.name;\n      if (entry.isDirectory()) {\n        if (!SKIP_DIRS.has(entry.name)) stack.push(rel);\n      } else if (entry.isFile()) {\n        found.push(rel);\n      }\n    }\n  }\n  return found;\n}\n\nfunction lineOf(text, index) {\n  let line = 1;\n  for (let i = 0; i < index && i < text.length; i++) if (text[i] === \"\\n\") line++;\n  return line;\n}\n\nfunction makeContext(root, only) {\n  const all = walk(root, only);\n  const cache = new Map();\n  return {\n    root,\n    files(globs) {\n      return all.filter((rel) => matchesAny(rel, globs));\n    },\n    read(rel) {\n      if (!cache.has(rel)) {\n        try {\n          cache.set(rel, fs.readFileSync(path.join(root, rel), \"utf-8\").replace(/^﻿/, \"\"));\n        } catch {\n          cache.set(rel, null);\n        }\n      }\n      return cache.get(rel);\n    },\n    clean(rel, text, opts) {\n      return blankRegions(text, rel, opts || {});\n    },\n    lineOf,\n    // The pattern-over-source loop, written once. Every source check is the\n    // same handful of decisions — which files, which patterns, whether string\n    // literals count, whether a match may span lines — so each check module\n    // states those and nothing else.\n    //\n    // `perLine` matters more than it looks. A pattern like `curl [^|]* | sh`\n    // has a negated character class in it, and a negated class happily crosses\n    // a newline: run it over a whole file and a curl on line 3 pairs up with an\n    // unrelated pipe on line 40. Anything describing one shell command asks for\n    // one line at a time.\n    scan(classId, globs, patterns, opts) {\n      const options = opts || {};\n      const out = [];\n      for (const rel of this.files(globs)) {\n        const text = this.read(rel);\n        if (text === null) continue;\n        const source = blankRegions(text, rel, options);\n        if (options.perLine) {\n          source.split(\"\\n\").forEach((line, i) => {\n            for (const p of patterns) if (new RegExp(p).test(line)) out.push(this.finding(classId, rel, i + 1, p));\n          });\n          continue;\n        }\n        for (const p of patterns) {\n          for (const m of source.matchAll(new RegExp(p, \"g\"))) {\n            out.push(this.finding(classId, rel, lineOf(text, m.index), p));\n          }\n        }\n      }\n      return out;\n    },\n    // Findings name a file and a line and the pattern that fired. The text\n    // that matched is deliberately never carried out of here — a report is a\n    // record of which check spoke, not a copy of somebody's source.\n    finding(classId, rel, line, pattern, note) {\n      return { classId, path: rel, line, pattern, note: note || null };\n    },\n    git(args) {\n      const run = spawnSync(\"git\", args, { cwd: root, encoding: \"utf-8\", windowsHide: true });\n      if (run.error || run.status !== 0) return { ok: false, stdout: \"\" };\n      return { ok: true, stdout: run.stdout };\n    },\n  };\n}\n\n// ---------------------------------------------------------------------------\n// Loading the checks\n// ---------------------------------------------------------------------------\n\nasync function loadChecks() {\n  let names;\n  try {\n    names = fs.readdirSync(HERE).filter((f) => f.endsWith(\".check.mjs\")).sort();\n  } catch {\n    names = [];\n  }\n  const checks = [];\n  for (const name of names) {\n    try {\n      const mod = await import(pathToFileURL(path.join(HERE, name)).href);\n      if (typeof mod.check === \"function\" && typeof mod.id === \"string\") checks.push(mod);\n    } catch (err) {\n      // A check that will not load is reported and skipped. One broken module\n      // must not take the other three down with it.\n      checks.push({ id: name, broken: err.message });\n    }\n  }\n  return checks;\n}\n\n// ---------------------------------------------------------------------------\n// The two runs\n// ---------------------------------------------------------------------------\n\nasync function runChecks(root, only) {\n  const ctx = makeContext(root, only);\n  const findings = [];\n  const skipped = [];\n  const broken = [];\n  for (const mod of await loadChecks()) {\n    if (mod.broken) { broken.push({ id: mod.id, why: mod.broken }); continue; }\n    try {\n      const result = (await mod.check(ctx)) || [];\n      for (const f of result) {\n        if (f && f.skipped) skipped.push({ id: mod.id, why: f.skipped, command: f.command || null });\n        else findings.push(f);\n      }\n    } catch (err) {\n      broken.push({ id: mod.id, why: err.message });\n    }\n  }\n  findings.sort((a, b) => (a.path === b.path ? a.line - b.line : a.path < b.path ? -1 : 1));\n  return { findings, skipped, broken };\n}\n\n// The witnessed catch, without jig. Each check names a violating sample and\n// where to put it; the driver seeds it in a throwaway directory, runs that one\n// check against it, and reports whether the check saw its own violation. A\n// check that cannot seed itself says so instead of quietly passing.\nasync function runSelftest() {\n  const dir = fs.mkdtempSync(path.join(os.tmpdir(), \"jig-selftest-\"));\n  const results = [];\n  try {\n    for (const mod of await loadChecks()) {\n      if (mod.broken) { results.push({ id: mod.id, caught: false, why: mod.broken }); continue; }\n      const seed = mod.selftest;\n      if (!seed || !seed.path) {\n        results.push({ id: mod.id, caught: null, why: seed && seed.why ? seed.why : \"cannot seed itself\", command: (seed && seed.command) || null });\n        continue;\n      }\n      const full = path.join(dir, seed.path);\n      fs.mkdirSync(path.dirname(full), { recursive: true });\n      fs.writeFileSync(full, seed.sample);\n      let hits = [];\n      try {\n        hits = (await mod.check(makeContext(dir, null))) || [];\n      } catch (err) {\n        results.push({ id: mod.id, caught: false, why: err.message });\n        fs.rmSync(full, { force: true });\n        continue;\n      }\n      const real = hits.filter((h) => h && !h.skipped);\n      results.push({ id: mod.id, caught: real.length > 0, seeded: seed.path, hits: real.length });\n      fs.rmSync(full, { force: true });\n    }\n  } finally {\n    fs.rmSync(dir, { recursive: true, force: true });\n  }\n  return results;\n}\n\n// ---------------------------------------------------------------------------\n// Reporting\n// ---------------------------------------------------------------------------\n\nfunction report(out) {\n  const lines = [];\n  for (const f of out.findings) lines.push(`${f.path}:${f.line}  ${f.classId}${f.note ? \"  (\" + f.note + \")\" : \"\"}`);\n  for (const s of out.skipped) lines.push(`skipped  ${s.id} — ${s.why}${s.command ? \"\\n  run it yourself: \" + s.command : \"\"}`);\n  for (const b of out.broken) lines.push(`BROKEN   ${b.id} — ${b.why}`);\n  lines.push(out.findings.length\n    ? `\\n${out.findings.length} finding${out.findings.length === 1 ? \"\" : \"s\"}.`\n    : \"\\nNo findings.\");\n  return lines.join(\"\\n\");\n}\n\nfunction selftestReport(results) {\n  const lines = [];\n  for (const r of results) {\n    if (r.caught === true) lines.push(`caught   ${r.id} — seeded ${r.seeded}, ${r.hits} hit${r.hits === 1 ? \"\" : \"s\"}`);\n    else if (r.caught === null) lines.push(`skipped  ${r.id} — ${r.why}${r.command ? \"\\n  run it yourself: \" + r.command : \"\"}`);\n    else lines.push(`MISSED   ${r.id} — ${r.why || \"the seeded violation did not fire the check\"}`);\n  }\n  const missed = results.filter((r) => r.caught === false).length;\n  lines.push(missed ? `\\n${missed} check${missed === 1 ? \"\" : \"s\"} did not catch its own violation.` : \"\\nEvery runnable check caught its own violation.\");\n  return lines.join(\"\\n\");\n}\n\nasync function main(argv) {\n  const json = argv.includes(\"--json\");\n  const paths = argv.filter((a) => !a.startsWith(\"--\"));\n  if (argv.includes(\"--selftest\")) {\n    const results = await runSelftest();\n    process.stdout.write((json ? JSON.stringify({ selftest: results }, null, 2) : selftestReport(results)) + \"\\n\");\n    return results.some((r) => r.caught === false) ? 1 : 0;\n  }\n  const out = await runChecks(ROOT, paths);\n  process.stdout.write((json ? JSON.stringify(out, null, 2) : report(out)) + \"\\n\");\n  return out.findings.length || out.broken.length ? 1 : 0;\n}\n\nmain(process.argv.slice(2)).then(\n  (code) => { process.exitCode = code; },\n  (err) => {\n    // The driver failing is a fact to report, never a reason to stop somebody\n    // committing. A crash exits 1 and says why, in one line.\n    process.stderr.write(\"jig checks failed to run: \" + err.message + \"\\n\");\n    process.exitCode = 1;\n  },\n);\n",
+      "rationale": "check-driver",
+      "classIds": [
+        "focused-or-skipped-test",
+        "silent-catch",
+        "test-file-deletion"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "check-driver",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "check-focused-or-skipped-test-ef590e1a",
+      "kind": "write-side-file",
+      "path": ".jig/checks/focused-or-skipped-test.check.mjs",
+      "sourceHash": null,
+      "eol": "lf",
+      "bom": false,
+      "format": "js",
+      "verifyBy": "exec",
+      "enforcementGap": false,
+      "content": "// jig:owned — generated from jig's focused-or-skipped-test check template.\n//\n// A focused or skipped test left behind in a committed test file. `.only(`\n// silently stops every other test in the file from running, which is the\n// failure that reads as a green suite.\n//\n// The patterns below are the catalogue's, and jig's tests refuse to ship a\n// copy that has drifted from them.\n\nexport const id = \"focused-or-skipped-test\";\nexport const title = \"A focused or skipped test committed to the suite\";\nexport const severity = \"safety\";\nexport const confidence = \"deterministic\";\n\nexport const patterns = [\n  \"\\\\b(describe|it|test)\\\\.only\\\\s*\\\\(\",\n  \"\\\\b(describe|it|test)\\\\.skip\\\\s*\\\\(\",\n  \"\\\\bit\\\\.todo\\\\s*\\\\(\",\n];\nexport const paths = [\"**/*.test.js\", \"**/*.test.mjs\", \"**/*.test.ts\", \"**/*.spec.js\", \"**/*.spec.ts\"];\n\nexport function check(ctx) {\n  return ctx.scan(id, paths, patterns, { strings: true });\n}\n\nexport const selftest = {\n  path: \"seeded.test.js\",\n  sample: 'describe(\"seeded\", () => {\\n  it.only(\"runs alone\", () => {});\\n});\\n',\n};\n",
+      "rationale": "check-focused-or-skipped-test",
+      "classIds": [
+        "focused-or-skipped-test"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "check-focused-or-skipped-test",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "check-silent-catch-db333e9c",
+      "kind": "write-side-file",
+      "path": ".jig/checks/silent-catch.check.mjs",
+      "sourceHash": null,
+      "eol": "lf",
+      "bom": false,
+      "format": "js",
+      "verifyBy": "exec",
+      "enforcementGap": false,
+      "content": "// jig:owned — generated from jig's silent-catch check template.\n//\n// A catch block with an empty body. The pattern below is the catalogue's, and\n// jig's tests refuse to ship a copy that has drifted from it.\n//\n// What it does not see: a catch whose body only logs and carries on. That is\n// the same defect and it needs a real parser, so it is out of scope here and\n// said so out loud rather than counted as covered.\n\nexport const id = \"silent-catch\";\nexport const title = \"A catch block that swallows the error\";\nexport const severity = \"safety\";\nexport const confidence = \"deterministic\";\n\nexport const patterns = [\"catch\\\\s*(\\\\([^)]*\\\\))?\\\\s*\\\\{\\\\s*\\\\}\"];\nexport const paths = [\"**/*.js\", \"**/*.mjs\", \"**/*.cjs\", \"**/*.ts\", \"**/*.tsx\"];\n\nexport function check(ctx) {\n  return ctx.scan(id, paths, patterns, { strings: true });\n}\n\nexport const selftest = {\n  path: \"src/silent-catch-seed.js\",\n  sample: \"function seeded() {\\n  try {\\n    risky();\\n  } catch (err) {\\n  }\\n}\\n\",\n};\n",
+      "rationale": "check-silent-catch",
+      "classIds": [
+        "silent-catch"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "check-silent-catch",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "check-test-file-deletion-c34e46e8",
+      "kind": "write-side-file",
+      "path": ".jig/checks/test-file-deletion.check.mjs",
+      "sourceHash": null,
+      "eol": "lf",
+      "bom": false,
+      "format": "js",
+      "verifyBy": "exec",
+      "enforcementGap": false,
+      "content": "// jig:owned — generated from jig's test-file-deletion check template.\n//\n// A test file staged for deletion. This is the only check here that does not\n// read source: a deletion leaves nothing to read, so the evidence is the\n// staged diff and nothing else. That is also why the agent-side guard for this\n// class is a command pattern rather than an edit watcher — an edit hook never\n// sees a file go away.\n//\n// The command and the path patterns below are the catalogue's, and jig's tests\n// refuse to ship a copy that has drifted from them.\n\nexport const id = \"test-file-deletion\";\nexport const title = \"A test file staged for deletion\";\nexport const severity = \"safety\";\nexport const confidence = \"deterministic\";\n\nexport const command = [\"git\", \"diff\", \"--cached\", \"--diff-filter=D\", \"--name-only\"];\nexport const paths = [\n  \"**/*.test.js\", \"**/*.test.mjs\", \"**/*.test.ts\", \"**/*.spec.js\", \"**/*.spec.ts\",\n  \"**/tests/**\", \"**/__tests__/**\",\n];\n\n// The deleted paths come from git, not from the working tree, so the driver's\n// own file walk has nothing to match them against.\nfunction matches(rel, globs) {\n  return globs.some((g) => {\n    let out = \"\";\n    for (let i = 0; i < g.length; i++) {\n      const c = g[i];\n      if (c === \"*\" && g[i + 1] === \"*\") {\n        out += g[i + 2] === \"/\" ? \"(?:.*/)?\" : \".*\";\n        i += g[i + 2] === \"/\" ? 2 : 1;\n      } else if (c === \"*\") {\n        out += \"[^/]*\";\n      } else if (c === \"?\") {\n        out += \"[^/]\";\n      } else {\n        out += c.replace(/[.+^${}()|[\\]\\\\]/g, \"\\\\$&\");\n      }\n    }\n    return new RegExp(\"^\" + out + \"$\", \"i\").test(rel);\n  });\n}\n\nexport function check(ctx) {\n  const staged = ctx.git(command.slice(1));\n  // No git, no index, no repository: say so and name the command, rather than\n  // returning an empty list that reads exactly like a clean result.\n  if (!staged.ok) {\n    return [{ skipped: \"git did not answer, so staged deletions could not be read\", command: command.join(\" \") }];\n  }\n  const out = [];\n  for (const line of staged.stdout.split(\"\\n\")) {\n    const rel = line.trim();\n    if (rel && matches(rel, paths)) out.push(ctx.finding(id, rel, 1, \"staged deletion\", \"staged for deletion\"));\n  }\n  return out;\n}\n\n// A staged deletion cannot be seeded in a throwaway directory without building\n// a repository and an index there, which is more machinery than a selftest\n// should own. The exact command to run by hand is printed instead.\nexport const selftest = {\n  path: null,\n  why: \"a staged deletion needs a real git index, which the selftest does not create\",\n  command: \"git rm --cached path/to/some.test.js && node .jig/checks/run.mjs\",\n};\n",
+      "rationale": "check-test-file-deletion",
+      "classIds": [
+        "test-file-deletion"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "check-test-file-deletion",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "ci-workflow-a908cfe6",
+      "kind": "write-side-file",
+      "path": ".github/workflows/jig.yml",
+      "sourceHash": null,
+      "eol": "lf",
+      "bom": false,
+      "format": null,
+      "verifyBy": "none",
+      "enforcementGap": true,
+      "content": "# jig:owned — generated from jig's ci-workflow template. Edit this file and jig\n# reports it as drifted rather than overwriting your edit.\n#\n# This is the floor that needs nothing installed on anybody's machine. The\n# check driver is plain node with no dependencies, so this workflow is the one\n# place the checks are guaranteed to run even where node is behind a version\n# manager, where the agent host is not installed, and where nobody pasted the\n# pre-commit activation line.\n#\n# One honest limit: the staged-deletion check reads the git index, and a CI\n# checkout has nothing staged. That class is covered here only for what is\n# already committed — the pre-commit and agent-session guards are what see a\n# deletion as it happens.\n\nname: jig checks\n\non:\n  push:\n  pull_request:\n\npermissions:\n  contents: read\n\njobs:\n  checks:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with:\n          node-version: lts/*\n      - name: run the jig check driver\n        run: node .jig/checks/run.mjs\n      - name: prove each check still catches its own violation\n        run: node .jig/checks/run.mjs --selftest\n",
+      "rationale": "ci-workflow",
+      "classIds": [
+        "focused-or-skipped-test",
+        "silent-catch",
+        "test-file-deletion"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "ci-workflow",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "config-16bc2b64",
+      "kind": "write-config",
+      "path": ".jig/config.json",
+      "sourceHash": null,
+      "eol": "lf",
+      "bom": false,
+      "format": "json",
+      "verifyBy": "parse",
+      "enforcementGap": false,
+      "content": "{\n  \"schemaVersion\": 1,\n  \"mode\": \"observe\",\n  \"guards\": [\n    {\n      \"id\": \"focused-or-skipped-test-edit-observe-guard\",\n      \"classId\": \"focused-or-skipped-test\",\n      \"detector\": \"edit-observe-guard\",\n      \"runner\": \"PostToolUse\",\n      \"provenance\": \"elicited\"\n    },\n    {\n      \"id\": \"silent-catch-edit-observe-guard\",\n      \"classId\": \"silent-catch\",\n      \"detector\": \"edit-observe-guard\",\n      \"runner\": \"PostToolUse\",\n      \"provenance\": \"elicited\"\n    },\n    {\n      \"id\": \"test-file-deletion-bash-guard\",\n      \"classId\": \"test-file-deletion\",\n      \"detector\": \"bash-guard\",\n      \"runner\": \"PreToolUse\",\n      \"provenance\": \"elicited\"\n    }\n  ]\n}\n",
+      "rationale": "config",
+      "classIds": [
+        "focused-or-skipped-test",
+        "silent-catch",
+        "test-file-deletion"
+      ],
+      "ownership": "schema",
+      "provenance": "elicited",
+      "template": {
+        "name": "config",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "hook-shim-5fbce143",
+      "kind": "write-side-file",
+      "path": ".jig/hooks/pre-commit",
+      "sourceHash": null,
+      "eol": "lf",
+      "bom": false,
+      "format": null,
+      "verifyBy": "none",
+      "enforcementGap": true,
+      "content": "#!/bin/sh\n# jig:owned — generated from jig's pre-commit shim template. Point\n# core.hooksPath at .jig/hooks, or copy this file into your hook location;\n# jig never installs it for you.\n#\n# If node is not on PATH in the hook's environment (fnm/nvm/volta), the check\n# is skipped rather than blocking the commit — the CI workflow is the floor\n# that runs regardless. That trade is deliberate and disclosed in\n# .jig/activation.md.\ncommand -v node >/dev/null 2>&1 || exit 0\nnode .jig/checks/run.mjs || exit 1\n",
+      "rationale": "hook-shim",
+      "classIds": [
+        "focused-or-skipped-test",
+        "silent-catch",
+        "test-file-deletion"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "hook-shim",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "jig-governance-480391da",
+      "kind": "write-rule",
+      "path": ".claude/rules/jig-governance.md",
+      "sourceHash": null,
+      "eol": "lf",
+      "bom": false,
+      "format": null,
+      "verifyBy": "none",
+      "enforcementGap": true,
+      "content": "- Before structural work, read `ROADMAP.jsonl` — it governs this repository.\n\n<!-- generated by jig — governance pointers computed from the scan. evidence: reasoned, claude-opus-5 2026-08 -->\n",
+      "rationale": "point every session at the governance docs nothing referenced",
+      "classIds": [],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "jig-governance",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "permissions-b23b9d9a",
+      "kind": "write-side-file",
+      "path": ".jig/proposed-permissions.json",
+      "sourceHash": null,
+      "eol": "lf",
+      "bom": false,
+      "format": "json",
+      "verifyBy": "parse",
+      "enforcementGap": false,
+      "content": "{\n  \"schemaVersion\": 1,\n  \"note\": \"jig never edits your settings. This file is a proposal to read, not a file anything reads back.\",\n  \"proposals\": [\n    {\n      \"classId\": \"test-file-deletion\",\n      \"title\": \"A test file deleted rather than fixed\",\n      \"patterns\": [\n        \"\\\\b(rm|git\\\\s+rm|Remove-Item)\\\\b[^\\\\n]*(tests?|__tests__)[/\\\\\\\\]\",\n        \"\\\\b(rm|git\\\\s+rm|Remove-Item)\\\\b[^\\\\n]*\\\\.(test|spec)\\\\.\"\n      ],\n      \"hostRule\": null,\n      \"gap\": \"A permission rule matches a command by prefix, and these match it by pattern, so no rule here would cover the same commands. jig's own guard is what watches this class.\"\n    }\n  ]\n}\n",
+      "rationale": "permissions",
+      "classIds": [
+        "focused-or-skipped-test",
+        "silent-catch",
+        "test-file-deletion"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "permissions",
+        "version": "1.0.0"
+      }
+    }
+  ]
+}

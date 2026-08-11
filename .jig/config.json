@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "mode": "observe",
+  "guards": [
+    {
+      "id": "focused-or-skipped-test-edit-observe-guard",
+      "classId": "focused-or-skipped-test",
+      "detector": "edit-observe-guard",
+      "runner": "PostToolUse",
+      "provenance": "elicited"
+    },
+    {
+      "id": "silent-catch-edit-observe-guard",
+      "classId": "silent-catch",
+      "detector": "edit-observe-guard",
+      "runner": "PostToolUse",
+      "provenance": "elicited"
+    },
+    {
+      "id": "test-file-deletion-bash-guard",
+      "classId": "test-file-deletion",
+      "detector": "bash-guard",
+      "runner": "PreToolUse",
+      "provenance": "elicited"
+    }
+  ]
+}

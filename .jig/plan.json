@@ -1,0 +1,304 @@
+{
+  "schemaVersion": 1,
+  "kind": "review",
+  "planId": "b9a91495727c",
+  "provenance": "elicited",
+  "mode": "observe",
+  "actors": [
+    "human-editor",
+    "human-ci",
+    "claude-session",
+    "codex-session"
+  ],
+  "selection": [
+    "focused-or-skipped-test",
+    "silent-catch",
+    "test-file-deletion"
+  ],
+  "rows": [
+    {
+      "classId": "focused-or-skipped-test",
+      "title": "A focused or skipped test left in the suite",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "provenance": "elicited",
+      "enforcementGap": false,
+      "floorCleared": true,
+      "cells": {
+        "human-editor": {
+          "grade": "DET",
+          "lever": "check-driver",
+          "artifact": ".jig/checks/focused-or-skipped-test.check.mjs",
+          "ceiling": null,
+          "armable": null,
+          "why": null
+        },
+        "human-ci": {
+          "grade": "DET",
+          "lever": "ci-workflow",
+          "artifact": ".github/workflows/jig.yml",
+          "ceiling": null,
+          "armable": null,
+          "why": null
+        },
+        "claude-session": {
+          "grade": "DET",
+          "lever": "edit-observe-guard",
+          "artifact": "focused-or-skipped-test-edit-observe-guard",
+          "ceiling": null,
+          "armable": true,
+          "why": null
+        },
+        "codex-session": {
+          "grade": "GAP",
+          "lever": "agents-region",
+          "artifact": null,
+          "ceiling": null,
+          "armable": null,
+          "why": "this plan writes no agents-region artifact for focused-or-skipped-test"
+        }
+      }
+    },
+    {
+      "classId": "silent-catch",
+      "title": "A catch block that swallows the error",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "provenance": "elicited",
+      "enforcementGap": false,
+      "floorCleared": true,
+      "cells": {
+        "human-editor": {
+          "grade": "DET",
+          "lever": "check-driver",
+          "artifact": ".jig/checks/silent-catch.check.mjs",
+          "ceiling": null,
+          "armable": null,
+          "why": null
+        },
+        "human-ci": {
+          "grade": "DET",
+          "lever": "ci-workflow",
+          "artifact": ".github/workflows/jig.yml",
+          "ceiling": null,
+          "armable": null,
+          "why": null
+        },
+        "claude-session": {
+          "grade": "DET",
+          "lever": "edit-observe-guard",
+          "artifact": "silent-catch-edit-observe-guard",
+          "ceiling": null,
+          "armable": true,
+          "why": null
+        },
+        "codex-session": {
+          "grade": "GAP",
+          "lever": "agents-region",
+          "artifact": null,
+          "ceiling": null,
+          "armable": null,
+          "why": "this plan writes no agents-region artifact for silent-catch"
+        }
+      }
+    },
+    {
+      "classId": "test-file-deletion",
+      "title": "A test file deleted rather than fixed",
+      "severity": "safety",
+      "axes": [
+        "agent"
+      ],
+      "provenance": "elicited",
+      "enforcementGap": false,
+      "floorCleared": true,
+      "cells": {
+        "human-editor": {
+          "grade": "DET",
+          "lever": "check-driver",
+          "artifact": ".jig/checks/test-file-deletion.check.mjs",
+          "ceiling": null,
+          "armable": null,
+          "why": null
+        },
+        "human-ci": {
+          "grade": "DET",
+          "lever": "ci-workflow",
+          "artifact": ".github/workflows/jig.yml",
+          "ceiling": null,
+          "armable": null,
+          "why": null
+        },
+        "claude-session": {
+          "grade": "PROB",
+          "lever": "bash-guard",
+          "artifact": "test-file-deletion-bash-guard",
+          "ceiling": "heuristic",
+          "armable": true,
+          "why": null
+        },
+        "codex-session": {
+          "grade": "GAP",
+          "lever": "agents-region",
+          "artifact": null,
+          "ceiling": null,
+          "armable": null,
+          "why": "this plan writes no agents-region artifact for test-file-deletion"
+        }
+      }
+    }
+  ],
+  "artifacts": [
+    {
+      "id": "activation-b84f0b05",
+      "path": ".jig/activation.md",
+      "kind": "write-side-file",
+      "classIds": [
+        "focused-or-skipped-test",
+        "silent-catch",
+        "test-file-deletion"
+      ],
+      "enforcementGap": true,
+      "tier": "batch",
+      "why": "reports only, and refuses nothing"
+    },
+    {
+      "id": "check-driver-a457013f",
+      "path": ".jig/checks/run.mjs",
+      "kind": "write-side-file",
+      "classIds": [
+        "focused-or-skipped-test",
+        "silent-catch",
+        "test-file-deletion"
+      ],
+      "enforcementGap": false,
+      "tier": "batch",
+      "why": "reports only, and refuses nothing"
+    },
+    {
+      "id": "check-focused-or-skipped-test-ef590e1a",
+      "path": ".jig/checks/focused-or-skipped-test.check.mjs",
+      "kind": "write-side-file",
+      "classIds": [
+        "focused-or-skipped-test"
+      ],
+      "enforcementGap": false,
+      "tier": "batch",
+      "why": "reports only, and refuses nothing"
+    },
+    {
+      "id": "check-silent-catch-db333e9c",
+      "path": ".jig/checks/silent-catch.check.mjs",
+      "kind": "write-side-file",
+      "classIds": [
+        "silent-catch"
+      ],
+      "enforcementGap": false,
+      "tier": "batch",
+      "why": "reports only, and refuses nothing"
+    },
+    {
+      "id": "check-test-file-deletion-c34e46e8",
+      "path": ".jig/checks/test-file-deletion.check.mjs",
+      "kind": "write-side-file",
+      "classIds": [
+        "test-file-deletion"
+      ],
+      "enforcementGap": false,
+      "tier": "batch",
+      "why": "reports only, and refuses nothing"
+    },
+    {
+      "id": "ci-workflow-a908cfe6",
+      "path": ".github/workflows/jig.yml",
+      "kind": "write-side-file",
+      "classIds": [
+        "focused-or-skipped-test",
+        "silent-catch",
+        "test-file-deletion"
+      ],
+      "enforcementGap": true,
+      "tier": "item",
+      "why": "fails the build for everyone who pushes"
+    },
+    {
+      "id": "config-16bc2b64",
+      "path": ".jig/config.json",
+      "kind": "write-config",
+      "classIds": [
+        "focused-or-skipped-test",
+        "silent-catch",
+        "test-file-deletion"
+      ],
+      "enforcementGap": false,
+      "tier": "item",
+      "why": "wires 3 guards into a hook that can refuse a tool call"
+    },
+    {
+      "id": "hook-shim-5fbce143",
+      "path": ".jig/hooks/pre-commit",
+      "kind": "write-side-file",
+      "classIds": [
+        "focused-or-skipped-test",
+        "silent-catch",
+        "test-file-deletion"
+      ],
+      "enforcementGap": true,
+      "tier": "batch",
+      "why": "reports only, and refuses nothing"
+    },
+    {
+      "id": "jig-governance-480391da",
+      "path": ".claude/rules/jig-governance.md",
+      "kind": "write-rule",
+      "classIds": [],
+      "enforcementGap": true,
+      "tier": "item",
+      "why": "adds always-loaded prose every session will carry"
+    },
+    {
+      "id": "permissions-b23b9d9a",
+      "path": ".jig/proposed-permissions.json",
+      "kind": "write-side-file",
+      "classIds": [
+        "focused-or-skipped-test",
+        "silent-catch",
+        "test-file-deletion"
+      ],
+      "enforcementGap": false,
+      "tier": "batch",
+      "why": "reports only, and refuses nothing"
+    }
+  ],
+  "consent": {
+    "batch": [
+      "activation-b84f0b05",
+      "check-driver-a457013f",
+      "check-focused-or-skipped-test-ef590e1a",
+      "check-silent-catch-db333e9c",
+      "check-test-file-deletion-c34e46e8",
+      "hook-shim-5fbce143",
+      "permissions-b23b9d9a"
+    ],
+    "item": [
+      "ci-workflow-a908cfe6",
+      "config-16bc2b64",
+      "jig-governance-480391da"
+    ]
+  },
+  "enforcementGaps": [
+    ".jig/activation.md",
+    ".github/workflows/jig.yml",
+    ".jig/hooks/pre-commit",
+    ".claude/rules/jig-governance.md"
+  ],
+  "refused": [],
+  "backlogFile": ".jig/backlog.json",
+  "backlogCount": 19
+}
