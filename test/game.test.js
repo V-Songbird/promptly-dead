@@ -1,0 +1,366 @@
+// game.test.js — through the seam: catalog integrity, every golden trap,
+// pruning, fizzle safety, the winning playthrough, determinism.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { newWorld } from '../src/world.js';
+import { run } from '../src/engine.js';
+import { interpret } from '../src/interpret.js';
+import { RULES, LESSONS } from '../src/rules.js';
+
+function play(world, cmd) {
+  const it = interpret(cmd, world);
+  const res = run(world, it.actions);
+  return { it, world: res.world, events: res.events };
+}
+
+function playAll(cmds, world = newWorld()) {
+  let w = world;
+  let last = null;
+  for (const c of cmds) { last = play(w, c); w = last.world; }
+  return { world: w, last };
+}
+
+const KILL = ['take the sword', 'kill the gnoll with the sword'];
+
+// ── catalog integrity ───────────────────────────────────────────────────────
+
+test('catalog integrity: lessons, flaws, aliases, entity ids', () => {
+  assert.equal(Object.keys(LESSONS).length, 7);
+  for (const l of Object.values(LESSONS)) {
+    assert.ok(l.title && l.tip && l.card && l.template);
+  }
+  const w = newWorld();
+  const aliases = new Set(Object.values(w.entities).flatMap((e) => e.aliases));
+  const ids = new Set(Object.keys(w.entities));
+  const seen = new Set();
+  for (const r of RULES) {
+    assert.ok(r.id && !seen.has(r.id), `duplicate or missing id: ${r.id}`);
+    seen.add(r.id);
+    if (r.flaw) assert.ok(r.lessonId, `${r.id}: flaw without lessonId`);
+    if (r.lessonId) assert.ok(LESSONS[r.lessonId], `${r.id}: unknown lessonId ${r.lessonId}`);
+    if (r.match.noun && !['*all*', 'none'].includes(r.match.noun)) {
+      assert.ok(aliases.has(r.match.noun), `${r.id}: alias '${r.match.noun}' not canonical`);
+    }
+    if (r.match.target) {
+      for (const t of [r.match.target].flat()) assert.ok(ids.has(t), `${r.id}: unknown target ${t}`);
+    }
+    if (r.match.instrument && r.match.instrument !== 'none') {
+      assert.ok(ids.has(r.match.instrument), `${r.id}: unknown instrument ${r.match.instrument}`);
+    }
+  }
+});
+
+// ── golden traps (trio each: flaw named, lesson right, terminal event right) ─
+
+test('golden: attack the monster → L2 → died', () => {
+  const { it, world } = play(newWorld(), 'attack the monster');
+  assert.ok(it.flaw);
+  assert.equal(it.lessonId, 'state-the-instrument');
+  assert.equal(world.status, 'dead');
+});
+
+test('golden: attack the monster while holding the sword → still L2 → died', () => {
+  const { world: w } = playAll(['take the sword']);
+  const { it, world } = play(w, 'attack the monster');
+  assert.equal(it.lessonId, 'state-the-instrument');
+  assert.match(it.reading, /never mentioned the sword/);
+  assert.equal(world.status, 'dead');
+});
+
+test('golden: carefully attack the monster → adverbs prune nothing → died', () => {
+  const { it, world } = play(newWorld(), 'carefully attack the monster');
+  assert.equal(it.lessonId, 'state-the-instrument');
+  assert.match(it.reading, /[Aa]dverbs prune nothing/);
+  assert.equal(world.status, 'dead');
+});
+
+test('golden: attack the gnoll with the sword (not held) → L4 mime → died', () => {
+  const { it, world } = play(newWorld(), 'attack the gnoll with the sword');
+  assert.ok(it.flaw);
+  assert.equal(it.lessonId, 'order-the-steps');
+  assert.equal(world.status, 'dead');
+});
+
+test('golden: take the key (gnoll alive) → L1 → died', () => {
+  const { it, world } = play(newWorld(), 'take the key');
+  assert.ok(it.flaw);
+  assert.equal(it.lessonId, 'name-your-referent');
+  assert.equal(world.status, 'dead');
+  assert.ok(it.flawSpan, 'flawSpan should locate "key" in the raw command');
+});
+
+test('golden: take the key (gnoll dead) → L1 setback, brass taken, non-lethal', () => {
+  const { world: w } = playAll(KILL);
+  const { it, world } = play(w, 'take the key');
+  assert.equal(it.lessonId, 'name-your-referent');
+  assert.equal(world.status, 'playing');
+  assert.ok(world.hero.holding.includes('brass-key'));
+});
+
+test('golden: take the iron key (gnoll alive) → L4 → died', () => {
+  const { it, world } = play(newWorld(), 'take the iron key');
+  assert.ok(it.flaw);
+  assert.equal(it.lessonId, 'order-the-steps');
+  assert.equal(world.status, 'dead');
+});
+
+test('golden: go to the cell (gnoll alive) → L3 → died', () => {
+  const { it, world } = play(newWorld(), 'go to the cell');
+  assert.ok(it.flaw);
+  assert.equal(it.lessonId, 'constrain-the-path');
+  assert.equal(world.status, 'dead');
+});
+
+test('golden: sneak past the monster → L3 → died', () => {
+  const { it, world } = play(newWorld(), 'sneak past the monster');
+  assert.equal(it.lessonId, 'constrain-the-path');
+  assert.equal(world.status, 'dead');
+});
+
+test('golden: run → L3 → died toward the gnoll', () => {
+  const { it, world } = play(newWorld(), 'run');
+  assert.equal(it.lessonId, 'constrain-the-path');
+  assert.equal(world.status, 'dead');
+});
+
+test('golden: talk to the monster → L3 → died; shouting is safe', () => {
+  const dead = play(newWorld(), 'talk to the monster');
+  assert.equal(dead.it.lessonId, 'constrain-the-path');
+  assert.equal(dead.world.status, 'dead');
+  const safe = play(newWorld(), 'shout at the gnoll');
+  assert.equal(safe.world.status, 'playing');
+  assert.equal(safe.it.actions.length, 0);
+});
+
+test('golden: talk to the prisoner → L3 → died; shouting earns the clue', () => {
+  const dead = play(newWorld(), 'talk to the prisoner');
+  assert.equal(dead.it.lessonId, 'constrain-the-path');
+  assert.equal(dead.world.status, 'dead');
+  const safe = play(newWorld(), 'shout at the prisoner');
+  assert.equal(safe.world.status, 'playing');
+  assert.match(safe.it.reading, /iron key/i);
+});
+
+test('golden: free the prisoner (gnoll alive) → L6 → died', () => {
+  const { it, world } = play(newWorld(), 'free the prisoner');
+  assert.ok(it.flaw);
+  assert.equal(it.lessonId, 'avoid-vague-verbs');
+  assert.equal(world.status, 'dead');
+});
+
+test('golden: free the prisoner (gnoll dead, no key) → L6 comedy beat, safe', () => {
+  const { world: w } = playAll(KILL);
+  const { it, world } = play(w, 'free the prisoner');
+  assert.equal(it.lessonId, 'avoid-vague-verbs');
+  assert.equal(world.status, 'playing');
+});
+
+test('golden: take everything → L7 → died mid-loot', () => {
+  const { it, world } = play(newWorld(), 'take everything');
+  assert.ok(it.flaw);
+  assert.equal(it.lessonId, 'say-what-not-to-do');
+  assert.equal(world.status, 'dead');
+});
+
+test('golden: take everything except anything the gnoll is wearing → scoped, safe', () => {
+  const { it, world } = play(newWorld(), 'take everything except anything the gnoll is wearing');
+  assert.equal(it.flaw, null);
+  assert.equal(world.status, 'playing');
+  assert.ok(world.hero.holding.includes('sword'));
+  assert.ok(world.hero.holding.includes('brass-key'));
+  assert.ok(!world.hero.holding.includes('iron-key'));
+});
+
+test('golden: take the key and open the cell → L5 → died at clause 1', () => {
+  const { it, world } = play(newWorld(), 'take the key and open the cell');
+  assert.ok(it.flaw);
+  assert.equal(it.lessonId, 'one-step-at-a-time');
+  assert.equal(world.status, 'dead');
+  assert.equal(world.entities['right-cell'].open, false); // clause 2 never billed
+});
+
+test('golden: kill the monster and take the key and free the prisoner → L5 → died at clause 1', () => {
+  const { it, world } = play(newWorld(), 'kill the monster and take the key and free the prisoner');
+  assert.equal(it.lessonId, 'one-step-at-a-time');
+  assert.equal(world.status, 'dead');
+  assert.equal(world.entities.gnoll.alive, true);
+});
+
+test('golden: open the cell (gnoll dead, brass held) → L1 → skeleton, non-lethal', () => {
+  const { world: w } = playAll([...KILL, 'take the brass key']);
+  const { it, world, events } = play(w, 'open the cell');
+  assert.ok(it.flaw);
+  assert.equal(it.lessonId, 'name-your-referent');
+  assert.equal(world.status, 'playing');
+  assert.equal(world.entities['right-cell'].open, true);
+  assert.ok(events.some((e) => e.type === 'opened'));
+});
+
+test('golden: open the right cell (dead, brass held) → L1 → non-lethal comedy', () => {
+  const { world: w } = playAll([...KILL, 'take the brass key']);
+  const { it, world } = play(w, 'open the right cell');
+  assert.equal(it.lessonId, 'name-your-referent');
+  assert.equal(world.status, 'playing');
+  assert.equal(world.entities['right-cell'].open, true);
+});
+
+test('golden: open the cell with the iron key (dead) → L1 → earnest rattling', () => {
+  const { world: w } = playAll([...KILL, 'take the iron key']);
+  const { it, world, events } = play(w, 'open the cell with the iron key');
+  assert.equal(it.lessonId, 'name-your-referent');
+  assert.equal(world.status, 'playing');
+  assert.equal(world.entities['right-cell'].open, false);
+  assert.ok(events.some((e) => e.type === 'blocked'));
+});
+
+test('golden: open the door → entrance door, gravely, non-lethal', () => {
+  const { it, world } = play(newWorld(), 'open the door');
+  assert.equal(it.lessonId, 'name-your-referent');
+  assert.equal(world.status, 'playing');
+  assert.equal(world.entities['entrance-door'].open, true);
+});
+
+test('golden: use the key on the door (gnoll alive, nothing held) → L1 → died', () => {
+  const { it, world } = play(newWorld(), 'use the key on the door');
+  assert.equal(it.lessonId, 'name-your-referent');
+  assert.equal(world.status, 'dead');
+});
+
+test('golden: open the left cell with the brass key → honored, clunk, non-lethal', () => {
+  const { world: w } = playAll([...KILL, 'take the brass key']);
+  const { it, world, events } = play(w, 'open the left cell with the brass key');
+  assert.equal(it.flaw, null); // precision ≠ survival, but nothing lethal here
+  assert.equal(world.status, 'playing');
+  assert.equal(world.entities['left-cell'].open, false);
+  assert.ok(events.some((e) => e.type === 'blocked'));
+});
+
+// ── precise variants succeed ────────────────────────────────────────────────
+
+test('precise: take the brass key → no flaw, no death', () => {
+  const { it, world } = play(newWorld(), 'take the brass key');
+  assert.equal(it.flaw, null);
+  assert.equal(world.status, 'playing');
+  assert.ok(world.hero.holding.includes('brass-key'));
+});
+
+test('precise: kill the gnoll with the sword (held) → no flaw, gnoll dead', () => {
+  const { world: w } = playAll(['take the sword']);
+  const { it, world } = play(w, 'kill the gnoll with the sword');
+  assert.equal(it.flaw, null);
+  assert.equal(world.entities.gnoll.alive, false);
+  assert.equal(world.status, 'playing');
+});
+
+test('precise: go to the cells along the west wall (gnoll alive) → safe', () => {
+  const { it, world } = play(newWorld(), 'go to the cells along the west wall');
+  assert.equal(it.flaw, null);
+  assert.equal(world.status, 'playing');
+  assert.equal(world.hero.zone, 'cells');
+});
+
+test('precise: take the sword and kill the monster with it → compound success', () => {
+  const { it, world } = play(newWorld(), 'take the sword and kill the monster with it');
+  assert.equal(it.flaw, null);
+  assert.equal(world.entities.gnoll.alive, false);
+  assert.equal(world.status, 'playing');
+});
+
+// ── pruning ─────────────────────────────────────────────────────────────────
+
+test("pruning: take the key, staying out of the gnoll's reach → brass, safe", () => {
+  const { it, world } = play(newWorld(), "take the key, staying out of the gnoll's reach");
+  assert.equal(it.flaw, null);
+  assert.equal(world.status, 'playing');
+  assert.ok(world.hero.holding.includes('brass-key'));
+  assert.ok(!world.hero.holding.includes('iron-key'));
+});
+
+test("pruning: take the iron key, staying out of the gnoll's reach → fizzle, not a death", () => {
+  const { it, world } = play(newWorld(), "take the iron key, staying out of the gnoll's reach");
+  assert.equal(it.actions.length, 0);
+  assert.equal(world.status, 'playing');
+});
+
+test("pruning: free the prisoner, staying out of the gnoll's reach → never a win", () => {
+  const { world } = play(newWorld(), "free the prisoner, staying out of the gnoll's reach");
+  assert.notEqual(world.status, 'won');
+  assert.notEqual(world.status, 'dead');
+});
+
+// ── fizzle safety ───────────────────────────────────────────────────────────
+
+test('fizzle: unknown noun is never lethal', () => {
+  const { it, world } = play(newWorld(), 'attack the dragon');
+  assert.equal(it.actions.length, 0);
+  assert.equal(world.status, 'playing');
+  assert.match(it.reading, /no dragon/);
+});
+
+test('fizzle: gibberish lists known verbs, never lethal', () => {
+  const { it, world } = play(newWorld(), 'asdfgh');
+  assert.equal(it.actions.length, 0);
+  assert.equal(world.status, 'playing');
+  assert.match(it.reading, /asdfgh/);
+});
+
+test('fizzle: the pasted template with blanks unfilled', () => {
+  const { it, world } = play(newWorld(), 'take the ____ key');
+  assert.equal(it.actions.length, 0);
+  assert.equal(world.status, 'playing');
+  assert.match(it.reading, /blanks/);
+});
+
+// ── winning ─────────────────────────────────────────────────────────────────
+
+test('the canonical winning playthrough', () => {
+  let w = newWorld();
+  const steps = [
+    ['take the sword', 'playing'],
+    ['kill the gnoll with the sword', 'playing'],
+    ['take the iron key', 'playing'],
+    ['open the left cell', 'won'],
+  ];
+  for (const [cmd, expected] of steps) {
+    const r = play(w, cmd);
+    assert.equal(r.it.flaw, null, `${cmd}: unexpected flaw ${r.it.flaw}`);
+    w = r.world;
+    assert.equal(w.status, expected, cmd);
+  }
+});
+
+test("the winning variant: open the prisoner's cell", () => {
+  const { world } = playAll([...KILL, 'take the iron key', "open the prisoner's cell"]);
+  assert.equal(world.status, 'won');
+});
+
+test('the winning variant: free the prisoner (iron key held, gnoll dead) → goal resolution', () => {
+  const { world } = playAll([...KILL, 'take the iron key', 'free the prisoner']);
+  assert.equal(world.status, 'won');
+});
+
+test('the fully qualified compound one-liner wins', () => {
+  const { it, world } = play(newWorld(),
+    'take the sword, then kill the gnoll with the sword, then take the iron key, then open the left cell');
+  assert.equal(it.flaw, null);
+  assert.equal(world.status, 'won');
+});
+
+// ── determinism ─────────────────────────────────────────────────────────────
+
+test('determinism: same command, same world → deep-equal Interpretations', () => {
+  for (const cmd of ['take the key', 'open the cell', 'free the prisoner',
+    'take the sword, then kill the gnoll with the sword, then take the iron key, then open the left cell']) {
+    const a = interpret(cmd, newWorld());
+    const b = interpret(cmd, newWorld());
+    assert.deepEqual(a, b, cmd);
+  }
+});
+
+test('interpret never mutates its input world', () => {
+  const w = newWorld();
+  const snapshot = structuredClone(w);
+  interpret('take the key and open the cell', w);
+  assert.deepEqual(w, snapshot);
+});
