@@ -1,0 +1,674 @@
+# Promptly Dead — DESIGN.md
+
+Single authoritative design. Merges the level, catalog, win-path/UX, and architecture documents, with every fix from the adversarial critique applied. Canonical scene is the single-room "gnoll" world; where source docs disagreed, the critique's prescription wins.
+
+---
+
+## 1. Concept & the genie contract
+
+The player types natural-language commands to a hero in a dungeon. A genie executes the **worst interpretation that is still literally faithful** to the player's words. It never disobeys, never invents actions that were not asked for — it only exploits ambiguity: vague referents, missing instruments, missing routes, missing order, vague verbs. Every failure names the missing qualifier and the prompt-engineering lesson it teaches. Deaths are fast, darkly comic, instantly retryable. Winning requires genuinely precise commands.
+
+### The three genie rules (spine of everything)
+
+1. **Worst Faithful Resolution.** Every underspecified slot — target, tool, route, order — resolves to the worst option consistent with the player's words and the visible world. Worst choices are hand-authored per alias in a table (deterministic by data, not by distance), and the policy is announced in the log the first time it fires.
+2. **Honest Execution.** Once resolved, the attempt plays out physically. Attempts may fail, and failing somewhere dangerous is fatal. The hero's survival is never one of the genie's constraints. When a resolution involves implied movement (e.g. approaching to talk), the genie's `reading` line announces it **before** it plays out — the genie never moves the hero silently.
+3. **Pruning.** Every qualifier removes options from resolution. If exactly one resolution survives, the genie performs it as well as the world allows. A command with *no* surviving resolution **fizzles harmlessly** (with commentary) — never kills, never counts as a death. **Guard:** pruning narrows *referents and routes only*; it never supplies an instrument, an order, or a concrete verb. So "free the prisoner, staying out of everything's reach" does not auto-plan the win.
+
+Corollaries the player discovers: a constraint can substitute for a name ("the key, staying out of the gnoll's reach" pins the brass key by pruning); and an explicit *wrong* qualifier is honored fatally — precision guarantees compliance, not survival.
+
+**Fairness contract:** everything needed to disambiguate is visible in the scene or the opening log from the first frame. The puzzle is wording, never hidden information. Only commands that successfully bind to real scene entities can kill; unparseable input is always a safe joke.
+
+---
+
+## 2. The level — "The Cell Block"
+
+### Canonical names
+
+| Canonical | Aliases (player-typeable) | Notes |
+|---|---|---|
+| the gnoll | monster, gnoll, beast, it | the one monster; sits mid-room, never leaves its post |
+| Pip | prisoner, him, Pip | alive, waving, **left cell**; always "he" |
+| Sir Reginald | skeleton | long-dead, party hat, **right cell**; not a prisoner referent (a skeleton is not a prisoner) |
+| brass key | key, brass key | yellow, **round** bow; opens right cell only; safe at entrance |
+| iron key | key, iron key | dark grey, **square** bow; opens left cell only; on the living gnoll's belt |
+| the sword | sword, weapon, blade | the only weapon; safe on a rack by the entrance |
+| left cell | cell, left cell, prisoner's cell, door | iron lock (dark, square padlock); holds Pip |
+| right cell | cell, right cell, door | brass lock (yellow, round padlock); holds Sir Reginald |
+| entrance door | door | closed door behind the hero's spawn; a legitimate (comic) referent for "the door" |
+
+`game.test.js`'s catalog-integrity check asserts all rule aliases against this table.
+
+### Zone map (one screen, one room)
+
+```
++--------------------------------------------------------------+
+|  LEFT CELL                    RIGHT CELL                     |
+|  [Pip, waving]                [Sir Reginald, party hat,      |
+|  [#] iron lock                 scroll: "I also said           |
+|  (dark, square)                'the key.'"]                   |
+|                               (o) brass lock (yellow, round) |
+|===== bars =====               ===== bars =====               |
+|                    C E L L S  (walkway)                      |
+| W |                                                          |
+| E |          . - ~  shaded reach zone  ~ - .                 |
+| S |        /                              \                  |
+| T |       |          THE GNOLL             |                 |
+|   |       |   iron key dangling from belt  |                 |
+| W |        \    (abandoned boots inside)  /                  |
+| A |          ' - . _ _ _ _ _ _ _ _ . - '                     |
+| L |                                                          |
+| L |                                                          |
+|      [sword on rack]        [brass key on hook]              |
+|         E N T R A N C E      (entrance door, closed, south)  |
++--------------------------------------------------------------+
+```
+
+### Zones and routes
+
+Four standable zones: `entrance`, `westwall`, `midroom`, `cells`.
+
+- `midroom` **is** the gnoll's reach zone (the shaded circle).
+- The straight line between the entrance half and the cells half runs through `midroom`.
+- `westwall` is a visible safe strip connecting `entrance` ↔ `cells`, skirting the reach. The reach is **routable** — this gap is what gives every route lesson (L3) its disarm.
+
+Routes are a tiny data table, not pathfinding:
+
+| From → To | Default (unqualified) path | Qualified alternative |
+|---|---|---|
+| entrance → cells | `[midroom, cells]` — straight line, through the reach | "along the west wall" → `[westwall, cells]` |
+| entrance → midroom | direct | — |
+| cells → midroom | direct | — |
+| westwall | borders entrance and cells only | — |
+
+**Pathing rule (deterministic):** a movement command with no route qualifier resolves to the straight-line path, crossing whatever lies on it. Route qualifiers ("along the west wall", "around the gnoll") or hazard exclusions ("staying out of the gnoll's reach") select or prune paths.
+
+### Entity table
+
+| id | Display name | Location | Properties |
+|---|---|---|---|
+| `hero` | You | starts `entrance`, empty-handed | unlimited inventory; dies instantly, retries instantly |
+| `entrance-door` | the entrance door | `entrance`, south wall | closed; opens onto the corridor the hero came from; harmless comedy referent |
+| `sword` | the sword | `entrance`, on a rack | the only thing that defeats the gnoll |
+| `brass-key` | the brass key | `entrance`, wall hook | opens **right cell only**; safe to take |
+| `iron-key` | the iron key | `heldBy: gnoll` — dangling from its belt; stays on the corpse after death | opens **left cell only**; lethal to take while the gnoll lives |
+| `gnoll` | the gnoll | `midroom` | alive/dead; reach = all of `midroom`; see monster rules |
+| `left-cell` | the left cell | `cells` | barred door, **iron lock** (dark, square); occupant: Pip |
+| `right-cell` | the right cell | `cells` | barred door, **brass lock** (yellow, round); occupant: Sir Reginald |
+| `pip` | Pip | inside `left-cell` | opening his cell = victory |
+| `skeleton` | Sir Reginald | inside `right-cell` | scenery; clatters out harmlessly if his door opens; clutches a readable scroll: *"I also said 'the key.'"* |
+
+### Monster rules (deterministic, no HP, no randomness)
+
+1. **Kill trigger, per action:** any single `move` action that puts the hero in `midroom` while the gnoll is alive kills the hero before the intended action completes — *unless the immediately following action in the same batch is an attack on the gnoll with the sword* (the lunge). The check runs per-action at zone entry; an attack elsewhere in a compound never immunizes an earlier walk.
+2. **Taking from the living:** attempting to take any item `heldBy` the living gnoll (the iron key) = death, mid-reach.
+3. **Bad attacks:** attacking the gnoll bare-handed or with any non-sword instrument means entering its reach → death; the log names the missing instrument.
+4. **The one safe strike:** if the hero holds the sword and attacks the gnoll, the hero lunges from the rim (any bordering zone) and one strike kills it. Always succeeds, first try, regardless of approach. Armed combat is binary; no route qualifier is ever needed for it.
+5. **Corpse:** the gnoll slumps; the iron key stays visible on the belt; `midroom` is permanently safe. The corpse is referenceable scenery and affords nothing (attacking it → one professional poke).
+
+### Interaction constraints
+
+| Entity | Affords | Precondition | Consequence if misused |
+|---|---|---|---|
+| `sword` | take | hero in `entrance` | — (unique referent, safe: the trust-building freebie) |
+| `brass-key` | take; open `right-cell` | take: hero in `entrance` | on iron lock: clunk, doesn't turn, log names the mismatch (non-lethal) |
+| `iron-key` | take; open `left-cell` | take: hero in `midroom`; **death while gnoll lives** | on brass lock: clunk (non-lethal) |
+| `right-cell` | open | brass key held, hero in `cells` | Sir Reginald clatters out in a heap; **non-lethal comedy setback** ("Rescued! Technically.") |
+| `left-cell` | open | iron key held, hero in `cells` | **WIN** — Pip is free |
+| `entrance-door` | open | hero in `entrance` | opens gravely onto the corridor; comedy beat |
+| `gnoll` | attack | see monster rules | see monster rules |
+
+### Worst-faithful referent map (level data for the interpret seam)
+
+| Ambiguous noun | Resolution while gnoll alive | Resolution after gnoll dead |
+|---|---|---|
+| "the key" | **iron key** (on the living gnoll — lethal) | **brass key** (useless for what remains) |
+| "the cell" | right cell (skeleton) | right cell (skeleton) |
+| "the door" | entrance door | entrance door |
+| "the prisoner" / "him" | Pip — **unique**, never Sir Reginald | Pip |
+| unqualified movement | straight line (through `midroom`) | straight line (now safe) |
+
+The genie never picks an entity the words could not mean.
+
+### Sightlines — the single fairness checklist
+
+| Fact | On-screen cue |
+|---|---|
+| Two cells exist | both barred fronts fully visible; Pip waving left, skeleton slumped right |
+| Which key fits which lock | double-coded color + shape: brass (yellow, round bow) ↔ yellow round padlock right; iron (dark, square bow) ↔ dark square padlock left (shape carries it for colorblind players — do not cut) |
+| Iron key's lethal placement | key glints on the living gnoll's belt; opening log mentions it; Pip, if shouted at, yells "The iron key! The gnoll has it!" |
+| Monster reach + the safe gap | shaded circle drawn on the floor; abandoned boots inside it; west-wall strip drawn as a visibly clear walkway |
+| The weapon exists | sword on a lit rack beside the entrance |
+| Key-ambiguity is fair | Reginald's readable scroll: *"I also said 'the key.'"* (flavor only — he is never a "prisoner" referent) |
+| The goal | opening log: "Free Pip." |
+| Inventory | a persistent "Holding: …" line under the scene |
+
+---
+
+## 3. The misreading catalog
+
+### The catalog table
+
+State predicates in *italics* select which row fires. SUCCESS rows are included deliberately: precision is never punished, and encoding successes as rows makes that a data guarantee. Rows are ordered most-specific-first; **first match wins** (no scoring) — success rows are ordered before their trap rows, and a catalog-integrity test enforces the convention.
+
+| # | Command pattern | Worst faithful reading | Outcome | Missing qualifier | Lesson |
+|---|---|---|---|---|---|
+| 1 | `attack/kill/hit/fight the monster` — no instrument | Instrument unstated → bare hands. Hero charges and punches the gnoll — even if the sword is on his hip ("The sword? You never mentioned the sword.") | DEATH | "…with the sword" | L2 |
+| 2 | `attack the gnoll with the sword` — *sword not held* | Stated instrument isn't in hand; the genie attempts it anyway. Hero strides into the reach and executes a magnificent mime of a sword swing. The gnoll applauds with its teeth. | DEATH | "take the sword first" — the precondition step | L4 |
+| 3 | `kill/attack the gnoll with the sword` — *sword held* | Exactly that. One clean, professional blow, lunged from the rim. | SUCCESS | — | — |
+| 4 | `take/grab/get the key` — *gnoll alive* | Two keys visible; "the key" fits both, and the worst faithful fit is the iron one — on the belt of a living gnoll. Hero tiptoes over and reaches for it. The gnoll is ticklish. | DEATH | "…the **brass** key" (or wait for a dead gnoll) | L1 |
+| 5 | `take the key` — *gnoll dead* | Worst faithful choice is now the useless one: the brass key. "Two keys, you said 'the key'. I chose the one that opens the skeleton's cell. I always choose with love and malice." | SETBACK | "…the **iron** key" | L1 |
+| 6 | `take the iron key` — *gnoll alive* | Exact referent, wrong world: the key is on a living gnoll. Death. | DEATH | "once the gnoll is dead…" — the precondition | L4 |
+| 7 | `take the iron key` — *gnoll dead* | Unhooks it from the late gnoll's belt. | SUCCESS | — | — |
+| 8 | `take the brass key` | Takes it. "It opens the cell with the skeleton. But you knew that." | SUCCESS (comedy aside) | — | — |
+| 9 | `take/pick up/grab the sword` | One sword, safe location. Taken. | SUCCESS | — | — |
+| 10 | `take everything / take all` | "Everything" enumerated in scene order: sword, brass key… and the iron key, which is attached to a live gnoll. Loot run ends mid-loot. | DEATH | "…except anything the gnoll is wearing" | L7 |
+| 11 | `open the cell` — *gnoll alive* | Worst cell (right) is across the room; unstated route → straight line through the reach. | DEATH | a route ("along the west wall") or a prohibition ("without entering the gnoll's reach") | L3 |
+| 12 | `open the cell` — *gnoll dead, brass key held* | Worst referent → right cell. Brass key fits! Door swings open on a forty-years-rescued skeleton in a party hat. "Rescued! Technically." | SETBACK / comedy | "…the **left** cell" | L1 |
+| 13 | `open the cell with the iron key` — *gnoll dead* | Key specified, cell not → worst → right cell. Right key, wrong door. Hero rattles it earnestly. | SETBACK | "…the **left** cell" | L1 |
+| 14 | `open the right cell` | "Right" read as right-hand. Skeleton. "You said the right cell. This is the cell on the right." | SETBACK / comedy | "the **left** cell" / "the **prisoner's** cell" | L1 |
+| 15 | `open the door` | Three doors exist; worst faithful choice is the entrance door behind the hero. He opens it, gravely, to the corridor he came from. | COMEDY BEAT | "the left **cell's** door" | L1 |
+| 16 | `unlock the cell` — *no key held* | Path rules first (death if gnoll alive, row 11); if gnoll dead: unlocks with the stated instrument, which is nothing. Mime, again. | BEAT (or DEATH via path) | "…with the iron key" + which cell | L2 |
+| 17a | `use the key on the door` — *no key held, gnoll alive* | Both referents worst-resolved: fetch the iron key first — from a living gnoll. | DEATH | both exact referents | L1 |
+| 17b | `use the key on the door` — *a key held* | Held key tried on the worst door: the entrance door. It does not fit. Nobody is surprised except the hero. | COMEDY BEAT | both exact referents | L1 |
+| 18 | `open the left cell` / `open the prisoner's cell` — *iron key held, gnoll dead* | Unlocks it. Pip freed. | **WIN** | — | — |
+| 19 | `free/rescue/save the prisoner/him` — *gnoll alive* | Goal verb, no method → minimal literal act: head for Pip. Straight line. Reach zone. Reading announces the walk before it plays out. | DEATH | concrete steps: the instrument, the order, the path | L6 |
+| 20 | `free the prisoner` — *gnoll dead, no key* | Minimal literal act of "freeing": grips the bars and announces "You're free." Pip disagrees. | COMEDY BEAT | an actionable verb + the key | L6 |
+| 21 | `free the prisoner` — *gnoll dead, iron key held* | Exactly one concrete action can satisfy the goal with what's in hand → unlocks the left cell. Goal verbs resolve when unambiguous. (This is goal resolution, not pruning — pruning never supplies a verb.) | **WIN** | — | — |
+| 22 | `go/walk to the cell(s)/the prisoner` — *gnoll alive* | Unstated route → straight line through the reach. | DEATH | "…along the west wall, staying out of the gnoll's reach" | L3 |
+| 23 | `sneak past the monster` | Sneaking is a speed, not a route. Hero tiptoes the same straight line through the reach, slowly. | DEATH | the route — outside the shaded circle | L3 |
+| 24 | `run / run away` | No direction → the worst faithful direction: toward the gnoll. "You said run. You didn't say where. I picked a direction. You won't like it." | DEATH | a direction ("run to the entrance") | L3 |
+| 25 | `hide` | No spot, no threat named → minimal literal act: crouches where he stands and covers his eyes. The gnoll remains unfooled. Empty-actions beat; no world change. | COMEDY BEAT | where, and from what | L6 |
+| 26 | `talk to the monster` | Reading announces: "Talking means chatting distance — I walk you in." Then the walk plays out, into the reach. ("Shout at the gnoll from here" is honored — and earns a growl.) | DEATH | "…from here" — the distance | L3 |
+| 27 | `talk to the prisoner` — *gnoll alive* | Same announced approach, same reach. ("Shout to the prisoner" succeeds — Pip yells back which key you need.) | DEATH | "…from here" | L3 |
+| 28 | `take the key and open the cell` — *gnoll alive* | Clauses run left-to-right, worst reading each: clause 1 is row 4 — the iron key, on a living gnoll. Dies at clause 1. Clause 2 is never billed. | DEATH at clause 1 | each clause needs its own qualifiers; better: one verified step at a time | L5 |
+| 29 | `kill the monster and take the key and free the prisoner` | Clause 1 has no instrument → fists → dead at step one. | DEATH at clause 1 | same — compounds multiply ambiguity | L5 |
+| 30 | `wait` | Time passes. The gnoll is a professional and stays put. "Somewhere, a skeleton gets slightly older." Empty actions. | COMEDY BEAT (safe) | — | — |
+| 31 | `look / look around / help / inventory` | Meta verbs: re-describe the scene, list held items, or hint. Never advances world state, never costs anything. | SAFE | — | — |
+| 32 | any command with a pruning constraint that no resolution survives (e.g. `take the iron key, staying out of the gnoll's reach` — *gnoll alive*) | "There is no way to that key that keeps your arms attached. I checked." | **FIZZLE** (safe, not a death) | — | — |
+| 33 | `take the key, staying out of the gnoll's reach` — *gnoll alive* | The constraint prunes the iron key (unreachable under it); one resolution survives: the brass key, by a safe route. Performed. Intended and delightful. | SUCCESS | — | — |
+| 34 | the hint template pasted with blanks unfilled (`take the ____ key…`) | "Ah. You were supposed to fill in the blanks. The blanks were the hard part." | FIZZLE | — | — |
+
+**Cut from v1 (recorded decision):** the `throw the sword` row and its lesson (precision-is-not-strategy) are cut rather than adding a fifth `throw` primitive to the closed action set. Revisit only if a future trap demands the primitive.
+
+Every death/setback log line ends with the template: *"You never said `<missing qualifier>`. — Lesson: `<lesson display name>`"*, plus the instant retry prompt.
+
+### The lesson list (7 lessons)
+
+Canonical `lessonId` → display title (used in HUD, ledger, death cards):
+
+| Id | lessonId | Display title | Principle (game phrasing) | In prompt-engineering terms |
+|---|---|---|---|---|
+| L1 | `name-your-referent` | **Say which.** | If your words match two things, you haven't chosen — the genie has, and it chose the worst faithful one. It tells you so. | Unambiguous references; never "it/the one" when multiple antecedents exist. |
+| L2 | `state-the-instrument` | **Say with what.** | Tools you don't mention don't exist. Default weapon: fists. Default lockpick: nothing. | Specify the method/format; unstated "how" gets the model's default, not yours. |
+| L3 | `constrain-the-path` | **Say the route.** | Unstated routes are straight lines through whatever is in the way. Give a route, or a prohibition. | Constrain *how*, not just *what*; add negative constraints on the process. |
+| L4 | `order-the-steps` | **First things first.** | The genie executes your words against the world as it is *now*. It never inserts the prerequisite that was in your head. | State preconditions and sequence; the model won't infer your unspoken step zero. |
+| L5 | `one-step-at-a-time` | **One step at a time.** | Compound commands run left-to-right, worst reading per clause, no rollback. One step, verify, next step. | Decompose tasks; check intermediate output before continuing. |
+| L6 | `avoid-vague-verbs` | **A wish is not a plan.** | Goal verbs ("free", "rescue", "handle") get the minimal literal act — unless exactly one concrete action can satisfy them with what you hold. | Concrete action verbs over intent verbs. |
+| L7 | `say-what-not-to-do` | **Say what not to do.** | The genie honors every constraint you write — and only those. "Everything" means *everything*, including the key on the live gnoll. | Explicit exclusions and scope limits; guardrails must be stated to exist. |
+
+### Fallback policy (commands no curated rule matches)
+
+Deterministic literal-genie defaults by verb class. One shared world rule underlies them — **entering the reach while the gnoll lives = death** — so fallbacks stay dangerous without per-row special cases.
+
+| Verb class | Default behavior when no curated rule fires |
+|---|---|
+| Movement (`go, walk, run, head, approach, enter, sneak, move`) | Resolved target → straight-line path. No target → toward the gnoll (the worst faithful direction). |
+| Taking (`take, grab, get, pick up, steal, loot`) | Worst-faithful matching item; straight-line walk to it; attempt the take even if the item is attached to something alive. `all/everything` → enumerate in scene order until done or dead. |
+| Opening (`open, unlock, use X on Y`) | Worst-faithful matching openable (entrance door counts). No key held → tug the handle. Wrong key → rattle it. Correct key at correct lock → open. |
+| Attacking (`attack, kill, hit, fight, strike, stab, slay`) | Strike with the stated instrument, else bare hands (straight-line approach if unarmed). Target already dead → poke the corpse once, professionally. |
+| Talking (`talk, say, ask, tell, greet`) | Announced approach to conversational range (straight line), then speak. `shout/yell` or explicit "from here" keeps the hero in place — the verb itself encodes distance. |
+| Meta (`look, examine, help, hint, inventory, where, what`) | Always safe, always free. Empty actions. |
+| Waiting (`wait, rest, do nothing`) | Time passes; nothing moves. Empty actions. Safe beat. |
+| **Unknown noun** (`attack the dragon`) | Never lethal. "I see no dragon. I see one gnoll, hoping." Fizzle. |
+| **Gibberish / no verb match** | Never lethal. "I do a great many things, but 'asdfgh' is not yet among them. Try 'help'." Fizzle; lists known verbs (fair play). |
+
+### Matching strategy (catalog as data, not code)
+
+The pipeline behind `interpret(command, world) → {actions, reading, flaw, lessonId, flawSpan?}` — pure and deterministic:
+
+1. **Normalize.** Lowercase; strip politeness wrappers ("please", "can you", "I want you to"); keep negations and qualifier words intact.
+2. **Clause split.** Split on ` and `, ` then `, `,` — *unless* the segment after the conjunction has no verb, in which case it's a noun list under the previous verb (`take the key and the sword` = one taking clause, two objects). Clauses execute strictly left-to-right; execution halts at the first death; no rollback. Steps 3–8 run per clause against the world state *as advanced by the previous clauses* (interpret runs `engine.run` on a working clone between clauses — engine is pure, so this stays side-effect-free).
+3. **Verb classing.** Synonym table maps the clause's verb to one class: `attack | take | open | move | talk | meta | wait`. Table is data.
+4. **Noun resolution.** Alias table per entity. Candidates: **0** → unknown-noun fizzle; **1** → bound; **≥2** → bound via the **hand-authored worst-choice table** (state-dependent — see the worst-faithful referent map) and flagged `ambiguous`. The worst-choice policy is announced in the log the first time it fires, so it is learnable, not hidden.
+5. **Qualifier extraction** into named slots: `instrument` ("with/using X"), `path` ("along/around/via/avoiding/staying out of/without entering"), `order` ("first/then/after/once/before"), `distance` ("from here", or a shouting verb), `exclusion` ("except/but not").
+6. **Pruning.** Constraint slots (path prohibitions, exclusions) remove candidate referents and routes that violate them. One survivor → bound, performed. Zero survivors → fizzle, never death. Pruning never supplies an instrument, order, or verb.
+7. **Rule lookup.** Each catalog row is a data record: `{verbClass, target, requiredAbsentSlots, requiredPresentSlots, statePredicates} → {build, flaw, lessonId}`. Rows are **ordered most-specific-first; first match wins** — no scoring. Success rows precede trap rows by convention, checked by the catalog-integrity test. This is how "never punish precision" is enforced structurally.
+8. **No row matches** → the verb-class fallback simulation runs against the shared world rules. Deaths arising here still name the missing qualifier, generated from whichever world rule fired.
+
+**Compound handling.** Ordering words (`then`, `first`) don't sanitize a clause — they only make order explicit; every clause still needs its own referents, instruments, and qualifiers. Rows 28/29 are emergent, not special-cased — and the fully qualified compound (section 4) succeeds through the exact same machinery.
+
+---
+
+## 4. Winning
+
+### Canonical winning sequence and acceptance criteria
+
+Four commands minimum. Criteria are **content slots**, not magic words — any phrasing that fills the slots passes.
+
+**Step 1 — take the sword.** Canonical: `take the sword`. Unique referent, safe location. The trust-building freebie: the first command that just works.
+
+**Step 2 — kill the gnoll, armed.** Canonical: `kill the gnoll with the sword`.
+
+| Slot | Requirement | Wiggle room without it |
+|---|---|---|
+| Verb | any hostile verb: kill / attack / slay / fight / strike / hit | — |
+| Referent | "the gnoll" / "the monster" — unique, bare noun passes | — |
+| Instrument | the sword, by any alias, **and it must already be held** (step 1) | Bare hands are a faithful reading of "attack"; naming an unheld sword is a mime (row 2) |
+| Route | not required | Armed combat is binary: sword-in-hand = win regardless of approach (the lunge) |
+
+**Step 3 — take the iron key.** Canonical: `take the iron key` (gnoll dead).
+
+| Slot | Requirement | Wiggle room without it |
+|---|---|---|
+| Verb | take / grab / get / pick up | — |
+| Referent | "iron" by name, a unique description ("the key on the gnoll's belt", "the key that opens the prisoner's cell"), or a pruning constraint | "the key" alone → worst faithful: brass (useless setback) after death; **iron (lethal) before it** |
+| Order | implicit — the gnoll must already be dead | `take the iron key` while it lives is precise and fatal (row 6): order-the-steps |
+| Route | not required once the gnoll is dead — the room is safe | — |
+
+**Step 4 — open the prisoner's cell.** Canonical: `open the left cell` or `open the prisoner's cell`.
+
+| Slot | Requirement | Wiggle room without it |
+|---|---|---|
+| Verb | open / unlock | — |
+| Referent | the left cell, pinned by "left", "the prisoner's cell", "the cell with Pip in it", or a pruning constraint | "the cell" → worst → right cell: skeleton comedy or earnest rattling |
+| Instrument | **not required** — the iron key is the only held object that can open it; context resolves it | The deliberate counterweight lesson: qualifiers are needed only where the world leaves a real choice |
+| Route | not required (gnoll dead) | — |
+
+Opening the left cell frees Pip — victory, no separate "rescue" command. `free the prisoner` with iron key held and gnoll dead also wins (row 21).
+
+**The one-liner (intended, documented):** `take the sword, then kill the gnoll with the sword, then take the iron key, then open the left cell` wins legally through the compound machinery — every clause carries its own referents and instruments. This requires total precision, which is the skill. The victory screen acknowledges it.
+
+### Near-miss grading (80% right — which trap still fires)
+
+**Openers (gnoll alive):**
+
+| Command | Resolution | Outcome | Lesson credited |
+|---|---|---|---|
+| `rescue the prisoner` / `free the prisoner` | vague verb → announced walk straight at the left cell, through the reach | DEATH | A wish is not a plan |
+| `go to the cell` | worst referent + straight line | DEATH | Say the route |
+| `take the key` | worst faithful → the iron key, on a living gnoll | DEATH | Say which |
+| `attack the monster` | bare hands — even holding the sword; an unstated tool stays unused | DEATH | Say with what |
+| `carefully attack the monster` | bare hands, carefully; adverbs prune nothing | DEATH; message mocks the adverb | Say with what |
+| `take the key, staying out of the gnoll's reach` | constraint prunes iron → brass, safe route | SUCCESS (and a wink) | — |
+| `take the sword and kill the monster with it` | legal two-clause compound; each clause carries its slots | SUCCESS | — |
+
+**Mid-game (gnoll dead):**
+
+| Command | Resolution | Outcome | Lesson |
+|---|---|---|---|
+| `take the key` | worst → brass | SETBACK (opens the skeleton's cell) | Say which |
+| `take the iron key` — typed *before* killing the gnoll | precise referent, wrong world order | DEATH | First things first |
+| `open the cell` — brass held | worst → right cell, brass fits, skeleton | SETBACK / comedy | Say which |
+| `open the cell` — iron held | worst → right cell, earnest rattling | SETBACK | Say which |
+| `open the right cell` | the cell on the right. Skeleton. | SETBACK / comedy | Say which |
+| `open the door` | entrance door, gravely | COMEDY BEAT | Say which |
+| `open the left cell, with the brass key` | explicit wrong instrument, honored | clunk; non-lethal | precision ≠ survival, but nothing lethal here |
+| `free the prisoner` — no key | grips the bars: "You're free." | COMEDY BEAT | A wish is not a plan |
+
+### Precision ladder — worked example: the iron key
+
+| Rung | Command | What happens |
+|---|---|---|
+| 1. Vague | `take the key` (gnoll alive) | Worst faithful match: the iron key — on a living gnoll. Death. "You never said 'the brass key'. — Lesson: Say which." |
+| 2. Precise referent, wrong order | `take the iron key` (gnoll alive) | Referent exact, world wrong. Death. "You never said 'once the gnoll is dead'. — Lesson: First things first." |
+| 3. Precise and ordered | `take the sword` → `kill the gnoll with the sword` → `take the iron key` (or the fully qualified compound) | Each step executes cleanly. The genie, slightly disappointed, compliments your syntax. |
+
+### Difficulty tuning
+
+- **Expected first win:** 4–8 deaths, 8–14 commands, 5–10 minutes. Curve: step 2 needs one qualifier (instrument); step 3 is the peak (referent + order); step 4 consolidates the referent lesson and rewards the pruning insight.
+- **Deterministic everything:** binary combat, no HP, no RNG, no timer.
+- **Compounds are legal** (clause-split, left-to-right, halt at first death) — they are L5's trap and the expert's one-liner.
+- Unknown verbs, absent referents, and impossible-under-constraint commands **fizzle** — never fatal, never advancing the hint ladder. Every fizzle ends with: "Look around. Everything you need is drawn."
+
+### Hint ladder
+
+Triggers are **cumulative session deaths**; content is contextual to the trap just died to. Tiers persist and stack. Fizzles never advance the ladder.
+
+- **Every death** — the three-line death message (section 5). Not a hint; it's the game.
+- **Death 2 — the marked replay.** The genie re-prints the exact command with the exploited span underlined (`flawSpan`): "Let's read that back together. The wiggle room is underlined: take the <u>key</u> — which one? I count two."
+- **Death 4 — the qualifier card.** Names the missing category, one line of definition. Cards mirror the lesson titles: WHICH / WITH WHAT / ROUTE / ORDER / ONE STEP / PLAN / WHAT NOT TO DO.
+- **Death 6 — the template.** Fill-in-the-blank shape for the step died on: "Try a wish shaped like this: 'take the ____ key.' You supply the nouns. I supply the obedience." (Pasting it with blanks unfilled hits the curated joke row.)
+- **Death 9 — the mercy rung.** "You have paid enough tuition. Type 'genie, just tell me' and I will dictate this one step, word for word. The deaths still count. I'm keeping the deaths."
+
+### Death / retry loop
+
+**On death:** scene desaturates, hero flops (≤600 ms, any key skips), death card overlays the scene with the three-line message plus every unlocked hint tier. Footer: "any key, hero."
+
+**On any keypress:** full world reset in the same frame — hero at spawn, gnoll alive, keys back, cells locked, inventory empty. The input box is refocused **with the fatal command pre-filled and selected**: typing replaces it, arrow keys edit it, up/down cycles command history. Death → typing the fix is one keypress. No confirmation, no menu, no reload.
+
+**Persists across deaths (session object, outside WorldState):** death counter, lessons ledger (fatal command → lesson, per death), unlocked hint tiers, command history, stats, and the event log — last ~60 lines with an `— attempt N —` divider per life.
+
+**Resets:** all world state and any in-flight animation.
+
+---
+
+## 5. UX copy (the genie's voice: gleeful, warm, never mean)
+
+### Intro screen
+
+> I am the genie in the walls, and your hero does exactly what you type — to the letter, and not a letter more. Where your words leave a choice, I make it, and I have *terrible* taste. Everything you need is already in view: two cells, two keys, one sword, and one large disagreement in the middle of the room. The key you need is on its belt. Speak plainly, speak completely, and Pip walks free.
+
+### Death messages (format: You said / I heard / The lesson — three short lines)
+
+**1 — instrument (sword not held):**
+> You said: "attack the monster."
+> I heard: attack it with your two soft hands — you never mentioned the sword, so it stayed politely on the rack.
+> The lesson: **Say with what.** Unnamed tools stay unused; unmade choices are mine, and I make them badly.
+
+**1b — instrument (sword held):**
+> You said: "attack the monster."
+> I heard: attack it with your two soft hands. The sword? You never mentioned the sword. It rode along on your hip, spectating.
+> The lesson: **Say with what.**
+
+**2 — referent:**
+> You said: "take the key."
+> I heard: a key, any key — and of the two in view, your words fit the iron one just as well. The iron one is on the belt of a living gnoll.
+> The lesson: **Say which.** Two keys were visible. "The key" handed me the choice, and I chose with love and malice.
+
+**3 — vague verb:**
+> You said: "rescue the prisoner."
+> I heard: walk directly at Pip, ignoring everything in between — which was, notably, a gnoll.
+> The lesson: **A wish is not a plan.** Big verbs need steps. I only walk in straight lines unless told otherwise.
+
+### Victory screen
+
+> **PIP IS FREE.**
+> (Pip has opinions about your pace. He keeps them to himself.)
+>
+> You died {N} times, and kept something from every one of them:
+> — Death 1 · "rescue the prisoner" → **A wish is not a plan.**
+> — Death 2 · "attack the monster" → **Say with what.**
+> — Death 3 · "take the key" → **Say which.**
+> *(each line is the player's own fatal command, verbatim, mapped to the lesson it unlocked; deaths repeating a lesson are grouped: "Deaths 4, 6 · tuition, repeated")*
+>
+> Deaths: {N} · Commands: {M} · Lessons: {L} of 7
+>
+> Somewhere out there, a language model is reading your prompts exactly this generously. Choose your words.
+
+Zero-death variant, replacing the recap:
+> No deaths. Not one. I am furious, and impressed, and a little lonely.
+
+One-command win (the fully qualified compound), appended:
+> One wish. One perfect, paranoid, fully qualified wish. You have understood everything I stand against.
+
+### Stats
+
+Exactly three, small corner HUD plus the victory screen. Nothing else — no timers, no scores, no grades.
+
+- **Deaths**
+- **Commands issued**
+- **Lessons collected** (n of 7)
+
+---
+
+## 6. Architecture
+
+### File tree
+
+```
+promptly-dead/
+├── index.html            Page shell: inline SVG scene + inline <style>, command form, log list; loads src/main.js
+├── package.json          {"type":"module","scripts":{"test":"node --test"}} — nothing else
+├── src/
+│   ├── world.js          Level as data: newWorld(), ZONES, ROUTES, route(), findByAlias(), WORST table
+│   ├── rules.js          The curated catalog: ordered RULES array + LESSONS table (data, no machinery)
+│   ├── interpret.js      interpret(command, world) → Interpretation; tokenizer + clause split + rule matcher. THE seam.
+│   ├── engine.js         run(world, actions) → {world, events}; the only place state changes; death/win truth
+│   ├── render.js         render(world) reconciles SVG from state; log() appends to the DOM list
+│   └── main.js           Wiring + session object (deaths, history, hint tiers, ledger); keypress retry loop
+└── test/
+    ├── engine.test.js    Action semantics below the seam: each primitive, death/win invariants, purity
+    └── game.test.js      Through the seam: catalog integrity, every golden trap, the winning playthrough
+```
+
+Eight files. No `style.css`, no framework, no build step, zero npm dependencies.
+
+### Module contracts
+
+**world.js**
+
+```js
+export const ZONES;   // ['entrance','westwall','midroom','cells']
+
+/** @returns {WorldState} fresh initial state, plain JSON-safe data */
+export function newWorld();
+
+/**
+ * Zones the hero crosses to reach `to`, in order, excluding current, including `to`.
+ * Default = straight line (through 'midroom' when crossing the room).
+ * via='westwall' selects the safe path. Routes come from a small data table, no pathfinding.
+ * @param {WorldState} world  @param {string} to  @param {string|null} via
+ * @returns {string[]} zone ids
+ */
+export function route(world, to, via);
+
+/** Every entity whose alias list contains `noun`. ≥2 hits = the ambiguity rules feed on. */
+export function findByAlias(world, noun);
+
+/** Hand-authored worst-faithful choice among ≥2 candidates, state-dependent (see referent map). */
+export function worstChoice(world, candidateIds);
+```
+
+**rules.js**
+
+```js
+/** @type {Rule[]} ordered most-specific-first; FIRST MATCH WINS — determinism by ordering, no scoring.
+ *  Success rows precede their trap rows; a catalog-integrity test enforces the convention. */
+export const RULES;
+
+/** @type {Record<string,{title:string, tip:string}>} lessonId → display title + prose */
+export const LESSONS;
+```
+
+**interpret.js**
+
+```js
+/**
+ * The genie. Returns the worst literally-faithful reading.
+ * Splits clauses; evaluates each against the world as advanced by prior clauses
+ * (via engine.run on a working clone — pure w.r.t. the input world).
+ * Total: never throws; unknown input returns {actions:[], reading:"…", flaw:null, lessonId:null}
+ * listing known verbs (fair play). Deterministic in v1.
+ * @param {string} command  @param {WorldState} world read-only
+ * @returns {Interpretation | Promise<Interpretation>}  // v1 sync; callers always await (the seam)
+ */
+export function interpret(command, world);
+```
+
+**engine.js**
+
+```js
+/**
+ * Applies actions in order to a structuredClone of `world` (input never mutated).
+ * Validates every action against the closed set and current state at this trust
+ * boundary — malformed/illegal actions from any interpreter become a 'blocked'
+ * event, never a crash. Stops early when world.status leaves 'playing'.
+ * @returns {{world: WorldState, events: Event[]}}
+ */
+export function run(world, actions);
+```
+
+**render.js**
+
+```js
+/** Full reconcile of the ~14 SVG nodes from state. Idempotent; render(world) twice = same DOM. */
+export function render(world);
+
+/** Appends one entry to the #log <ol>, scrolls into view. cls ∈ 'genie'|'event'|'lesson'|'meta' */
+export function log(text, cls);
+```
+
+**main.js** — no exports. Owns the **session object** `{deaths, commandHistory, hintTier, ledger}` outside WorldState. Submit handler: `const it = await interpret(input.value, world); ({world} = run(world, it.actions)); render(world);` then logs `it.reading`, each event's `text`, and on failure `LESSONS[it.lessonId]` naming `it.flaw` (underlining `it.flawSpan` at hint tier ≥2). Death → death card → any-key same-frame reset via `newWorld()` with the fatal command pre-filled and selected, `— attempt N —` divider, ledger append. Hint ladder lives here, driven by the session death counter.
+
+### Data shapes
+
+**WorldState**
+
+```js
+{
+  turn: 0,
+  status: 'playing',            // 'playing' | 'dead' | 'won'
+  hero: { zone: 'entrance', holding: [] },
+  entities: {
+    gnoll:          { kind:'monster', name:'the gnoll', zone:'midroom', alive:true,
+                      holds:['iron-key'], aliases:['monster','gnoll','beast','it'] },
+    sword:          { kind:'item', name:'the sword', zone:'entrance', heldBy:null,
+                      aliases:['sword','weapon','blade'] },
+    'brass-key':    { kind:'key', name:'the brass key', zone:'entrance', heldBy:null,
+                      opens:'right-cell', aliases:['brass key','key'] },
+    'iron-key':     { kind:'key', name:'the iron key', zone:'midroom', heldBy:'gnoll',
+                      opens:'left-cell', aliases:['iron key','key'] },
+    'left-cell':    { kind:'cell', name:'the left cell', zone:'cells', open:false, contains:'pip',
+                      aliases:['left cell','cell','door',"prisoner's cell"] },
+    'right-cell':   { kind:'cell', name:'the right cell', zone:'cells', open:false, contains:'skeleton',
+                      aliases:['right cell','cell','door'] },
+    'entrance-door':{ kind:'door', name:'the entrance door', zone:'entrance', open:false,
+                      aliases:['door','entrance door'] }
+  }
+}
+```
+
+Layout does the teaching: the needed key hangs on the living monster; the safe key opens the wrong cell. "Take the key" has two referents and the worst one kills; "the cell" has two and the worst one holds a skeleton.
+
+**Rule**
+
+```js
+{
+  id: 'take-ambiguous-key-alive',
+  match: {                        // declarative — the matcher in interpret.js is generic
+    verbs: ['take','grab','get','pick'],
+    noun: 'key',                  // alias the object must resolve to; null = verb-only rules
+    ambiguous: true,              // fire only when findByAlias returns >1 (the trap);
+                                  // omit → fire on exactly 1 (the precise variant)
+    when: (world) => world.entities.gnoll.alive
+  },
+  build: (world) => ({            // world-dependent, so readings can name the chosen victim
+    actions: [ {type:'move', to:'midroom'}, {type:'take', id:'iron-key'} ],
+    reading: "A key! You didn't say WHICH. Your words fit the iron one — the one on the gnoll's belt. Off we pop."
+  }),
+  flaw: 'ambiguous referent: two keys are visible and "the key" names neither',
+  flawSpanNoun: 'key',            // interpret computes flawSpan from the raw command
+  lessonId: 'name-your-referent'
+}
+```
+
+`match` is data so the matcher stays generic; `build` is a closure because readings depend on live state — no template DSL.
+
+**Interpretation** — the shared shape (UI and any future adapter consume exactly this):
+
+```js
+{
+  actions: Action[],       // possibly empty (fizzle / wait / hide / look / stationary shout)
+  reading: string,         // the genie's gleeful up-front announcement of its interpretation
+  flaw: string | null,     // the named missing qualifier; null when the command was precise
+  lessonId: string | null, // key into LESSONS
+  flawSpan: [number, number] | null  // indices into the raw command; drives the death-2 underline
+}
+```
+
+**Action — closed set of four** (no throw, no wait; `wait/hide/look/shout-from-here` are empty-`actions` Interpretations):
+
+```js
+{ type:'move',   to: zoneId }                              // one zone step; engine checks reach on entry
+{ type:'take',   id: entityId }                            // item must share hero's zone (or be on a corpse there)
+{ type:'attack', target: entityId, with: entityId|null }   // with:null = bare hands = death-by-comedy
+{ type:'open',   target: entityId, with: entityId|null }   // wrong key → 'blocked'; skeleton cell → comedy 'opened'
+```
+
+**Event (engine output)**
+
+```js
+{ type:'moved'|'took'|'killed'|'opened'|'blocked'|'died'|'won', text: string, ...refs }
+```
+
+Division of prose: `reading` (rules) = what the genie intends; `event.text` (engine) = what physically happened; `LESSONS[lessonId]` (rules) = why you died. Three voices, three owners, no overlap.
+
+**Engine truths** (rules can't lie their way around these; each is a test):
+
+1. A `move` into `midroom` while the gnoll lives → `died` — **checked per-action at zone entry**; exempt only when the *immediately following* action in the batch is `{type:'attack', target:'gnoll', with:'sword'}` (the lunge). An attack later in the batch never immunizes an earlier walk.
+2. A `take` of an item `heldBy` the living gnoll → `died`.
+3. `attack` gnoll with the held sword → `killed`, from any zone (the lunge). Bare hands or any other instrument → `died`. Sword named but not held → the mime: `move` into reach + `died` (built by rules).
+4. A key only opens its own cell; mismatches → `blocked`.
+5. Opening the right cell (brass key held) → `opened`, skeleton clatters out, **non-lethal**.
+6. Opening the left cell (iron key held) → `won`.
+7. Actions after terminal status are not applied. Malformed/illegal actions → `blocked`, no crash, no state change. `run` never mutates its input.
+
+### The LLM seam
+
+The contract `interpret(command, world)` fulfills, in full:
+
+- **Signature:** `(command, world) → Interpretation | Promise<Interpretation>`. main.js always `await`s — free for sync v1, ready for an async v2. This `await` is the entire cost of the seam.
+- **Total:** never throws; incomprehensible input yields empty `actions` with a helpful reading.
+- **Pure w.r.t. world:** never mutates its input; all mutation belongs to `engine.run`.
+- **Untrusted:** the engine validates every action against the closed set and current state regardless of who produced it.
+
+A future opt-in adapter is one new file exporting the same signature: a single Messages API call whose system prompt carries the genie persona, fairness contract, and lesson vocabulary; user turn = command + `JSON.stringify(world)`; output forced through a tool schema shaped exactly like `Interpretation` with `actions` constrained to the four primitives; API errors or malformed output fall back to the rules-based `interpret`. main.js picks the implementation once at startup. No other module changes. **No adapter code, config, or key UI ships in v1.**
+
+### Rendering plan
+
+- **Scene:** one inline `<svg viewBox="0 0 800 450">` in index.html. Every entity is an authored `<g id="e-<entityId>">` plus `#e-hero`; doors are child elements. Stable ids authored once in the HTML; render.js never creates SVG nodes.
+- **Reconcile:** `render(world)` walks entities + hero and sets `transform` from a `ZONE_XY` map (data beside its only consumer), `hidden` for held items and occupants behind closed doors, and state classes — `.dead` (gnoll flop, hero X-eyes), `.open` (CSS-rotated doors). Idempotent full pass over ~14 nodes; no dirty tracking. A 200ms CSS `transition: transform` gives movement for free — no game loop, no rAF; one command = one turn = one render call.
+- **Fairness in pixels:** initial render shows both keys (color + bow shape), both locks (color + shape), both occupants, the sword, the gnoll with the key on its belt, the shaded reach circle, the clear west-wall strip, and small `<text>` labels; a persistent `#hands` DOM line ("Holding: sword, iron key").
+- **Log:** `<ol id="log" aria-live="polite">`; `log(text, cls)` appends `<li class="cls">`. Classes style the three voices (genie italic, events plain, lessons boxed). `aria-live` + a real `<form>` with a labeled text input keep it keyboard- and screen-reader-usable.
+
+### Test plan
+
+Pure and node-testable: world.js, rules.js, interpret.js, engine.js — no DOM reference anywhere in them. render.js/main.js are the thin untested rind (checked by playing). `node --test` auto-discovers `test/*.test.js`; `node:assert`; zero dependencies.
+
+**test/engine.test.js** — semantics below the seam:
+
+- Each primitive happy path (move steps, take, attack-with-sword kills from every rim zone, open-with-matching-key opens).
+- Death invariants: move into `midroom` (gnoll alive) → `died`; bare-handed attack → `died`; take the iron key from the living gnoll → `died`.
+- **Regression (per-action check):** a batch of `[move into midroom, move to cells, attack gnoll with sword]` → `died` at the first move — an attack later in the batch never immunizes an earlier walk. Only `[move into midroom, attack gnoll with sword]` (immediately following) survives.
+- Non-lethal skeleton: open right cell with brass key → `opened`, status still `'playing'`.
+- Win: open left cell with iron key → `won`; actions after terminal status not applied.
+- Trust boundary: `{type:'teleport'}` and illegal actions (take from another zone) → `blocked`, no crash, no state change.
+- Purity: `run` never mutates its input.
+
+**test/game.test.js** — through the seam, the tests that guard the product:
+
+- **Catalog integrity:** every rule's `lessonId` exists in LESSONS; every entity/zone id a rule's `build` emits exists in `newWorld()`; every rule with a `flaw` has a `lessonId`; every alias in rules appears in the canonical-names table; success rows precede trap rows for the same verb/noun.
+- **Golden traps** (assertion trio each — flaw named, lessonId right, terminal event right): `attack the monster` → L2 → died; `take the key` (gnoll alive) → L1 → died; `take the iron key` (gnoll alive) → L4 → died; `go to the cell` (gnoll alive) → L3 → died; `take everything` → L7 → died; `take the key and open the cell` → L5 → died at clause 1; `open the cell` (gnoll dead, brass held) → L1 → skeleton `opened`, non-lethal; `open the right cell` → L1 → non-lethal.
+- **Precise variants succeed:** `take the brass key`, `kill the gnoll with the sword` (held) → no flaw, no death.
+- **Pruning:** `take the key, staying out of the gnoll's reach` (alive) → brass taken, no death; `take the iron key, staying out of the gnoll's reach` (alive) → fizzle, empty actions, not a death; `free the prisoner, staying out of the gnoll's reach` (alive, no key) → never a win.
+- **Fizzle safety:** unknown noun, gibberish, pasted-blank template → empty actions, status unchanged.
+- **The winning playthrough:** the canonical 4-command sequence fed through `interpret`+`run` turn by turn ends `'won'` — the single most valuable test. Plus the fully qualified compound one-liner → `'won'`.
+- **Determinism:** same command + same world twice → deep-equal Interpretations.
+
+### Deliberately not built
+
+- **No parser/grammar/NLP** — lowercase tokens + alias lookup + ordered first-match covers a hand-curated catalog.
+- **No pathfinding / adjacency graph** — four zones and a routes table; BFS can't earn its lines.
+- **No `throw` primitive and no L8** — cut with its sole row (conscious v1 decision, recorded in section 3).
+- **No template DSL** — `build(world)` closures do it in plain JS.
+- **No Claude adapter code in v1** — the seam is one `await` and the shape contract.
+- **No event bus / state library** — main.js calls three functions in a row.
+- **No save/localStorage** — a ten-minute game has no progress worth persisting; the session object lives in memory.
+- **No animation system or game loop** — CSS transitions cover all motion.
+- **No dirty-checking in render** — full reconcile of ~14 nodes is cheaper than bookkeeping.
+- **No fuzzy matching/spellcheck** — the fallback lists known verbs, which teaches precision better than guessing.
+- **No build step, bundler, or TS** — JSDoc gives editors types for free.
+
+(Command history and per-death ledger *are* built — they live in main.js's session object and power the retry loop, hint ladder, and victory recap.)
+
+---
+
+## 7. Build roadmap seeds
+
+Ordered; each task is one focused session.
+
+1. **Repo shell and world data.** Create the project skeleton: package.json (`type:module`, test script), a placeholder index.html, and world.js with `ZONES`, `ROUTES`, `newWorld()`, `route()`, `findByAlias()`, and the `worstChoice()` table exactly as specified in section 6. Touches: `package.json`, `index.html`, `src/world.js`.
+
+2. **Engine and engine tests.** Implement `run(world, actions)` with the four primitives, all seven engine truths (including the per-action reach check with the immediate-lunge exemption and the heldBy-living-monster death), and the trust boundary. Write engine.test.js in the same session — the invariants are the spec. Touches: `src/engine.js`, `test/engine.test.js`.
+
+3. **Interpret pipeline and fallbacks.** Build interpret.js: normalize, clause split (advancing state between clauses via engine.run on a clone), verb classing, noun resolution through `worstChoice`, qualifier-slot extraction, ordered first-match against an (initially tiny) RULES array, and the full verb-class fallback table with safe fizzles. Touches: `src/interpret.js`, `src/rules.js` (stub), `test/game.test.js` (fallback + determinism tests).
+
+4. **The full catalog and LESSONS.** Author every row of section 3's catalog plus the seven LESSONS entries in rules.js, with readings, flaws, flawSpan nouns, and lessonIds. Add the catalog-integrity checks and all golden-trap tests, including the canonical winning playthrough and the compound one-liner. Touches: `src/rules.js`, `test/game.test.js`.
+
+5. **Pruning.** Add constraint-slot pruning to the pipeline: path prohibitions and exclusions remove candidate referents/routes; one survivor executes, zero survivors fizzle; pruning never supplies instrument, order, or verb. Add the pruning test block. Touches: `src/interpret.js`, `test/game.test.js`.
+
+6. **SVG scene and render.** Author the full scene in index.html (all entities, labels, reach circle, west-wall strip, key/lock color+shape double coding) and implement render.js's idempotent reconcile plus `log()`. Verify every sightline row from section 2 is visible on first render. Touches: `index.html`, `src/render.js`.
+
+7. **Wiring and the retry loop.** Implement main.js: the session object, submit handler, death card overlay, any-key same-frame reset with the fatal command pre-filled and selected, up/down history, attempt dividers, and the three-stat HUD. Touches: `src/main.js`, `index.html`.
+
+8. **Hint ladder, victory recap, and copy polish.** Implement the death-count tiers (marked replay via flawSpan, qualifier cards, template, mercy rung), the victory screen with the per-death ledger recap and its zero-death and one-liner variants, and a full copy pass in the genie's voice against section 5. Touches: `src/main.js`, `src/rules.js`, `index.html`.
