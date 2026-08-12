@@ -310,12 +310,34 @@ test('golden: open the right cell with the brass key → opens, no death, no fla
   assert.ok(events.some((e) => e.type === 'opened'));
 });
 
-test('golden: open the right cell (dead, brass held) → L1 → non-lethal comedy', () => {
+// 'the right cell' names one cell and the genie opened that one, so nothing was
+// left unsaid and no line may claim there was. The skeleton is the whole lesson.
+test('golden: open the right cell (dead, brass held) → skeleton, and never a lesson', () => {
   const { world: w } = playAll([...KILL, 'take the brass key']);
   const { it, world } = play(w, 'open the right cell');
-  assert.equal(it.lessonId, 'name-your-referent');
+  assert.equal(it.flaw, null);
+  assert.equal(it.lessonId, null);
   assert.equal(world.status, 'playing');
   assert.equal(world.entities['right-cell'].open, true);
+});
+
+// The genie may say a wish was vague. It may never say a wish was vague when it
+// was not: an exact referent that survives, and a step that reached for nothing,
+// are both cases where the player did nothing to be taught about.
+test('a step the player got exactly right is never given a lesson', () => {
+  const noKey = play(playAll(KILL).world, 'open the right cell');
+  assert.equal(noKey.world.status, 'playing');
+  assert.ok(noKey.events.some((e) => e.type === 'blocked')); // locked, so nothing happened
+  assert.equal(noKey.it.flaw, null);
+
+  // Same for a guarded grab asked twice: the second reaches for a pocket.
+  const held = playAll(["take the warden's key, without touching the pedestal"], vault()).world;
+  assert.ok(held.hero.holding.includes('warden-key'));
+  const again = play(held, "take the warden's key");
+  assert.equal(again.world.status, 'playing');
+  assert.equal(again.it.flaw, null);
+  // …while the reach that has not happened yet still costs everything.
+  assert.equal(play(vault(), "take the warden's key").world.status, 'dead');
 });
 
 test('golden: open the cell with the iron key (dead) → L1 → earnest rattling', () => {

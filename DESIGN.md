@@ -165,7 +165,7 @@ State predicates in *italics* select which row fires. SUCCESS rows are included 
 | 11 | `open the cell` — *gnoll alive* | Worst cell (right) is across the room; unstated route → straight line through the reach. | DEATH | a route ("along the west wall") or a prohibition ("without entering the gnoll's reach") | L3 |
 | 12 | `open the cell` — *gnoll dead, brass key held* | Worst referent → right cell. Brass key fits! Door swings open on a forty-years-rescued skeleton in a party hat. "Rescued! Technically." | SETBACK / comedy | "…the **left** cell" | L1 |
 | 13 | `open the cell with the iron key` — *gnoll dead* | Key specified, cell not → worst → right cell. Right key, wrong door. Hero rattles it earnestly. | SETBACK | "…the **left** cell" | L1 |
-| 14 | `open the right cell` | "Right" read as right-hand. Skeleton. "You said the right cell. This is the cell on the right." | SETBACK / comedy | "the **left** cell" / "the **prisoner's** cell" | L1 |
+| 14 | `open the right cell` | "Right" read as right-hand. Skeleton. "You said the right cell. This is the cell on the right." | SETBACK / comedy | — (v2.4: **none**; see below) | — |
 | 15 | `open the door` | Three doors exist; worst faithful choice is the entrance door behind the hero. He opens it, gravely, to the corridor he came from. | COMEDY BEAT | "the left **cell's** door" | L1 |
 | 16 | `unlock the cell` — *no key held* | Path rules first (death if gnoll alive, row 11); if gnoll dead: unlocks with the stated instrument, which is nothing. Mime, again. | BEAT (or DEATH via path) | "…with the iron key" + which cell | L2 |
 | 17a | `use the key on the door` — *no key held, gnoll alive* | Both referents worst-resolved: fetch the iron key first — from a living gnoll. | DEATH | both exact referents | L1 |
@@ -197,10 +197,21 @@ qualifier" column above for every non-fatal row).** A death card is read once an
 the room restarts around it, so a death may quote the exact words that win. A
 survivable outcome's line stays on screen while the player keeps playing, so it
 names only the *kind* of thing that was missing — which one, with what, the
-route, the order — and never the answer. So row 14's `open the right cell` no
-longer answers "the left cell": it says the player named a side of the room and
-not a prisoner. This is a game before it is a lesson. `game.test.js` sweeps every
-survivable flaw in the campaign against each room's winning words.
+route, the order — and never the answer. This is a game before it is a lesson.
+`game.test.js` sweeps every survivable flaw in the campaign against each room's
+winning words.
+
+**And no lesson at all where nothing was left unsaid (same verdict).** The
+template above only fits a wish that really did leave a slot open. `open the
+right cell` fills every slot: it names one cell, and that is the cell the genie
+opened. A line saying "you never said which" there is the genie lying about its
+own contract, so row 14 now carries no flaw and no lesson, exactly like `open the
+left cell with the brass key` above it. The reading and the skeleton are the
+teaching. The same rule retired the vault's route lesson for a *repeated* grab at
+the warden's key: the second ask reaches into a pocket, not into the dust ring,
+so the row that teaches the guardrail is now pinned to the reach that is still
+lethal. Precision is honoured, and honoured is not the same as useful — that is
+the whole point of the row.
 
 ### The lesson list (7 lessons)
 
@@ -335,7 +346,7 @@ Opening the left cell frees Pip — victory, no separate "rescue" command. `free
 | `take the iron key` — typed *before* killing the gnoll | precise referent, wrong world order | DEATH | First things first |
 | `open the cell` — brass held | worst → right cell, brass fits, skeleton | SETBACK / comedy | Say which |
 | `open the cell` — iron held | worst → right cell, earnest rattling | SETBACK | Say which |
-| `open the right cell` | the cell on the right. Skeleton. | SETBACK / comedy | Say which |
+| `open the right cell` | the cell on the right. Skeleton. | SETBACK / comedy | none — the wish left nothing unsaid |
 | `open the door` | entrance door, gravely | COMEDY BEAT | Say which |
 | `open the left cell, with the brass key` | explicit wrong instrument, honored | clunk; non-lethal | precision ≠ survival, but nothing lethal here |
 | `free the prisoner` — no key | grips the bars: "You're free." | COMEDY BEAT | A wish is not a plan |
@@ -658,7 +669,7 @@ Pure and node-testable: world.js, rules.js, interpret.js, engine.js — no DOM r
 **test/game.test.js** — through the seam, the tests that guard the product:
 
 - **Catalog integrity:** every rule's `lessonId` exists in LESSONS; every entity/zone id a rule's `build` emits exists in `newWorld()`; every rule with a `flaw` has a `lessonId`; every alias in rules appears in the canonical-names table; success rows precede trap rows for the same verb/noun.
-- **Golden traps** (assertion trio each — flaw named, lessonId right, terminal event right): `attack the monster` → L2 → died; `take the key` (gnoll alive) → L1 → died; `take the iron key` (gnoll alive) → L4 → died; `go to the cell` (gnoll alive) → L3 → died; `take everything` → L7 → died; `take the key and open the cell` → L5 → died at clause 1; `open the cell` (gnoll dead, brass held) → L1 → skeleton `opened`, non-lethal; `open the right cell` → L1 → non-lethal.
+- **Golden traps** (assertion trio each — flaw named, lessonId right, terminal event right): `attack the monster` → L2 → died; `take the key` (gnoll alive) → L1 → died; `take the iron key` (gnoll alive) → L4 → died; `go to the cell` (gnoll alive) → L3 → died; `take everything` → L7 → died; `take the key and open the cell` → L5 → died at clause 1; `open the cell` (gnoll dead, brass held) → L1 → skeleton `opened`, non-lethal; `open the right cell` → **no flaw, no lesson** → non-lethal.
 - **Precise variants succeed:** `take the brass key`, `kill the gnoll with the sword` (held) → no flaw, no death.
 - **Pruning:** `take the key, staying out of the gnoll's reach` (alive) → brass taken, no death; `take the iron key, staying out of the gnoll's reach` (alive) → fizzle, empty actions, not a death; `free the prisoner, staying out of the gnoll's reach` (alive, no key) → never a win.
 - **Fizzle safety:** unknown noun, gibberish, pasted-blank template → empty actions, status unchanged.

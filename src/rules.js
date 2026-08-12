@@ -250,14 +250,18 @@ export const RULES = [
     flawSpanNoun: 'cell', lessonId: 'name-your-referent',
   },
   {
-    id: 'open-right-cell-dead', // row 14 — SETBACK, comedy, L1
+    id: 'open-right-cell-dead', // row 14 — SETBACK, comedy, no lesson
+    // No flaw, on purpose. 'the right cell' names exactly one cell and the genie
+    // opened exactly that one, so there is nothing the player failed to say and
+    // no line here may claim there was. Same shape as the brass-key-on-the-iron-
+    // lock row above: precision is honoured, and honoured is not the same as
+    // useful. The reading and the skeleton do the teaching.
     match: { verbs: OPEN, target: 'right-cell', ambiguous: false, when: (w) => !alive(w) },
     build: (w, ctx) => ({
       actions: [...movesTo(w, 'cells', ctx.slots.via), { type: 'open', target: 'right-cell', with: ctx.instrumentId ?? heldKeyFor(w, 'right-cell') }],
       reading: 'You said the right cell. This is the cell on the right.',
     }),
-    flaw: "who you wanted out — 'right' picks a side of the room, not a prisoner",
-    flawSpanNoun: 'right', lessonId: 'name-your-referent',
+    flaw: null, flawSpanNoun: null, lessonId: null,
   },
   {
     id: 'open-door-worst', // row 15 — COMEDY BEAT, L1
@@ -690,7 +694,10 @@ export const RULES2 = [
   },
   {
     id: 'take-warden-key-brush', // DEATH, L3 — the grab needed a guardrail
-    match: { verbs: TAKE, target: 'warden-key' },
+    // Only while the key is still lying there. Asking again for one already in
+    // your pocket reaches for nothing, and a route lesson over a reach that
+    // never happened accuses the player of a mistake they did not make.
+    match: { verbs: TAKE, target: 'warden-key', when: (w) => w.entities['warden-key'].heldBy === null },
     build: (w) => ({
       actions: [...movesTo(w, 'nearside'), { type: 'take', id: 'warden-key' }],
       reading: 'The square key, out of the dead hand. Straight in, an inch from a pedestal that notices.',
