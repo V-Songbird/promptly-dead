@@ -2,7 +2,7 @@
 
 import { run } from './engine.js';
 import { interpret } from './interpret.js';
-import { levelData, newWorld } from './world.js';
+import { CAMPAIGN_LEVELS, levelData, newWorld } from './world.js';
 
 export const PLAN_MAX = 10;
 export const SYSTEM_LINE = 'You are a professional dungeon hero. Do this room’s steps in order. Respect any limits they set. Stop when the goal is done, or when a step fails.';
@@ -21,18 +21,57 @@ export const REFERENCE_PLANS = Object.freeze({
     "open the hatch with the warden's key",
   ]),
   3: Object.freeze([
-    '/old-vaultish open the door using @shelf/unlock-door.md',
+    'take the blank card',
+    'copy @shelf/unlock-door.md onto the card',
+    '/old-vaultish read the card at the door',
   ]),
   4: Object.freeze([
     'examine @gallery/house-rule.xml',
-    'examine @gallery/index.card',
-    'examine @jobs/exit-latch.xml',
     'examine @examples/crown.xml',
     'examine @examples/fresco.xml',
-    'do @jobs/exit-latch.xml like @examples/crown.xml and @examples/fresco.xml',
+    'clip @jobs/exit-latch.xml',
+    'clip @examples/crown.xml and @examples/fresco.xml',
+    'hang the answer keeping subject and boundary',
   ]),
 });
-export const REFERENCE_PLAN = Object.freeze(Object.values(REFERENCE_PLANS).flat());
+/**
+ * The mercy rung: one safe next command from wherever the room stands. It lives
+ * beside the reference plans so the suite can drive the ladder the game really
+ * dictates — the test used to hand-copy this and had already drifted.
+ */
+export function nextStep(w) {
+  if (w.level === 4) {
+    const reviewed = new Set(w.reviewedPrecedents ?? []);
+    const frame = w.entities['verdict-frame'];
+    if (!reviewed.has('precedent-crown')) return 'examine @examples/crown.xml';
+    if (!reviewed.has('precedent-fresco')) return 'examine @examples/fresco.xml';
+    if (frame.job !== '@jobs/exit-latch.xml') return 'clip @jobs/exit-latch.xml';
+    if (frame.examples.join('|') !== '@examples/crown.xml|@examples/fresco.xml') {
+      return 'clip @examples/crown.xml and @examples/fresco.xml';
+    }
+    return 'hang the answer keeping subject and boundary';
+  }
+  if (w.level === 3) {
+    if (!w.hero.holding.includes('card')) return 'take the blank card';
+    if (w.entities.card.copied !== 'scroll-unlock') return 'copy @shelf/unlock-door.md onto the card';
+    return '/old-vaultish read the card at the door';
+  }
+  if (w.level === 2) {
+    const hasKey = w.hero.holding.includes('warden-key');
+    if (!hasKey && w.hero.zone !== 'nearside') return 'cross the chasm';
+    if (!hasKey) return "take the warden's key without touching the pedestal";
+    if (!w.entities.chasm.bridged && !w.hero.holding.includes('plank')) return 'take the shelf';
+    if (!w.entities.chasm.bridged) return 'lay the shelf across the chasm';
+    if (w.hero.zone !== 'farside') return 'cross the chasm';
+    return "open the hatch with the warden's key";
+  }
+  if (w.entities.gnoll.alive && !w.hero.holding.includes('sword')) {
+    return w.hero.zone === 'cells' ? 'go to the entrance along the west wall' : 'take the sword';
+  }
+  if (w.entities.gnoll.alive) return 'kill the gnoll with the sword';
+  if (!w.hero.holding.includes('iron-key')) return 'take the iron key';
+  return 'open the left cell with the iron key';
+}
 
 const TOKEN_AT_CURSOR = /(?:^|\s)([@/][a-z0-9/_.-]*)$/i;
 
@@ -121,7 +160,7 @@ export function reconstructRoomPlan(level, steps, stopIndex = steps?.length ?? 0
 }
 
 const VALID_STATUS = new Set(['idle', 'done', 'fatal']);
-const VALID_LEVELS = new Set([1, 2, 3, 4]);
+const VALID_LEVELS = new Set(CAMPAIGN_LEVELS);
 
 /** Treat localStorage as untrusted input and retain only the editor schema. */
 export function sanitizePlan(value) {

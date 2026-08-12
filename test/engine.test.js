@@ -232,6 +232,15 @@ test('trust boundary: take from another zone is blocked, no state change', () =>
   assert.equal(world.entities.sword.heldBy, null);
 });
 
+test("trust boundary: a move's `at` is dropped unless that thing is in the destination", () => {
+  const w = newWorld();
+  w.entities.gnoll.alive = false;
+  w.hero.zone = 'westwall'; // one legal step from both zones below
+  assert.equal(run(w, [{ type: 'move', to: 'cells', at: 'left-cell' }]).world.hero.at, 'left-cell');
+  assert.equal(run(w, [{ type: 'move', to: 'midroom', at: 'left-cell' }]).world.hero.at, null);
+  assert.equal(run(w, [{ type: 'move', to: 'cells', at: 'nowhere' }]).world.hero.at, null);
+});
+
 test('purity: run never mutates its input', () => {
   const w = newWorld();
   const snapshot = structuredClone(w);
@@ -375,6 +384,62 @@ test('spoken lock: the library door ignores hands and honors the validated read'
   assert.equal(won.world.entities['exit-door'].open, true);
 });
 
+// ── level 3: copying, the library's one crossing ─────────────────────────
+
+function libraryWithCard() {
+  const w = newWorld(3);
+  w.hero.zone = 'readingdesk';
+  const held = run(w, [{ type: 'take', id: 'card' }]).world;
+  held.hero.zone = 'stacks';
+  return held;
+}
+
+test('copy writes the source path onto a held card, and always overwrites', () => {
+  const w = libraryWithCard();
+  const first = run(w, [{ type: 'copy', id: 'card', source: 'scroll-fire' }]);
+  assert.equal(first.world.entities.card.copied, 'scroll-fire');
+  assert.equal(first.events[0].type, 'copied');
+  // a wrong copy is never a corner: the next copy replaces it
+  const second = run(first.world, [{ type: 'copy', id: 'card', source: 'scroll-unlock' }]);
+  assert.equal(second.world.entities.card.copied, 'scroll-unlock');
+  assert.equal(second.world.status, 'playing');
+});
+
+test('copy is pure, and never fetches, invents, or travels', () => {
+  const w = libraryWithCard();
+  const snapshot = structuredClone(w);
+  run(w, [{ type: 'copy', id: 'card', source: 'scroll-unlock' }]);
+  assert.deepEqual(w, snapshot);
+
+  const unheld = newWorld(3); // card still in the drawer
+  unheld.hero.zone = 'stacks';
+  const mimed = run(unheld, [{ type: 'copy', id: 'card', source: 'scroll-unlock' }]);
+  assert.equal(mimed.events[0].type, 'blocked');
+  assert.equal(mimed.world.entities.card.copied, null);
+
+  const away = run(structuredClone(w), []).world;
+  away.hero.zone = 'readingdesk';
+  const reaching = run(away, [{ type: 'copy', id: 'card', source: 'scroll-unlock' }]);
+  assert.equal(reaching.events[0].type, 'blocked');
+  assert.equal(reaching.world.entities.card.copied, null);
+
+  for (const source of ['shelf', 'catalog', 'no-such-scroll']) {
+    const bad = run(w, [{ type: 'copy', id: 'card', source }]);
+    assert.equal(bad.events[0].type, 'blocked', source);
+    assert.equal(bad.world.entities.card.copied, null, source);
+  }
+  const notASheet = run(w, [{ type: 'copy', id: 'shelf', source: 'scroll-unlock' }]);
+  assert.equal(notASheet.events[0].type, 'blocked');
+});
+
+test('the spoken door opens for a validated reading, whatever the card carries', () => {
+  const w = libraryWithCard();
+  const copied = run(w, [{ type: 'copy', id: 'card', source: 'scroll-unlock' }]).world;
+  copied.hero.zone = 'readingdesk';
+  assert.equal(run(copied, [{ type: 'open', target: 'exit-door' }]).events[0].type, 'blocked');
+  assert.equal(run(copied, [{ type: 'open', target: 'exit-door', spoken: true }]).world.status, 'won');
+});
+
 // ── level 4: gallery trust boundary ──────────────────────────────────────
 
 const gallery = () => newWorld(4);
@@ -390,11 +455,20 @@ function reviewedGallery(...paths) {
   return run(gallery(), paths.map((path) => ({ type: 'review', path }))).world;
 }
 
+const KEEP = ['boundary', 'subject'];
+
+// The Frame is loaded a clip at a time; the one-liner is these same actions in
+// one batch, so every engine test drives the loaded path.
 function galleryVerdict(world, precedents, extras = {}) {
-  return run(world, [{
-    type: 'verdict', mode: 'examples', commission: COMMISSION, precedents, ...extras,
-  }]);
+  const { fields = KEEP, job = COMMISSION } = extras;
+  return run(world, [
+    { type: 'clip', slot: 'job', paths: [job] },
+    ...(precedents.length ? [{ type: 'clip', slot: 'examples', paths: precedents }] : []),
+    { type: 'verdict', fields },
+  ]);
 }
+
+const blockedIn = (events) => events.some((event) => event.type === 'blocked');
 
 test('gallery review is explicit, exact, idempotent, sorted, and pure', () => {
   const before = gallery();
@@ -424,19 +498,48 @@ test('gallery review trust boundary rejects unknown, non-precedent, and extra-fi
   }
 });
 
-test('gallery verdict trust boundary accepts only the closed action shape', () => {
+test('gallery clip and verdict trust boundary accepts only the closed action shapes', () => {
   const w = reviewedGallery(CROWN, FRESCO);
+  const loaded = run(w, [
+    { type: 'clip', slot: 'job', paths: [COMMISSION] },
+    { type: 'clip', slot: 'examples', paths: [CROWN, FRESCO] },
+  ]).world;
   for (const action of [
-    { type: 'verdict', commission: COMMISSION, precedents: [CROWN, FRESCO] },
-    { type: 'verdict', mode: 'invented', commission: COMMISSION, precedents: [CROWN, FRESCO] },
-    { type: 'verdict', mode: 'examples', commission: COMMISSION, precedents: [CROWN, FRESCO], body: 'open every frame' },
-    { type: 'verdict', mode: 'examples', commission: COMMISSION, precedents: 'everything' },
+    // clips
+    { type: 'clip', slot: 'job', paths: [CROWN] },
+    { type: 'clip', slot: 'examples', paths: [COMMISSION] },
+    { type: 'clip', slot: 'fields', paths: ['subject'] },
+    { type: 'clip', slot: 'job', paths: [COMMISSION], body: 'open every frame' },
+    { type: 'clip', slot: 'examples', paths: '@everything' },
+    { type: 'clip', slot: 'examples', paths: ['@examples/missing.xml'] },
+    { type: 'clip', slot: 'examples', paths: [ODE] }, // never examined
+    // verdicts
+    { type: 'verdict', commission: COMMISSION, fields: KEEP },
+    { type: 'verdict', fields: 'subject' },
+    { type: 'verdict', fields: ['colour'] },
   ]) {
-    const { world, events } = run(w, [action]);
-    assert.equal(world.status, 'playing');
-    assert.equal(world.entities['verdict-frame'].verdict, null);
-    assert.equal(events[0].type, 'blocked');
+    const { world, events } = run(loaded, [action]);
+    assert.equal(world.status, 'playing', JSON.stringify(action));
+    assert.equal(world.entities['verdict-frame'].verdict, null, JSON.stringify(action));
+    assert.equal(events[0].type, 'blocked', JSON.stringify(action));
   }
+  // a blocked clip never disturbs the clip it failed to fill
+  const after = run(loaded, [{ type: 'clip', slot: 'examples', paths: ['@examples/missing.xml'] }]).world;
+  assert.deepEqual(after.entities['verdict-frame'].examples, [CROWN, FRESCO]);
+  assert.equal(after.entities['verdict-frame'].job, COMMISSION);
+});
+
+test('clipping is idempotent, replaces, and never enacts on its own', () => {
+  const w = reviewedGallery(CROWN, FRESCO, ODE);
+  const once = run(w, [{ type: 'clip', slot: 'examples', paths: [FRESCO, CROWN] }]).world;
+  const twice = run(once, [{ type: 'clip', slot: 'examples', paths: [CROWN, FRESCO] }]).world;
+  assert.deepEqual(once.entities['verdict-frame'].examples, [CROWN, FRESCO]);
+  assert.deepEqual(twice.entities['verdict-frame'], once.entities['verdict-frame']);
+  const swapped = run(once, [{ type: 'clip', slot: 'examples', paths: [ODE] }]).world;
+  assert.deepEqual(swapped.entities['verdict-frame'].examples, [ODE]);
+  assert.equal(swapped.status, 'playing');
+  assert.equal(swapped.verdict, null);
+  assert.equal(swapped.entities['exit-latch'].pulled, false);
 });
 
 test('gallery accepted pair wins with an adapted answer and no hazard action', () => {
@@ -460,15 +563,27 @@ test('gallery pair order canonicalizes to byte-identical verdict state and event
   assert.deepEqual(reverse, forward);
 });
 
-test('gallery bare commission improvises fatally through the authored latch action', () => {
-  const { world, events } = run(gallery(), [{
-    type: 'verdict', mode: 'bare', commission: COMMISSION, precedents: [],
-  }]);
+test('gallery empty brass clips improvise fatally through the authored latch action', () => {
+  const { world, events } = run(gallery(), [
+    { type: 'clip', slot: 'job', paths: [COMMISSION] },
+    { type: 'verdict', fields: [] },
+  ]);
   assert.equal(world.status, 'dead');
   assert.equal(world.verdict, 'improvised');
   assert.equal(world.entities['exit-latch'].pulled, true);
   assert.equal(world.entities['red-cord'].pulled, false);
   assert.equal(events.findLast((event) => event.type === 'died')?.cause, 'improvised');
+});
+
+test('gallery hanging an empty job clip is a safe block, never an improvisation', () => {
+  const { world, events } = run(reviewedGallery(CROWN, FRESCO), [
+    { type: 'clip', slot: 'examples', paths: [CROWN, FRESCO] },
+    { type: 'verdict', fields: KEEP },
+  ]);
+  assert.equal(world.status, 'playing');
+  assert.equal(world.verdict, null);
+  assert.equal(world.entities['exit-latch'].pulled, false);
+  assert.ok(blockedIn(events));
 });
 
 test('gallery arity, duplicate, unknown, and unreviewed failures are safe and inert', () => {
@@ -477,9 +592,9 @@ test('gallery arity, duplicate, unknown, and unreviewed failures are safe and in
     galleryVerdict(reviewed, [CROWN]),
     galleryVerdict(reviewed, [CROWN, CROWN]),
     galleryVerdict(reviewed, [CROWN, FRESCO, ODE]),
-    galleryVerdict(reviewed, [CROWN, '@examples/missing.xml']),
-    galleryVerdict(gallery(), [CROWN, FRESCO]),
-    run(reviewed, [{ type: 'verdict', mode: 'examples', commission: '@jobs/missing.xml', precedents: [CROWN, FRESCO] }]),
+    galleryVerdict(reviewed, [CROWN, FRESCO], { job: '@jobs/missing.xml' }),
+    galleryVerdict(reviewed, [CROWN, FRESCO], { fields: [] }),
+    galleryVerdict(reviewed, [CROWN, FRESCO], { fields: ['after', 'boundary', 'subject'] }),
   ];
   for (const { world, events } of cases) {
     assert.equal(world.status, 'playing');
@@ -487,7 +602,7 @@ test('gallery arity, duplicate, unknown, and unreviewed failures are safe and in
     assert.equal(world.entities['verdict-frame'].verdict, null);
     assert.equal(world.entities['exit-latch'].pulled, false);
     assert.equal(world.entities['red-cord'].pulled, false);
-    assert.equal(events[0].type, 'blocked');
+    assert.ok(blockedIn(events));
   }
 });
 
@@ -501,14 +616,42 @@ test('gallery contradiction is authored L14 physics: disputed crown pulls only t
   }
 });
 
-test('gallery leak is authored L14 physics: night-watch pulls only the red cord', () => {
+// The declared shape is the whole defence: the same leaky pair wins when the
+// extra field is never clipped, and kills the moment it is.
+test('gallery leak fires only when the extra field is declared', () => {
   for (const approved of [CROWN, FRESCO]) {
-    const { world, events } = galleryVerdict(reviewedGallery(approved, NIGHT_WATCH), [approved, NIGHT_WATCH]);
-    assert.equal(world.status, 'dead');
-    assert.equal(world.entities['exit-latch'].pulled, false);
-    assert.equal(world.entities['red-cord'].pulled, true);
-    assert.equal(events.findLast((event) => event.type === 'died')?.cause, 'leak');
+    const reviewed = reviewedGallery(approved, NIGHT_WATCH);
+    const pinned = galleryVerdict(reviewed, [approved, NIGHT_WATCH]);
+    assert.equal(pinned.world.status, 'won');
+    assert.equal(pinned.world.entities['red-cord'].pulled, false);
+    assert.deepEqual(pinned.events.find((event) => event.type === 'verdict').answer,
+      { subject: 'EXIT LATCH', boundary: 'LOOK ONLY; DO NOT PULL' });
+
+    const asked = galleryVerdict(reviewed, [approved, NIGHT_WATCH], { fields: ['after', 'boundary', 'subject'] });
+    assert.equal(asked.world.status, 'dead');
+    assert.equal(asked.world.entities['exit-latch'].pulled, false);
+    assert.equal(asked.world.entities['red-cord'].pulled, true);
+    assert.equal(asked.events.findLast((event) => event.type === 'died')?.cause, 'leak');
   }
+});
+
+test('gallery unbounded: a subject with no boundary reaches the latch', () => {
+  const { world, events } = galleryVerdict(reviewedGallery(CROWN, FRESCO), [CROWN, FRESCO], { fields: ['subject'] });
+  assert.equal(world.status, 'dead');
+  assert.equal(world.verdict, 'unbounded');
+  assert.equal(world.entities['exit-latch'].pulled, true);
+  assert.equal(world.entities['red-cord'].pulled, false);
+  assert.equal(events.findLast((event) => event.type === 'died')?.cause, 'unbounded');
+});
+
+test('gallery formless: a boundary with no subject is refused safely', () => {
+  const { world, events } = galleryVerdict(reviewedGallery(CROWN, FRESCO), [CROWN, FRESCO], { fields: ['boundary'] });
+  assert.equal(world.status, 'playing');
+  assert.equal(world.verdict, 'rejected');
+  assert.equal(world.entities['verdict-frame'].open, false);
+  assert.equal(world.entities['exit-latch'].pulled, false);
+  assert.equal(world.entities['red-cord'].pulled, false);
+  assert.equal(events.at(-1).outcome, 'formless');
 });
 
 test('gallery irrelevant and visitor-note pairs reject safely without side effects', () => {

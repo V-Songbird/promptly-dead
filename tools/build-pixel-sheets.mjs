@@ -57,7 +57,10 @@ export const PLAN = [
     defaultClip: 'idle',
     clips: {
       idle: { state: 'Idle', animation: 'gnoll-idle', fps: 5 },
-      death: { state: 'Idle', animation: 'gnoll-death', fps: 9, loop: false, safeFrame: 'last' },
+      // gnoll-death-v3, not gnoll-death: the template skeleton redrew the gnoll
+      // as a different creature, so the fall is generated from this character's
+      // own rotations instead.
+      death: { state: 'Idle', animation: 'gnoll-death-v3', fps: 9, loop: false, safeFrame: 'last' },
     },
   },
   {

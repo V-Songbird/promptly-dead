@@ -1,0 +1,30 @@
+# The 267-plus tests are the product's only proof. Before this file nothing ran
+# them on push, so a red suite could reach main unnoticed.
+#
+# The install step is real work, not ceremony: test/pixel-billboards.test.js
+# imports three, so the suite cannot start without node_modules. package-lock
+# is committed, so `npm ci` resolves the same versions every time.
+#
+# Separate from jig.yml on purpose — that file is jig:owned and editing it
+# would be reported as drift.
+
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npm test

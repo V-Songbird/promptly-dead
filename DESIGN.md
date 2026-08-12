@@ -192,6 +192,16 @@ State predicates in *italics* select which row fires. SUCCESS rows are included 
 
 Every death/setback log line ends with the template: *"You never said `<missing qualifier>`. — Lesson: `<lesson display name>`"*, plus the instant retry prompt.
 
+**No spoilers where the hero lives (owner verdict, v2.4 — overrides the "Missing
+qualifier" column above for every non-fatal row).** A death card is read once and
+the room restarts around it, so a death may quote the exact words that win. A
+survivable outcome's line stays on screen while the player keeps playing, so it
+names only the *kind* of thing that was missing — which one, with what, the
+route, the order — and never the answer. So row 14's `open the right cell` no
+longer answers "the left cell": it says the player named a side of the room and
+not a prisoner. This is a game before it is a lesson. `game.test.js` sweeps every
+survivable flaw in the campaign against each room's winning words.
+
 ### The lesson list (7 lessons)
 
 Canonical `lessonId` → display title (used in HUD, ledger, death cards):
@@ -219,8 +229,33 @@ Deterministic literal-genie defaults by verb class. One shared world rule underl
 | Talking (`talk, say, ask, tell, greet`) | Announced approach to conversational range (straight line), then speak. `shout/yell` or explicit "from here" keeps the hero in place — the verb itself encodes distance. |
 | Meta (`look, examine, help, hint, inventory, where, what`) | Always safe, always free. Empty actions. |
 | Waiting (`wait, rest, do nothing`) | Time passes; nothing moves. Empty actions. Safe beat. |
+| Antic (`smell, kiss, sing, pray, kick, xyzzy, undo, sudo…`) | Always answered, never performed. Empty actions, by construction — see below. |
 | **Unknown noun** (`attack the dragon`) | Never lethal. "I see no dragon. I see one gnoll, hoping." Fizzle. |
 | **Gibberish / no verb match** | Never lethal. "I do a great many things, but 'asdfgh' is not yet among them. Try 'help'." Fizzle; lists known verbs (fair play). |
+
+### Antics (the inert half of the vocabulary)
+
+Players poke at a room. They smell things, kiss the skeleton, apologise to the
+gnoll, and type `xyzzy` because they always have. Before, every one of those got
+the same unknown-verb fizzle; now each gets a joke, and none of them can matter.
+
+- `ANTIC_VERBS` in `rules.js` is one table of about two hundred verbs grouped by
+  what the player is doing (`smell`, `affection`, `devotion`, `console`, …). The
+  interpreter reads that same table to build its `antic` verb class, so the list
+  of what is heard and the list of what is said back can never drift apart.
+- `anticBeat(world, verb, targetId)` resolves the reply: level table first, then
+  the shared one; verb key first, then the entity id, then `none` for a bare verb,
+  then `*`. Pure and total — an unauthored pairing always lands on a beat.
+- **The guarantee is structural, not editorial.** An antic clause never reaches a
+  curated row and never reaches an acting fallback; its action list is empty, so
+  it cannot move the hero, change an entity, or reach a death or a win. A test
+  sweeps every antic verb against every noun in all four rooms and asserts it.
+- The class, not the word, decides. The Stacks read scrolls aloud, and `sing` is
+  one of its reading verbs — naming a scroll, the shelf, a `@path` or a `/rider`
+  promotes the clause into the library's own grammar, which is allowed to kill.
+  `sing the door` stays a joke; `sing the unlocking scroll` still dies of dither.
+- The genie says the rule once, the first time an antic fires, the same way it
+  announces the worst-choice rule: *only deeds move this room.*
 
 ### Matching strategy (catalog as data, not code)
 
@@ -508,7 +543,12 @@ export function log(text, cls);
 {
   turn: 0,
   status: 'playing',            // 'playing' | 'dead' | 'won'
-  hero: { zone: 'entrance', holding: [] },
+  hero: { zone: 'entrance', at: null, holding: [] },
+  // `at` is the spot inside the zone: whatever the last step was aimed at, or
+  // null for the zone's own anchor. A zone is wide — the cells are one walkway
+  // — so without it the hero answers 'go to the left cell' from mid-room. It is
+  // set by move (from the action's `at`) and by open (the door he has hands on),
+  // dropped when it names nothing in the destination, and read only by render.js.
   entities: {
     gnoll:          { kind:'monster', name:'the gnoll', zone:'midroom', alive:true,
                       holds:['iron-key'], aliases:['monster','gnoll','beast','it'] },
@@ -554,26 +594,14 @@ Layout does the teaching: the needed key hangs on the living monster; the safe k
 
 `match` is data so the matcher stays generic; `build` is a closure because readings depend on live state — no template DSL.
 
-**Interpretation** — the shared shape (UI and any future adapter consume exactly this):
+**Interpretation** — the shared shape (UI and any future adapter consume exactly
+this). It is stated once, in the JSDoc above `interpret()` in `src/interpret.js`;
+restating it here only let it go stale. `wait`, `hide`, `look` and a shout from
+where you stand are all empty-`actions` Interpretations.
 
-```js
-{
-  actions: Action[],       // possibly empty (fizzle / wait / hide / look / stationary shout)
-  reading: string,         // the genie's gleeful up-front announcement of its interpretation
-  flaw: string | null,     // the named missing qualifier; null when the command was precise
-  lessonId: string | null, // key into LESSONS
-  flawSpan: [number, number] | null  // indices into the raw command; drives the death-2 underline
-}
-```
-
-**Action — closed set of four** (no throw, no wait; `wait/hide/look/shout-from-here` are empty-`actions` Interpretations):
-
-```js
-{ type:'move',   to: zoneId }                              // one zone step; engine checks reach on entry
-{ type:'take',   id: entityId }                            // item must share hero's zone (or be on a corpse there)
-{ type:'attack', target: entityId, with: entityId|null }   // with:null = bare hands = death-by-comedy
-{ type:'open',   target: entityId, with: entityId|null }   // wrong key → 'blocked'; skeleton cell → comedy 'opened'
-```
+**Action** — the closed set is the `TYPES` set at the top of `src/engine.js`,
+and each type's fields are validated by its own handler in that file. The set
+has grown past the original four as the later rooms added primitives.
 
 **Event (engine output)**
 
@@ -1195,9 +1223,8 @@ L11 cite small, L12 name the capability.
 the owner accepted the recommended A/A/A verdicts in 11.10: exactly two fixed
 @referenced records, the graduated failure catalog, and separate L13/L14
 lessons. Roadmaps 047–049 subsequently built the deterministic core, fourth
-rendered room, four-room progression, UI, and gallery audio. Roadmap 050 remains
-the broader release-QA gate; its planned status is not a claim that Level 4 is
-unimplemented.
+rendered room, four-room progression, UI, and gallery audio. Roadmap 050 then
+completed the release-QA gate.
 
 ### 11.1 Teaching payload and the fiction boundary
 
@@ -1494,7 +1521,7 @@ narrow layouts could open a modal card above the fold.
    them receive distinct feedback and recap entries.
 
 **Authorization resolved and applied:** roadmaps 047–049 implemented these
-decisions. Roadmap 050 remains the planned final release audit.
+decisions, and roadmap 050 completed the final release audit.
 
 ## 12. Authoritative as-built contract (2026-08-11)
 
@@ -1531,6 +1558,11 @@ design history; where they conflict with this section, this section wins.
   authored or forged action arrays cannot teleport or bypass a hazard route.
 - Plan and command execution are serialized. Controls remain disabled while an
   async command or plan is in flight, preventing double-submit races.
+- Antics are inert by construction, not by careful wording. An `antic` clause is
+  routed past every curated row and every acting fallback to an empty action
+  list, so no joke can change the room, the hero, or the run. The vocabulary and
+  the replies live in one table in `rules.js`, and a test sweeps the whole
+  vocabulary against every noun in all four rooms.
 - Three.js owns presentation only. Game truth stays in JSON-safe world state;
   render reconciliation, animation, audio, and particles cannot authorize an
   action.
@@ -1597,6 +1629,215 @@ Runtime rules that outlive the art:
   copies provenance from each PixelLab bundle's own metadata. Generation cost
   is not a constraint; auditability is, and no bearer credential is stored in
   this repository.
+
+---
+
+## 13. The depth pass — Levels 3 and 4 (v5, owner verdict 2026-08-12)
+
+Owner verdict after playing the campaign end to end: **rooms 3 and 4 teach, but
+one step solves each of them.** Room 1 wants four steps, room 2 wants five, and
+both make the world change under the player. The Stacks wanted a single
+sentence; the Gallery wanted five free reads and a single submission. Neither
+room asks the player to act, look at the result, and adjust — which is the
+thing rooms 1 and 2 are actually training.
+
+The shared cause is that each room prints its own answer. The catalog hands out
+every exact path, so citation is transcription. The registry stamps each record
+approved or disputed, so curation is label-matching. Where this section
+conflicts with sections 10 and 11, this section wins.
+
+The two fixes were chosen by the owner from three options each. Both keep the
+existing lesson list at fourteen; neither adds a lesson id.
+
+### 13.1 Level 3 — "Carry the word" (chosen)
+
+**The idea.** An exact reference is a pointer, and a pointer is only worth
+something when the reader can reach what it points at. The door cannot reach
+the stacks. So the player stops handing the door a name and starts handing it
+the text.
+
+Two facts were always true in the fiction and are now load-bearing:
+
+- Elder scrolls are too brittle to carry. They are read where they lie.
+- The bronze ear hears what is said in front of it, and nothing said one room
+  away down the stacks.
+
+Between those two facts sits the new object: **the blank card**, a free
+catalog card at the reading desk. Copying is not reading — a hero can copy
+glyphs he cannot pronounce, and the room says so out loud.
+
+**Canonical win, three acting steps:**
+
+```text
+take the blank card
+copy @shelf/unlock-door.md onto the card
+/old-vaultish read the card at the door
+```
+
+Each step carries one lesson that already exists, and no step is filler:
+
+| Step | What it costs the player | Lesson |
+|---|---|---|
+| take the card | knowing a prerequisite exists at all | L4 order-the-steps |
+| copy the exact path | citing one card, exactly, not a description or the shelf | L10 point-don't-describe, L11 cite small |
+| read it at the door | invoking the rider, and saying where the words land | L12 name the capability |
+
+**Catalog delta (success-first, first match wins).**
+
+| Command shape | Result |
+|---|---|
+| `take the blank card` | SUCCESS. The genie walks to the desk and takes it. |
+| `copy @shelf/unlock-door.md onto the card` — *card held* | SUCCESS. The genie walks to the stacks and copies it. |
+| `copy @shelf/unlock-door.md onto the card` — *card not held* | BEAT · L4. Fine penmanship, mimed. The genie never fetches. |
+| `copy the unlocking scroll onto the card` | DEATH `dither` · L10. Described, not cited; five hundred scrolls to search. |
+| `copy the shelf onto the card` / `copy @shelf/` | DEATH `overflow` · L11. One card, five hundred scrolls, one hero. |
+| `/old-vaultish read the card at the door` — *card carries unlock* | **WIN.** |
+| `/old-vaultish read the card` — *carries unlock, hero in the stacks* | BEAT. The right word, said in the wrong room. The ear hears nothing. |
+| `/old-vaultish read the card at the door` — *card carries fire* | DEATH `decoy` · L10. The filing was the trap; the card carried it faithfully. |
+| `read the card at the door` — *card carries a copy, no rider* | DEATH `misspell` · L12. Sounding out your own handwriting, confidently. |
+| `read the card` — *card blank* | BEAT · L4. A blank card, read with feeling. |
+| `/old-vaultish open the door using @shelf/unlock-door.md` | BEAT · L4. The pointer names a scroll one room away. The old one-line win is now the room's central lesson. |
+| every other level-3 row | unchanged: dither, overflow, misspell, decoy, crumble, shush, Wick. |
+
+**Engine growth (honest inventory).** One primitive:
+`{type:'copy', id, source}`. Truths: the destination must be a copy-taking
+object held by the hero (else a mime beat, never a fetch); the source must
+carry both a `path` and a `script` and must share the hero's zone; copying is
+always safe and always overwrites, so no sequence can corner the player;
+success sets `card.copied = source`. The shelf is not a copy source at the
+engine level, and its authored overflow death stays in the rules.
+
+**Pipeline growth.** A `copy` verb class (copy, transcribe, scribe, inscribe,
+write, jot, trace) parsed as "copy X onto Y", where X is normally an @path that
+the tokenizer has already bound. A missing destination defaults to the room's
+one card. The level-3 read gate grows `card` alongside scroll, spell, shelf and
+script, so `read the card` is an act and `examine the card` stays free.
+
+**Fairness (same test obligation as every other room).**
+
+| Fact | Cue on the first frame |
+|---|---|
+| Scrolls cannot leave the stacks | the room intro says so; every scroll's examine repeats it and adds "it can be copied" |
+| The door only hears what is said in front of it | the door's label and examine both say it; Wick says it when asked about the door |
+| Blank cards exist and are free | drawn on the reading desk with a label; the catalog's examine names the drawer |
+| Copying does not require reading | the card's examine says the hero copies shapes he cannot read |
+| The whole procedure is free to ask for | `ask wick about the card` dictates all three steps |
+
+**Mercy chain (verifiably non-fatal from every reachable state).** No card →
+`take the blank card`. Card without the unlocking word → `copy
+@shelf/unlock-door.md onto the card`. Otherwise → `/old-vaultish read the card
+at the door`. A card carrying the fire spell is re-copied, never stranded.
+
+### 13.2 Level 4 — "Name the answer shape" (chosen)
+
+**The idea.** Examples show a shape. Which parts of that shape you actually
+want is a separate decision, and stating it is what protects you from a bad
+example. The Frame stops hanging whatever the examples imply, and starts
+hanging exactly the fields the player declares.
+
+**Canonical win, three short steps** (owner verdict, 2026-08-12: one fourteen-word
+sentence was too much to type correctly for someone new to this, and it hid the
+one place the room could be interactive):
+
+```text
+clip @jobs/exit-latch.xml
+clip @examples/crown.xml and @examples/fresco.xml
+hang the answer keeping subject and boundary
+```
+
+Which clip a name goes into is decided by **what the name is**, never by which
+verb the player reached for, so `clip`, `pin`, `load`, `mount`, `analyze` and
+`follow` all work and none of them can be aimed at the wrong slot. Hanging
+answers to `hang`, `execute`, `run`, `submit`, `judge`, `answer` and `finish`.
+Accepted openers for the fields clause: `keeping`, `keep`, `answering with`,
+`answer with`, `hanging`, `with fields`. Field order never changes a result.
+
+**The step between the steps is the point.** With the Frame half-loaded,
+`examine the frame` is free and reports what is clipped and which fields those
+two examples can hang. The leaked `<after>` field is visible there before
+anything is enacted, so the leak death is a choice the player watched
+themselves make. The Frame's own plaque doubles as the loading indicator:
+`JOB 1/1 · EXAMPLES 2/2 · THEN NAME THE FIELDS`.
+
+**The one-liner still wins**, and is now explicitly the showing-off route, the
+way the compound one-liner is in room 1:
+
+```text
+do @jobs/exit-latch.xml like @examples/crown.xml and @examples/fresco.xml,
+keeping subject and boundary
+```
+
+It is the same three actions in one batch — `clip`, `clip`, `verdict` — so
+there is one code path, not two. A sentence the Frame could not load enacts
+**nothing**: unknown names, the wrong count, unread examples and unclippable
+field names all leave every clip exactly as it was. Partially honouring a
+sentence would leave the Frame in a state nobody asked for, and an empty pair
+of brass clips is a fatal improvisation.
+
+**Why the clause earns its place.** It changes the outcome three ways, so it is
+a decision rather than a form to fill in:
+
+- **It filters a leak out.** `crown + night-watch, keeping subject and
+  boundary` now **wins**. The night-watch record's extra `<after>` field is
+  never declared, so the Frame never hangs it and nothing reaches the red cord.
+  Pinning the output shape contains a contaminated example — which is the real
+  practice this room is about.
+- **It can invite the leak in.** `keeping subject, boundary and after` declares
+  the extra field, the Frame hangs it, and the cord comes down. Death, cause
+  `leak`, credited to **L9 every word is a handle** with the `excess` template:
+  you named a field the job never asked for.
+- **It can drop what the job needed.** `keeping subject` hangs EXIT LATCH with
+  no limit on it, the demonstrator does the obvious thing with a latch, and the
+  weight settles it. Death, new cause `unbounded`, credited to **L7 set the
+  boundary**. Brevity is the smallest *complete* answer, never the shortest one.
+
+Shape pinning cannot rescue a wrong value: `crown + crown-copy` with the
+correct fields still hangs `PULL TO DEMONSTRATE` and still kills. Declaring the
+shape defends against extra fields, never against bad content — the exact split
+between L13 and L14.
+
+**Catalog delta.** Everything in 11.6 stands, with these changes:
+
+| Command / pair shape | Deterministic result | Lesson |
+|---|---|---|
+| good pair, `keeping subject and boundary` | **WIN**, byte-identical in either order | L13 |
+| `hang the answer` with an empty job clip | **SAFE BLOCK.** Nothing to answer, so nothing is improvised. | L13 |
+| `hang the answer` with a job and empty brass clips | **DEATH `improvised`**, as before | L13 |
+| `clip` an unread example | **SAFE BLOCK** at the clip, one step earlier than before | L14 |
+| any submission with no keeping clause | **SAFE FORMAT BLOCK.** Vale asks which fields; the clips stay loaded so only the last step needs fixing. | L13 |
+| a declared field the pair never demonstrates | **SAFE PARSE REFUSAL.** No verdict action is produced at all. Trimming the unrecognised word and running the rest would hand the engine a command the player never typed, and the dropped words could be anything — which is exactly how the injection row stays safe. | L13 |
+| approved + night-watch, `keeping subject and boundary` | **WIN.** The declared shape filters the leaked field out. | L13 |
+| approved + night-watch, `keeping subject, boundary and after` | **DEATH `leak`.** | L9 excess |
+| any usable pair, `keeping subject` | **DEATH `unbounded`.** | L7 |
+| any usable pair, `keeping boundary` | **SAFE REJECTION `formless`.** A limit about nothing. | L13 |
+| a field word the room never uses (`keeping colour`) | **SAFE.** The Frame accepts `subject`, `boundary`, `after`, and `limit` for the boundary. Anything else is refused, never guessed at. | L13 |
+| approved + crown-copy, correct fields | **DEATH `contradiction`**, unchanged | L14 |
+| ode, visitor-note, disputed pairs | **SAFE REJECTION**, unchanged | L14 |
+| bare commission, no examples | **DEATH `improvised`**, unchanged | L13 |
+
+**Data model.** The fifteen-pair table keeps its authored answers and loses
+three of its outcome names: `accepted`, `contradiction` and `leak` all become
+`usable`, because those three now depend on the declared fields rather than on
+the pair alone. `relevance`, `policy` and `disputed` stay pair-level and are
+judged before any field is considered. One authored function then maps
+(demonstrated answer, declared fields, the commission's own request) to the
+final outcome. It reads authored field values only; no record prose is parsed,
+inferred from, or executed, and the engine re-derives every step rather than
+trusting the interpreter's analysis.
+
+**Fairness.** The house-rule plaque prints the whole shape including the
+keeping clause, Vale dictates it on request, and `examine
+@examples/night-watch.xml` shows the `<after>` field verbatim before anyone can
+declare it. The zero-death path is unchanged in length: read the plaque, read
+two records, submit with the two fields the plaque names.
+
+### 13.3 Recorded, not built
+
+- **Passage-grain citation** (`@shelf/unlock-door.md#turning-verse`) was
+  considered for the Stacks and not chosen. It remains the natural way to
+  deepen L11 if the copy step ever proves too easy.
+- **Unlabelling the gallery registry** was considered and not chosen. The
+  provenance ribbons stay.
 
 ### 12.5 Plain-English copy contract (2026-08-12)
 

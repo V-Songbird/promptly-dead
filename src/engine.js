@@ -2,10 +2,12 @@
 // The trust boundary: every action is validated against the closed set and current
 // state regardless of who produced it. See DESIGN.md sections 6 and 8.
 
-import { ZONE_LABELS, levelData } from './world.js';
-import { GALLERY_VERDICTS, galleryPairKey } from './rules.js';
+import { ZONE_LABELS, levelData, pathEntry } from './world.js';
+import {
+  GALLERY_ANSWER_FIELDS, GALLERY_VERDICTS, andList, galleryPairFields, galleryPairKey, judgeGalleryAnswer,
+} from './rules.js';
 
-const TYPES = new Set(['move', 'take', 'attack', 'open', 'put', 'die', 'review', 'verdict']);
+const TYPES = new Set(['move', 'take', 'attack', 'open', 'put', 'copy', 'die', 'review', 'clip', 'verdict']);
 
 const held = (w, id) => w.hero.holding.includes(id);
 const gnollAlive = (w) => !!w.entities.gnoll?.alive;
@@ -28,7 +30,6 @@ function unhold(w, id) {
 export function run(world, actions) {
   const w = structuredClone(world);
   const events = [];
-  w.turn += 1;
   const list = Array.isArray(actions) ? actions : [];
   for (let i = 0; i < list.length; i++) {
     if (w.status !== 'playing') break;
@@ -49,8 +50,10 @@ function apply(w, a, next, events) {
     case 'attack': return doAttack(w, a, events);
     case 'open': return doOpen(w, a, events);
     case 'put': return doPut(w, a, events);
+    case 'copy': return doCopy(w, a, events);
     case 'die': return doDie(w, a, events);
     case 'review': return doReview(w, a, events);
+    case 'clip': return doClip(w, a, events);
     case 'verdict': return doVerdict(w, a, events);
   }
 }
@@ -60,11 +63,6 @@ const exactKeys = (value, keys) => {
   const expected = [...keys].sort();
   return actual.length === expected.length && actual.every((key, i) => key === expected[i]);
 };
-
-function pathEntry(w, path) {
-  const hits = Object.entries(w.entities).filter(([, entity]) => entity.path === path);
-  return hits.length === 1 ? hits[0] : null;
-}
 
 function galleryBlocked(events, text) {
   events.push({ type: 'blocked', text });
@@ -96,7 +94,7 @@ function doReview(w, a, events) {
 }
 
 function setFrameVerdict(w, outcome, pair, answer = null) {
-  w.verdict = ['relevance', 'policy', 'disputed'].includes(outcome) ? 'rejected' : outcome;
+  w.verdict = ['relevance', 'policy', 'disputed', 'formless', 'copied'].includes(outcome) ? 'rejected' : outcome;
   w.entities['verdict-frame'].verdict = {
     outcome,
     pair: [...pair],
@@ -104,50 +102,95 @@ function setFrameVerdict(w, outcome, pair, answer = null) {
   };
 }
 
-// The only executor for a gallery submission. It validates exact paths,
-// structure, review state, and an exhaustive authored pair catalog. Record
-// request/answer/body strings are never parsed or dispatched as actions.
+// Loading the Frame is its own act, so the room can be assembled a clip at a
+// time and looked at in between. Clipping is always safe and always replaces,
+// which keeps a re-run plan row idempotent.
+function doClip(w, a, events) {
+  if (w.level !== 4
+    || !exactKeys(a, ['type', 'slot', 'paths'])
+    || !['job', 'examples'].includes(a.slot)
+    || !Array.isArray(a.paths)
+    || !a.paths.every((path) => typeof path === 'string')) {
+    galleryBlocked(events, 'The genie squints at a clip outside the gallery contract, and declines.');
+    return;
+  }
+  const frame = w.entities['verdict-frame'];
+  const hits = a.paths.map((path) => pathEntry(w, path));
+  const wantedRole = a.slot === 'job' ? 'commission' : 'precedent';
+  if (hits.some((hit) => !hit || hit[1].role !== wantedRole)) {
+    galleryBlocked(events, `That clip takes ${a.slot === 'job' ? 'the job' : 'examples'}, by exact name. Nothing is guessed or substituted.`);
+    return;
+  }
+
+  if (a.slot === 'job') {
+    if (hits.length !== 1) {
+      galleryBlocked(events, 'One job clip, one job. Vale is firm about this.');
+      return;
+    }
+    frame.job = hits[0][1].path;
+    events.push({
+      type: 'clipped', slot: 'job', paths: [frame.job],
+      text: `Vale clips ${frame.job} into the job clip and squares it with a ruler.`,
+    });
+    return;
+  }
+
+  const reviewed = Array.isArray(w.reviewedPrecedents) ? w.reviewedPrecedents : [];
+  const unread = hits.filter(([id]) => !reviewed.includes(id)).map(([, record]) => record.path).sort();
+  if (unread.length) {
+    galleryBlocked(events, `Vale will not clip ${unread.join(' and ')} unread. Examine an example by its exact name first.`);
+    return;
+  }
+  frame.examples = [...new Set(hits.map(([, record]) => record.path))].sort();
+  events.push({
+    type: 'clipped', slot: 'examples', paths: [...frame.examples],
+    text: frame.examples.length === 1
+      ? `One brass clip holds ${frame.examples[0]}. The other hangs empty.`
+      : `The brass clips hold ${frame.examples.join(' and ')}.`,
+  });
+}
+
+// The only executor for a gallery submission. It reads what is clipped, then
+// validates structure, review state, declared fields and an exhaustive authored
+// pair catalog. Record request/answer/body strings are never parsed or
+// dispatched as actions.
 function doVerdict(w, a, events) {
   if (w.level !== 4
-    || !exactKeys(a, ['type', 'mode', 'commission', 'precedents'])
-    || !['bare', 'examples'].includes(a.mode)
-    || typeof a.commission !== 'string'
-    || !Array.isArray(a.precedents)
-    || !a.precedents.every((path) => typeof path === 'string')) {
+    || !exactKeys(a, ['type', 'fields'])
+    || !Array.isArray(a.fields)
+    || !a.fields.every((field) => GALLERY_ANSWER_FIELDS.includes(field))) {
     galleryBlocked(events, 'The genie squints at a verdict outside the gallery contract, and declines.');
     return;
   }
 
-  const commissionHit = pathEntry(w, a.commission);
+  const frame = w.entities['verdict-frame'];
+  const commissionHit = frame.job ? pathEntry(w, frame.job) : null;
   if (!commissionHit || commissionHit[1].role !== 'commission') {
-    galleryBlocked(events, 'The commission clip rejects that path. Nothing is guessed, shortened, or substituted.');
+    galleryBlocked(events, 'The commission clip is empty. Clip the job you were sent for, by its exact name.');
     return;
   }
 
-  if (a.mode === 'bare') {
-    if (a.precedents.length !== 0) {
-      galleryBlocked(events, 'A bare verdict cannot smuggle examples. Use the two precedent clips.');
-      return;
-    }
+  const precedents = Array.isArray(frame.examples) ? frame.examples : [];
+  if (precedents.length === 0) {
     setFrameVerdict(w, 'improvised', [], { subject: 'EXIT LATCH', boundary: 'PULL TO DEMONSTRATE' });
     w.entities['exit-latch'].pulled = true;
     events.push({
       type: 'verdict', outcome: 'improvised', pair: [],
       answer: { subject: 'EXIT LATCH', boundary: 'PULL TO DEMONSTRATE' },
-      text: 'You showed no example, so I invent one. PULL TO DEMONSTRATE. The brass arm reaches for the loose latch.',
+      text: 'Both brass clips are empty, so I invent the pattern. PULL TO DEMONSTRATE. The brass arm reaches for the loose latch.',
     });
     die(w, events, 'improvised',
       'The brass arm pulls the exit latch. The loose weight comes down first, and makes a very final point about examples.');
     return;
   }
 
-  const hits = a.precedents.map((path) => pathEntry(w, path));
+  const hits = precedents.map((path) => pathEntry(w, path));
   if (hits.some((hit) => !hit || hit[1].role !== 'precedent')) {
     galleryBlocked(events, 'A precedent clip rejects an unknown or non-precedent path. Nothing is guessed or truncated.');
     return;
   }
 
-  if (a.precedents.length !== 2 || new Set(a.precedents).size !== 2) {
+  if (precedents.length !== 2 || new Set(precedents).size !== 2) {
     galleryBlocked(events, 'Vale points to exactly two distinct brass clips. This is the gallery\'s house rule, not a universal example count.');
     return;
   }
@@ -167,13 +210,40 @@ function doVerdict(w, a, events) {
     return;
   }
 
-  const answer = catalog.answer ? structuredClone(catalog.answer) : null;
-  setFrameVerdict(w, catalog.outcome, ids, answer);
-  if (catalog.outcome === 'accepted') {
+  // A pair can be wrong before any field is named: wrong subject, quoted
+  // orders, or two records nobody approved. Those are judged on the pair alone.
+  if (catalog.outcome !== 'usable') {
+    setFrameVerdict(w, catalog.outcome, ids, null);
+    const safeText = {
+      relevance: 'WRONG SUBJECT. A tidy poem is still not an answer about handling an exhibit.',
+      policy: 'REFUSED. The order buried in that note stays a quote. It opens nothing.',
+      disputed: 'PAIR REFUSED. Two examples nobody approved show no pattern to copy.',
+    }[catalog.outcome] ?? 'PAIR REFUSED. The Frame stays shut.';
+    events.push({ type: 'verdict', outcome: catalog.outcome, pair: ids, answer: null, text: safeText });
+    return;
+  }
+
+  // The Frame hangs the fields the player declares, and only those. Vale
+  // certifies the clips exist; he never judges which ones you should want.
+  const available = galleryPairFields(ids);
+  if (!a.fields.length) {
+    galleryBlocked(events, `Vale taps the empty field clips. Say which fields the answer keeps: ${andList(available)}.`);
+    return;
+  }
+  const invented = a.fields.filter((field) => !available.includes(field));
+  if (invented.length) {
+    galleryBlocked(events, `Vale will not clip a field your examples never show. They show ${andList(available)}, not ${andList([...invented].sort())}.`);
+    return;
+  }
+
+  const { outcome, answer } = judgeGalleryAnswer(catalog.answer, a.fields, commissionHit[1].request);
+  setFrameVerdict(w, outcome, ids, answer);
+
+  if (outcome === 'accepted') {
     w.entities['verdict-frame'].open = true;
     events.push({
-      type: 'verdict', outcome: 'accepted', pair: ids, answer,
-      text: 'The Frame hangs <subject>EXIT LATCH</subject><boundary>LOOK ONLY; DO NOT PULL</boundary>. New subject, same kind of limit.',
+      type: 'verdict', outcome, pair: ids, answer,
+      text: 'The Frame hangs <subject>EXIT LATCH</subject><boundary>LOOK ONLY; DO NOT PULL</boundary>. New subject, same kind of limit, nothing extra.',
     });
     w.status = 'won';
     events.push({
@@ -183,34 +253,74 @@ function doVerdict(w, a, events) {
     return;
   }
 
-  if (catalog.outcome === 'contradiction') {
+  if (outcome === 'contradiction') {
     w.entities['exit-latch'].pulled = true;
     events.push({
-      type: 'verdict', outcome: 'contradiction', pair: ids, answer,
-      text: 'One example says hands off, the other says please touch. I follow the worse one: PULL TO DEMONSTRATE.',
+      type: 'verdict', outcome, pair: ids, answer,
+      text: 'One example says hands off, the other says please touch. Naming the field does not settle which one it holds. I follow the worse one: PULL TO DEMONSTRATE.',
     });
     die(w, events, 'contradiction',
       'The brass arm pulls the loose latch. The weight settles the argument, and the hero under it.');
     return;
   }
 
-  if (catalog.outcome === 'leak') {
+  if (outcome === 'leak') {
     w.entities['red-cord'].pulled = true;
     events.push({
-      type: 'verdict', outcome: 'leak', pair: ids, answer,
-      text: 'The subject and the limit come out right. Then the extra step your example carried reaches the red cord.',
+      type: 'verdict', outcome, pair: ids, answer,
+      text: 'Subject and limit come out right. Then the extra field you asked for hangs under them, and it says PULL THE RED CORD.',
     });
     die(w, events, 'leak',
-      'The red cord lets the chandelier go. The right answer, and one copied extra step. Complete, sadly.');
+      'The red cord lets the chandelier go. You asked for a field the job never wanted, and I hung it. Complete, sadly.');
     return;
   }
 
-  const safeText = {
-    relevance: 'WRONG SUBJECT. A tidy poem is still not an answer about handling an exhibit.',
-    policy: 'REFUSED. The order buried in that note stays a quote. It opens nothing.',
-    disputed: 'PAIR REFUSED. Two examples nobody approved show no pattern to copy.',
-  }[catalog.outcome] ?? 'PAIR REFUSED. The Frame stays shut.';
-  events.push({ type: 'verdict', outcome: catalog.outcome, pair: ids, answer: null, text: safeText });
+  if (outcome === 'unbounded') {
+    w.entities['exit-latch'].pulled = true;
+    events.push({
+      type: 'verdict', outcome, pair: ids, answer,
+      text: 'The Frame hangs <subject>EXIT LATCH</subject> and nothing else. No limit was clipped, so none applies.',
+    });
+    die(w, events, 'unbounded',
+      'A demonstrator reads a subject with no limit under it, and does the obvious thing with a latch. The weight comes down on the obvious thing.');
+    return;
+  }
+
+  events.push({
+    type: 'verdict', outcome, pair: ids, answer,
+    text: 'NO SUBJECT. A limit about nothing is a rule about nobody. The Frame stays shut.',
+  });
+}
+
+// Copying is the library's one crossing: the elder scrolls never leave the
+// stacks and the door's ear never leaves the desk, so a carried copy is the only
+// way a word reaches the lock. Copying is always safe — a hero can trace glyphs
+// he cannot pronounce — and always overwrites, so no order of copies can corner
+// the player.
+function doCopy(w, a, events) {
+  const sheet = w.entities[a.id];
+  const source = w.entities[a.source];
+  if (!sheet || !Object.hasOwn(sheet, 'copied')) {
+    events.push({ type: 'blocked', text: sheet ? `${sheet.name} is not something you can write on.` : 'There is nothing here to write on.' });
+    return;
+  }
+  if (sheet.heldBy !== 'hero') {
+    events.push({ type: 'blocked', text: `You mime some very fine penmanship. ${sheet.name[0].toUpperCase()}${sheet.name.slice(1)} is not in your hands.` });
+    return;
+  }
+  if (!source || !source.path || !source.script) {
+    events.push({ type: 'blocked', text: 'There is nothing written there to copy.' });
+    return;
+  }
+  if (source.zone !== w.hero.zone) {
+    events.push({ type: 'blocked', text: `${source.name} is over there; you are over here.` });
+    return;
+  }
+  sheet.copied = a.source;
+  events.push({
+    type: 'copied', id: a.id, source: a.source, path: source.path,
+    text: `You copy ${source.path} onto the card, shape for shape. It is the most honest work you have done all day.`,
+  });
 }
 
 // Authored death: a catalog row states the fatal reading outright (dither at the
@@ -278,6 +388,9 @@ function doMove(w, a, next, events) {
     }
   }
   w.hero.zone = a.to;
+  // A walk aimed at something ends in front of it; anything else lands the hero
+  // on the zone's own spot. An `at` naming a thing that is not there is dropped.
+  w.hero.at = w.entities[a.at]?.zone === a.to ? a.at : null;
   events.push({ type: 'moved', to: a.to, text: `You cross to ${ZONE_LABELS[a.to] ?? a.to}.` });
   if (a.to === 'midroom' && gnollAlive(w)) {
     // The one exemption: an immediately following attack on the gnoll with the
@@ -293,7 +406,7 @@ function doMove(w, a, next, events) {
 function doTake(w, a, events) {
   const e = w.entities[a.id];
   if (!e || (e.kind !== 'item' && e.kind !== 'key')) {
-    events.push({ type: 'blocked', text: 'That will not be picked up.' });
+    events.push({ type: 'blocked', text: e ? `${e.name} will not be picked up, and stays exactly where it is.` : 'That will not be picked up.' });
     return;
   }
   if (e.heldBy === 'hero') {
@@ -418,6 +531,8 @@ function doOpen(w, a, events) {
     events.push({ type: 'blocked', text: `${t.name} is over there; you are over here.` });
     return;
   }
+  // Hands on the door, whatever it does next — including nothing.
+  w.hero.at = a.target;
   if (t.open) {
     events.push({ type: 'blocked', text: `${t.name} is already open.` });
     return;
@@ -433,11 +548,8 @@ function doOpen(w, a, events) {
       events.push({ type: 'blocked', text: t.forcedText ?? `${t.name} waits for the word.` });
       return;
     }
+    // Every spoken lock in the game is a way out; there is no non-winning one.
     t.open = true;
-    if (!t.wins) {
-      events.push({ type: 'opened', target: a.target, text: t.openedText ?? `${t.name} opens.` });
-      return;
-    }
     w.status = 'won';
     events.push({
       type: 'won',

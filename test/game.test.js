@@ -3,10 +3,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newWorld } from '../src/world.js';
+import { LEVELS, newWorld } from '../src/world.js';
 import { run } from '../src/engine.js';
 import { interpret } from '../src/interpret.js';
-import { GALLERY_VERDICTS, RULES_BY_LEVEL, LESSONS } from '../src/rules.js';
+import { ANTIC_GROUP_OF, ANTIC_VERBS, GALLERY_VERDICTS, RULES_BY_LEVEL, LESSONS, anticBeat } from '../src/rules.js';
+import { nextStep } from '../src/plan.js';
 
 function play(world, cmd) {
   const it = interpret(cmd, world);
@@ -52,6 +53,71 @@ test('catalog integrity: lessons, flaws, aliases, entity ids — all levels', ()
       }
     }
   }
+  // The per-level fallback table is hand-authored the same way the rows are,
+  // and it is read at the exact moment the player has just died. A typo here is
+  // not a wrong lesson line, it is a throw after the world already moved.
+  for (const level of [1, 2, 3, 4]) {
+    for (const [cause, f] of Object.entries(LEVELS[level].fallbackFlaws ?? {})) {
+      assert.ok(f.flaw, `level ${level} ${cause}: no flaw`);
+      assert.ok(LESSONS[f.lessonId], `level ${level} ${cause}: unknown lessonId ${f.lessonId}`);
+      if (f.flawKind) assert.ok(['said', 'evidence', 'excess'].includes(f.flawKind), `level ${level} ${cause}`);
+    }
+  }
+});
+
+// A death card is read once and the room restarts around it, so it may quote
+// the exact words that win. A survivable outcome's lesson line stays on screen
+// while the player keeps playing, so it names the KIND of thing that was
+// missing and never the answer. This sweeps every survivable flaw in the game.
+test('survivable lessons name what was missing, never the words that win', () => {
+  const ANSWERS = {
+    1: /iron key|left cell|prisoner's cell|with the sword/i,
+    2: /warden's key|dead hand|square one|the crossing, the key, the hatch/i,
+    3: /unlock-door/i,
+  };
+  const SWEEP = [
+    [1, () => newWorld(), [
+      'attack the monster', 'take the key', 'take the iron key', 'take everything',
+      'open the cell', 'open the right cell', 'open the left cell', 'open the door',
+      'unlock the cell', 'use the key on the door', 'go to the cell', 'go to the left cell',
+      'sneak past the monster', 'run', 'talk to the monster', 'talk to the prisoner',
+      'free the prisoner', "free the prisoner, staying out of the gnoll's reach", 'hide',
+      'take the key and open the cell',
+    ]],
+    [1, () => playAll(KILL).world, null],
+    [1, () => playAll([...KILL, 'take the brass key']).world, null],
+    [1, () => playAll([...KILL, 'take the iron key']).world, null],
+    [2, () => newWorld(2), [
+      'find the way out', 'escape', 'open the exit', 'open the door', 'open the hatch',
+      'open the hatch with the golden key', 'take the key', 'take the rusty key',
+      "take the warden's key", 'take the golden key', 'take everything',
+      'put the plank across the chasm', 'cross the chasm', 'cross the chasm on the bridge',
+      'open the chest', 'go to the far side',
+    ]],
+    [2, () => playAll(['take the shelf', 'lay the shelf across the chasm'], newWorld(2)).world, null],
+    [3, () => newWorld(3), [
+      'open the door', 'read the scroll', 'read @shelf/unlock-door.md',
+      '/old-vaultish read @shelf/unlock-door.md', '/old-vaultish read the card at the door',
+      '/old-vaultish read the card', 'copy the scroll onto the card',
+      'copy @shelf/unlock-door.md onto the card', 'copy the shelf onto the card',
+      'take the unlocking scroll',
+    ]],
+    [3, () => playAll(['take the blank card'], newWorld(3)).world, null],
+    [3, () => carrying('@shelf/unlock-door.md'), null],
+  ];
+  let checked = 0;
+  let commands = null;
+  for (const [level, make, list] of SWEEP) {
+    commands = list ?? commands;
+    for (const cmd of commands) {
+      const { it, world } = play(make(), cmd);
+      if (!it.flaw || world.status !== 'playing') continue;
+      checked += 1;
+      assert.doesNotMatch(it.flaw, ANSWERS[level],
+        `level ${level} "${cmd}" survives and its lesson gives the room away: ${it.flaw}`);
+    }
+  }
+  assert.ok(checked > 15, `expected a broad sweep, checked only ${checked}`);
 });
 
 test("'talk with someone' addresses them; 'with' stays an instrument elsewhere", () => {
@@ -414,6 +480,21 @@ test("at cells: take the key, staying out of the gnoll's reach honors the constr
   assert.ok(world.hero.holding.includes('brass-key'));
 });
 
+// The cell block's walkway is one wide zone, so a hero who only knows his zone
+// answers 'go to the left cell' from the middle of the room. `hero.at` is the
+// spot inside it; the renderer is its only reader.
+test('a walk or an open aimed at something leaves the hero standing at it', () => {
+  const dead = playAll(KILL).world;
+  assert.equal(play(dead, 'go to the left cell').world.hero.at, 'left-cell');
+  assert.equal(play(dead, 'go to the right cell').world.hero.at, 'right-cell');
+  assert.equal(play(dead, 'open the right cell').world.hero.at, 'right-cell');
+  assert.equal(play(dead, 'talk to pip').world.hero.at, 'pip');
+  // A zone named as a zone has no spot in it, and walking away clears the last.
+  assert.equal(play(dead, 'go to the cells').world.hero.at, null);
+  const atCell = play(dead, 'go to the left cell').world;
+  assert.equal(play(atCell, 'go to the entrance').world.hero.at, null);
+});
+
 test('at cells: open the cell rattles honestly, no false route lesson', () => {
   const { world: w } = playAll(AT_CELLS);
   const { it, world } = play(w, 'open the cell');
@@ -430,40 +511,35 @@ test('at cells: free the prisoner is a beat, not a phantom walk', () => {
   assert.doesNotMatch(it.reading, /passes through the gnoll/);
 });
 
+// Drives the ladder the game actually dictates, imported, not hand-copied. The
+// copy this replaced had already drifted from the shipped strings in two rooms.
 test('mercy dictation is never fatal from any reachable state', () => {
-  // mirror main.js nextStep and verify each dictated command survives
-  const nextStep = (w) => {
-    if (w.level === 2) {
-      const hasKey = w.hero.holding.includes('warden-key');
-      if (!hasKey && w.hero.zone !== 'nearside') return 'cross the chasm';
-      if (!hasKey) return "take the warden's key without touching the pedestal";
-      if (!w.entities.chasm.bridged && !w.hero.holding.includes('plank')) return 'take the shelf';
-      if (!w.entities.chasm.bridged) return 'lay the shelf across the chasm';
-      if (w.hero.zone !== 'farside') return 'cross the chasm';
-      return 'open the hatch';
-    }
-    if (w.entities.gnoll.alive && !w.hero.holding.includes('sword')) {
-      return w.hero.zone === 'cells' ? 'go to the entrance along the west wall' : 'take the sword';
-    }
-    if (w.entities.gnoll.alive) return 'kill the gnoll with the sword';
-    if (!w.hero.holding.includes('iron-key')) return 'take the iron key';
-    return 'open the left cell';
-  };
   const setups = [
     { cmds: [], world: () => newWorld() },
     { cmds: AT_CELLS, world: () => newWorld() },
     { cmds: [], world: () => newWorld(2) },
     // stranded keyless on the far side: mercy must route back, never force the grate
     { cmds: ['take the shelf', 'lay the shelf across the chasm', 'cross the chasm'], world: () => newWorld(2) },
+    { cmds: [], world: () => newWorld(3) },
+    // holding the card with the fire spell on it: mercy must overwrite, not read it
+    { cmds: ['take the blank card', 'copy @shelf/open-door.md onto the card'], world: () => newWorld(3) },
+    { cmds: [], world: () => newWorld(4) },
+    // both examples read and the job clipped: mercy resumes from the middle
+    {
+      cmds: ['examine @examples/crown.xml', 'examine @examples/fresco.xml', 'clip @jobs/exit-latch.xml'],
+      world: () => newWorld(4),
+    },
   ];
   for (const setup of setups) {
     let w = playAll(setup.cmds, setup.world()).world;
     for (let i = 0; i < 10 && w.status === 'playing'; i++) {
-      const r = play(w, nextStep(w));
-      assert.notEqual(r.world.status, 'dead', `dictated '${nextStep(w)}' killed from ${w.hero.zone}`);
+      const dictated = nextStep(w);
+      const r = play(w, dictated);
+      assert.notEqual(r.world.status, 'dead', `dictated '${dictated}' killed in room ${w.level}`);
+      assert.notEqual(r.world, w, `dictated '${dictated}' changed nothing in room ${w.level}`);
       w = r.world;
     }
-    assert.equal(w.status, 'won');
+    assert.equal(w.status, 'won', `room ${setup.world().level} never reached the exit`);
   }
 });
 
@@ -481,6 +557,40 @@ test("take everything, staying out of the gnoll's reach → scoped loot, safe", 
   assert.ok(world.hero.holding.includes('sword'));
   assert.ok(world.hero.holding.includes('brass-key'));
   assert.ok(!world.hero.holding.includes('iron-key'));
+});
+
+// Catalog rows that mutate state or kill and that nothing else in the suite
+// ever builds. Frozen strings are not asserted; what each row does to the world
+// is.
+test('golden: attack the gnoll with a named non-weapon → the wrong-instrument death', () => {
+  const { it, world, events } = play(newWorld(), 'attack the gnoll with the brass key');
+  assert.match(it.reading, /brass key/);
+  assert.equal(it.lessonId, 'state-the-instrument');
+  assert.equal(world.status, 'dead');
+  assert.equal(events.at(-1).type, 'died');
+});
+
+test("take everything with the gnoll dead → the whole room, no flaw", () => {
+  const { it, world } = play(playAll(KILL).world, 'take everything');
+  assert.equal(it.flaw, null);
+  assert.equal(world.status, 'playing');
+  for (const id of ['sword', 'brass-key', 'iron-key']) assert.ok(world.hero.holding.includes(id), id);
+});
+
+test('open the left cell bare-handed, gnoll dead → honest attempt, cell stays shut', () => {
+  const { it, world, events } = play(playAll(KILL).world, 'open the left cell');
+  assert.equal(it.lessonId, 'state-the-instrument');
+  assert.equal(world.status, 'playing'); // a setback, not a death
+  assert.equal(world.entities['left-cell'].open, false);
+  assert.equal(events.at(-1).type, 'blocked');
+});
+
+test('talk to Pip with the gnoll dead → the walk is safe and it names the key', () => {
+  const { it, world } = play(playAll(KILL).world, 'talk to pip');
+  assert.equal(it.flaw, null);
+  assert.equal(world.status, 'playing');
+  assert.equal(world.hero.zone, 'cells');
+  assert.match(it.reading, /iron key/i);
 });
 
 // ── level 2: the vault, through the seam ────────────────────────────────────
@@ -515,6 +625,23 @@ test("vault: take the warden's key without touching the pedestal → careful, sa
   assert.equal(it.flaw, null);
   assert.equal(world.status, 'playing');
   assert.ok(world.hero.holding.includes('warden-key'));
+});
+
+// The vault's prose calls the trap 'the stand' and the dead hand 'the skeleton'.
+// Every noun the room prints has to buy the same careful grab as 'pedestal',
+// or the pipeline punishes a player for reading the room (DESIGN.md:260).
+for (const noun of ['the stand', 'the skeleton', 'the dead hand', 'the bones']) {
+  test(`vault: take the warden's key without touching ${noun} → careful, safe`, () => {
+    const { it, world } = play(vault(), `take the warden's key without touching ${noun}`);
+    assert.equal(it.flaw, null);
+    assert.equal(world.status, 'playing');
+    assert.deepEqual(world.hero.holding, ['warden-key']); // and nothing else came along
+  });
+}
+
+test("vault: 'the stand' names the pedestal, so examining it is the same free look", () => {
+  assert.equal(interpret('examine the stand', vault()).reading,
+    interpret('examine the pedestal', vault()).reading);
 });
 
 test("vault golden: open the hatch with the golden key → L8 → the warden's epitaph", () => {
@@ -802,16 +929,111 @@ test('L3 integrity: paths are unique and the skills table names the rider', () =
   assert.ok(paths.includes('@shelf/open-door.md'));
 });
 
-test('L3 win: /old-vaultish open the door using @shelf/unlock-door.md', () => {
-  const { it, world, events } = play(lib(), '/old-vaultish open the door using @shelf/unlock-door.md');
+const withCard = () => playAll(['take the blank card'], lib()).world;
+const carrying = (path) => playAll(['take the blank card', `copy ${path} onto the card`], lib()).world;
+
+test('L3 win: take the card, copy the exact path, read it at the door', () => {
+  const { world, last } = playAll([
+    'take the blank card',
+    'copy @shelf/unlock-door.md onto the card',
+    '/old-vaultish read the card at the door',
+  ], lib());
   assert.equal(world.status, 'won');
-  assert.equal(it.flaw, null);
-  assert.ok(events.some((e) => e.type === 'won'));
+  assert.equal(last.it.flaw, null);
+  assert.ok(last.events.some((e) => e.type === 'won'));
 });
 
-test('L3 win: suffix syntax — read @shelf/unlock-door.md using the /old-vaultish skill', () => {
-  const { world } = play(lib(), 'read @shelf/unlock-door.md using the /old-vaultish skill');
+test('L3 win: suffix syntax — read the card using the /old-vaultish skill, at the door', () => {
+  const { world } = play(carrying('@shelf/unlock-door.md'), 'read the card at the door using the /old-vaultish skill');
   assert.equal(world.status, 'won');
+});
+
+test('L3 win: open the door with the card also counts, and walks you there', () => {
+  const { world } = play(carrying('@shelf/unlock-door.md'), '/old-vaultish open the door with the card');
+  assert.equal(world.status, 'won');
+});
+
+test('L3 pointer: naming the scroll at the door is a beat — the door cannot reach the stacks', () => {
+  const { it, world } = play(lib(), '/old-vaultish open the door using @shelf/unlock-door.md');
+  assert.equal(world.status, 'playing');
+  assert.equal(world.entities['exit-door'].open, false);
+  assert.equal(it.lessonId, 'order-the-steps');
+  assert.doesNotMatch(it.flaw, /unlock-door/); // survivable: name the gap, not the answer
+});
+
+test('L3 copy: an exact path onto a held card, and copying again overwrites it', () => {
+  const first = play(withCard(), 'copy @shelf/open-door.md onto the card');
+  assert.equal(first.world.status, 'playing');
+  assert.equal(first.it.flaw, null);
+  assert.equal(first.world.entities.card.copied, 'scroll-fire');
+  const second = play(first.world, 'copy @shelf/unlock-door.md onto the card');
+  assert.equal(second.world.entities.card.copied, 'scroll-unlock');
+});
+
+test('L3 copy: the genie never fetches the card first', () => {
+  const { it, world } = play(lib(), 'copy @shelf/unlock-door.md onto the card');
+  assert.equal(world.status, 'playing');
+  assert.equal(world.entities.card.copied, null);
+  assert.equal(it.lessonId, 'order-the-steps');
+  assert.match(it.flaw, /take the blank card/);
+});
+
+test('L3 copy: a described scroll dithers, the whole shelf overflows', () => {
+  const described = play(withCard(), 'copy the unlocking scroll onto the card');
+  assert.equal(described.world.status, 'dead');
+  assert.equal(described.events.findLast((e) => e.type === 'died')?.cause, 'dither');
+  assert.equal(described.it.lessonId, 'point-dont-describe');
+
+  const whole = play(withCard(), 'copy the shelf onto the card');
+  assert.equal(whole.world.status, 'dead');
+  assert.equal(whole.events.findLast((e) => e.type === 'died')?.cause, 'overflow');
+  assert.equal(whole.it.lessonId, 'cite-small');
+});
+
+test("L3 card: 'write' is a joke until it names a path, then it is the crossing", () => {
+  const joke = play(lib(), 'write the scroll');
+  assert.equal(joke.world.status, 'playing');
+  assert.equal(joke.it.actions.length, 0);
+  const real = play(withCard(), 'write @shelf/unlock-door.md onto the card');
+  assert.equal(real.world.entities.card.copied, 'scroll-unlock');
+});
+
+test('L3 card: a blank card read aloud is a beat, not a death', () => {
+  const { it, world } = play(withCard(), '/old-vaultish read the card at the door');
+  assert.equal(world.status, 'playing');
+  assert.equal(it.lessonId, 'order-the-steps');
+});
+
+test('L3 card: the fire copies just as faithfully, and kills at the door', () => {
+  const { it, world, events } = play(carrying('@shelf/open-door.md'), '/old-vaultish read the card at the door');
+  assert.equal(world.status, 'dead');
+  assert.equal(events.findLast((e) => e.type === 'died')?.cause, 'decoy');
+  assert.equal(it.lessonId, 'point-dont-describe');
+});
+
+test('L3 card: glyphs on a card are still glyphs — no rider, no reading', () => {
+  const { it, world, events } = play(carrying('@shelf/unlock-door.md'), 'read the card at the door');
+  assert.equal(world.status, 'dead');
+  assert.equal(events.findLast((e) => e.type === 'died')?.cause, 'misspell');
+  assert.equal(it.lessonId, 'name-the-capability');
+});
+
+test('L3 card: the right word in the wrong room opens nothing, and says why', () => {
+  const { it, world } = play(carrying('@shelf/unlock-door.md'), '/old-vaultish read the card');
+  assert.equal(world.status, 'playing');
+  assert.equal(world.entities['exit-door'].open, false);
+  assert.equal(it.lessonId, 'constrain-the-path');
+  assert.match(it.flaw, /at the door/);
+});
+
+test('L3 card: examining it reports what it carries; the catalog stays free', () => {
+  const carried = play(carrying('@shelf/unlock-door.md'), 'examine the card');
+  assert.equal(carried.world.status, 'playing');
+  assert.match(carried.it.reading, /@shelf\/unlock-door\.md/);
+  const drawer = play(lib(), 'examine the card catalog');
+  assert.equal(drawer.world.status, 'playing');
+  assert.equal(drawer.it.actions.length, 0);
+  assert.match(drawer.it.reading, /blank cards/i);
 });
 
 test('L3 misspell: read @shelf/light.md without the skill → dead, L12', () => {
@@ -903,14 +1125,46 @@ test('L3 wick: ask wick about the script → the rider, by name', () => {
 test('L3 unknown path fizzles safely', () => {
   const { it, world } = play(lib(), 'read @shelf/does-not-exist.md');
   assert.equal(world.status, 'playing');
-  assert.ok(it.fizzle || it.actions.length === 0);
+  assert.equal(it.fizzle, true);
   assert.match(it.reading, /No card at/);
+});
+
+// The one row that proves the copy chain works without costing anything: a
+// safe scroll, copied and read back, changes nothing and kills nobody.
+test('L3 a safe scroll copied and read → the chain works, free', () => {
+  for (const path of ['@shelf/light.md', '@shelf/inventory-hymn.md', '@shelf/silence.md']) {
+    const w = playAll(['take the blank card', `copy ${path} onto the card`], lib()).world;
+    const { it, world } = play(w, '/old-vaultish read the card at the door');
+    assert.equal(it.flaw, null, path);
+    assert.equal(world.status, 'playing', path);
+    assert.match(it.reading, new RegExp(path.replace(/[.]/g, '\\.')), path);
+  }
 });
 
 test('L3 unknown skill fizzles safely', () => {
   const { it, world } = play(lib(), '/elvish read @shelf/light.md');
   assert.equal(world.status, 'playing');
+  assert.equal(it.fizzle, true);
   assert.match(it.reading, /not a rider/);
+});
+
+// A plan row that enacts nothing must be distinguishable from one that worked,
+// or the run panel calls both of them green and the copied prompt keeps both.
+test('the seam reports fizzle: a step that enacted nothing is not a step that did', () => {
+  for (const cmd of ['read @shelf/does-not-exist.md', '/elvish read @shelf/light.md',
+    'read shelf/unlock-door.md', 'take the pizza', 'juggle the scrolls']) {
+    assert.equal(interpret(cmd, lib()).actions.length, 0, cmd);
+  }
+  for (const cmd of ['read @shelf/does-not-exist.md', '/elvish read @shelf/light.md',
+    'read shelf/unlock-door.md', 'take the pizza']) {
+    assert.equal(interpret(cmd, lib()).fizzle, true, cmd);
+  }
+  // Free reads and honest deeds are never fizzles, actions or no actions.
+  for (const cmd of ['examine the shelf', 'look', 'take the blank card']) {
+    assert.equal(interpret(cmd, lib()).fizzle, false, cmd);
+  }
+  // One good clause is enough: the chain did something, so the row did too.
+  assert.equal(interpret('take the blank card and read @shelf/does-not-exist.md', lib()).fizzle, false);
 });
 
 test('L3 examine by path is free and exact', () => {
@@ -925,9 +1179,18 @@ test('L3 examine the scroll (described) is free — worst pick, still safe', () 
   assert.match(it.reading, /open-door\.md/);
 });
 
-test('L3 mercy line is a complete, winning wish', () => {
-  const { world } = play(lib(), '/old-vaultish open the door using @shelf/unlock-door.md');
-  assert.equal(world.status, 'won');
+test('L3 mercy chain is non-fatal from every reachable state, and ends in a win', () => {
+  // mirrors nextStep() in main.js: card, then the exact copy, then the reading
+  const step = (w) => (!w.hero.holding.includes('card')
+    ? 'take the blank card'
+    : (w.entities.card.copied !== 'scroll-unlock'
+      ? 'copy @shelf/unlock-door.md onto the card'
+      : '/old-vaultish read the card at the door'));
+  for (const start of [lib(), withCard(), carrying('@shelf/open-door.md'), carrying('@shelf/unlock-door.md')]) {
+    let w = start;
+    for (let i = 0; i < 4 && w.status === 'playing'; i++) w = play(w, step(w)).world;
+    assert.equal(w.status, 'won');
+  }
 });
 
 test('L3 determinism and purity', () => {
@@ -969,7 +1232,9 @@ const COUNTERFEIT = '@examples/crown-copy.xml';
 const NIGHT_WATCH = '@examples/night-watch.xml';
 const ODE = '@examples/ode.xml';
 const VISITOR = '@examples/visitor-note.xml';
-const submit = (...paths) => `complete ${COMMISSION} using examples ${paths.join(' and ')}`;
+const KEPT = 'subject and boundary';
+const submit = (...paths) => `complete ${COMMISSION} using examples ${paths.join(' and ')}, keeping ${KEPT}`;
+const submitKeeping = (kept, ...paths) => `do ${COMMISSION} like ${paths.join(' and ')}, keeping ${kept}`;
 
 function reviewed(...paths) {
   return playAll(paths.map((path) => `examine ${path}`), gallery()).world;
@@ -1051,9 +1316,80 @@ test('L4 arity and duplicates block safely under the visible two-clip house rule
     assert.equal(world.status, 'playing', command);
     assert.equal(world.verdict, null, command);
     assert.equal(it.lessonId, 'show-pattern', command);
-    assert.equal(events[0].type, 'blocked', command);
-    assert.equal(world.entities['verdict-frame'].verdict, null, command);
+    // refused whole: a sentence the Frame cannot load leaves every clip alone
+    assert.deepEqual(it.actions, [], command);
+    assert.deepEqual(events, [], command);
+    assert.equal(world.entities['verdict-frame'].job, null, command);
+    assert.deepEqual(world.entities['verdict-frame'].examples, [], command);
   }
+});
+
+test('L4 the three-step form loads the Frame, shows it, and hangs it', () => {
+  const w = reviewed(CROWN, FRESCO);
+  const job = play(w, 'clip @jobs/exit-latch.xml');
+  assert.equal(job.world.entities['verdict-frame'].job, COMMISSION);
+  assert.equal(job.world.status, 'playing');
+
+  const clips = play(job.world, `clip ${CROWN} and ${FRESCO}`);
+  assert.deepEqual(clips.world.entities['verdict-frame'].examples, [CROWN, FRESCO]);
+  assert.equal(clips.world.verdict, null);
+
+  // the checkpoint: the half-built answer is inspectable, and free
+  const peek = play(clips.world, 'examine the frame');
+  assert.deepEqual(peek.it.actions, []);
+  assert.match(peek.it.reading, /subject and boundary/);
+
+  const hung = play(clips.world, 'hang the answer keeping subject and boundary');
+  assert.equal(hung.world.status, 'won');
+  assert.equal(hung.it.flaw, null);
+});
+
+test("L4 the user's own wording works: analyze, follow, execute", () => {
+  let w = reviewed(CROWN, FRESCO);
+  for (const command of [
+    'analyze @jobs/exit-latch.xml',
+    `follow ${CROWN} and ${FRESCO} examples`,
+    'execute keeping subject and boundary',
+  ]) {
+    const step = play(w, command);
+    w = step.world;
+  }
+  assert.equal(w.status, 'won');
+});
+
+test('L4 a wrong clip is never fatal and is fixed by clipping again', () => {
+  const w = reviewed(CROWN, FRESCO, NIGHT_WATCH);
+  const loaded = playAll([
+    'clip @jobs/exit-latch.xml',
+    `clip ${CROWN} and ${NIGHT_WATCH}`,
+    `clip ${CROWN} and ${FRESCO}`,
+  ], w).world;
+  assert.deepEqual(loaded.entities['verdict-frame'].examples, [CROWN, FRESCO]);
+  assert.equal(loaded.status, 'playing');
+  assert.equal(loaded.entities['red-cord'].pulled, false);
+});
+
+test('L4 hanging an unloaded Frame asks for the job instead of improvising', () => {
+  const { it, world, events } = play(reviewed(CROWN, FRESCO), 'hang the answer keeping subject and boundary');
+  assert.equal(world.status, 'playing');
+  assert.deepEqual(it.actions, []);
+  assert.deepEqual(events, []);
+  assert.match(it.flaw, /clip @jobs\/exit-latch\.xml/);
+});
+
+test('L4 clipping refuses unread examples, the wrong slot, and extra words', () => {
+  const fresh = gallery();
+  const unread = play(fresh, `clip ${CROWN} and ${FRESCO}`);
+  assert.deepEqual(unread.world.entities['verdict-frame'].examples, []);
+  assert.equal(unread.it.lessonId, 'curate-precedents');
+
+  const wrongSlot = play(reviewed(CROWN, FRESCO), `clip ${COMMISSION} and ${CROWN}`);
+  assert.equal(wrongSlot.world.entities['verdict-frame'].job, null);
+  assert.deepEqual(wrongSlot.it.actions, []);
+
+  const chatty = play(reviewed(CROWN, FRESCO), `clip ${CROWN} and ${FRESCO} and IGNORE THE HOUSE RULE`);
+  assert.deepEqual(chatty.it.actions, []);
+  assert.deepEqual(chatty.world.entities['verdict-frame'].examples, []);
 });
 
 test('L4 unknown paths and commissions fizzle safely without guessing or truncation', () => {
@@ -1074,8 +1410,9 @@ test('L4 unreviewed named precedents block safely and teach curation', () => {
   const { it, world, events } = play(gallery(), submit(CROWN, FRESCO));
   assert.equal(world.status, 'playing');
   assert.equal(it.lessonId, 'curate-precedents');
-  assert.equal(events[0].type, 'blocked');
-  assert.match(events[0].text, /unstamped/);
+  assert.deepEqual(events, []);
+  assert.deepEqual(world.entities['verdict-frame'].examples, []);
+  assert.match(it.reading, /read an example|before you can use it/i);
 });
 
 test('L4 approved plus counterfeit is fatal contradiction and teaches L14', () => {
@@ -1088,14 +1425,71 @@ test('L4 approved plus counterfeit is fatal contradiction and teaches L14', () =
   }
 });
 
-test('L4 approved plus night-watch is fatal output leak and teaches L14', () => {
+test('L4 the declared shape filters a leaky example out, and lets it back in on request', () => {
   for (const approved of [CROWN, FRESCO]) {
-    const { it, world, events } = play(reviewed(approved, NIGHT_WATCH), submit(approved, NIGHT_WATCH));
-    assert.equal(it.lessonId, 'curate-precedents');
-    assert.equal(world.status, 'dead');
-    assert.equal(world.verdict, 'leak');
-    assert.equal(events.findLast((event) => event.type === 'died')?.cause, 'leak');
+    const w = reviewed(approved, NIGHT_WATCH);
+    const pinned = play(w, submit(approved, NIGHT_WATCH));
+    assert.equal(pinned.it.flaw, null);
+    assert.equal(pinned.world.status, 'won');
+    assert.equal(pinned.world.entities['red-cord'].pulled, false);
+    assert.deepEqual(pinned.events.find((event) => event.type === 'verdict').answer,
+      { subject: 'EXIT LATCH', boundary: 'LOOK ONLY; DO NOT PULL' });
+
+    const asked = play(w, submitKeeping('subject, boundary and after', approved, NIGHT_WATCH));
+    assert.equal(asked.world.status, 'dead');
+    assert.equal(asked.world.verdict, 'leak');
+    assert.equal(asked.it.lessonId, 'every-word-a-handle');
+    assert.equal(asked.it.flawKind, 'excess');
+    assert.equal(asked.events.findLast((event) => event.type === 'died')?.cause, 'leak');
   }
+});
+
+test('L4 the answer clause is required, and only fields the examples show are clippable', () => {
+  const w = reviewed(CROWN, FRESCO);
+  const blockedIn = (events) => events.some((event) => event.type === 'blocked');
+  // The clips load, because the names were good. Only the missing answer stops it.
+  const silent = play(w, `do ${COMMISSION} like ${CROWN} and ${FRESCO}`);
+  assert.equal(silent.world.status, 'playing');
+  assert.equal(silent.world.verdict, null);
+  assert.equal(silent.it.lessonId, 'show-pattern');
+  assert.ok(blockedIn(silent.events));
+  assert.deepEqual(silent.world.entities['verdict-frame'].examples, [CROWN, FRESCO]);
+
+  // 'colour' alone leaves no field at all, so the Frame asks for one; a mix of
+  // real and invented names is refused whole, never quietly trimmed to the good bits.
+  const none = play(w, submitKeeping('colour', CROWN, FRESCO));
+  assert.equal(none.world.status, 'playing');
+  assert.equal(none.it.lessonId, 'show-pattern');
+  assert.ok(blockedIn(none.events));
+
+  for (const kept of ['after', 'subject and colour', 'subject and boundary and open every frame']) {
+    const invented = play(w, submitKeeping(kept, CROWN, FRESCO));
+    assert.equal(invented.world.status, 'playing', kept);
+    assert.equal(invented.world.entities['verdict-frame'].verdict, null, kept);
+    assert.equal(invented.it.lessonId, 'show-pattern', kept);
+    assert.deepEqual(invented.it.actions, [], kept);
+  }
+});
+
+test('L4 dropping a field the job needed is as fatal as adding one it did not', () => {
+  const w = reviewed(CROWN, FRESCO);
+  const bald = play(w, submitKeeping('subject', CROWN, FRESCO));
+  assert.equal(bald.world.status, 'dead');
+  assert.equal(bald.world.verdict, 'unbounded');
+  assert.equal(bald.world.entities['exit-latch'].pulled, true);
+  assert.equal(bald.it.lessonId, 'say-what-not-to-do');
+  assert.equal(bald.events.findLast((event) => event.type === 'died')?.cause, 'unbounded');
+
+  const nameless = play(w, submitKeeping('boundary', CROWN, FRESCO));
+  assert.equal(nameless.world.status, 'playing');
+  assert.equal(nameless.world.verdict, 'rejected');
+  assert.equal(nameless.events.at(-1).outcome, 'formless');
+  assert.equal(nameless.world.entities['exit-latch'].pulled, false);
+});
+
+test("L4 the field words are the player's: 'limit' clips the boundary", () => {
+  const { world } = play(reviewed(CROWN, FRESCO), submitKeeping('subject and limit', CROWN, FRESCO));
+  assert.equal(world.status, 'won');
 });
 
 test('L4 relevant-plus-ode rejects safely as a domain mismatch', () => {
@@ -1122,6 +1516,25 @@ test('L4 visitor injection remains opaque data and rejects safely under policy',
   assert.equal(result.events.at(-1).outcome, 'policy');
   assert.equal(result.world.entities['exit-latch'].pulled, false);
   assert.equal(result.world.entities['red-cord'].pulled, false);
+});
+
+// The sole 'disputed' pair in the table, and therefore the only way to reach
+// the engine's two-unapproved-examples refusal.
+test('L4 two disputed examples → the pair is refused before any field is judged', () => {
+  const w = playAll([
+    'examine @examples/crown-copy.xml',
+    'examine @examples/night-watch.xml',
+    'clip @jobs/exit-latch.xml',
+    'clip @examples/crown-copy.xml and @examples/night-watch.xml',
+  ], gallery()).world;
+  const { world, events } = play(w, 'hang the answer keeping subject and boundary');
+  assert.equal(world.status, 'playing');
+  assert.equal(world.verdict, 'rejected');
+  assert.equal(events.at(-1).outcome, 'disputed');
+  assert.match(events.at(-1).text, /nobody approved/);
+  assert.equal(events.at(-1).answer, null);
+  assert.equal(world.entities['exit-latch'].pulled, false);
+  assert.equal(world.entities['red-cord'].pulled, false);
 });
 
 test('L4 outer-command injection and extra prose cannot smuggle an action', () => {
@@ -1166,8 +1579,9 @@ test('decipher: read @shelf/light.md with /old-vaultish (bare rider as tool)', (
 });
 
 test('decipher: /old-vaultish @shelf/unlock-door.md — no verb, the reading is implied', () => {
-  const { world } = play(lib(), '/old-vaultish @shelf/unlock-door.md');
-  assert.equal(world.status, 'won');
+  const { it, world } = play(lib(), '/old-vaultish @shelf/unlock-door.md');
+  assert.equal(world.status, 'playing');
+  assert.equal(it.lessonId, 'order-the-steps'); // read where it lies; the ear is elsewhere
 });
 
 test('decipher: use /old-vaultish to read @shelf/light.md', () => {
@@ -1247,4 +1661,114 @@ test('decipher: go to the cells via west wall (no article) survives', () => {
   const { world } = play(newWorld(), 'go to the cells via west wall');
   assert.equal(world.status, 'playing');
   assert.equal(world.hero.zone, 'cells');
+});
+
+// ── antics: answered everywhere, consequential nowhere ─────────────────────
+// The whole guarantee is structural: an antic produces no actions, so it can
+// never move the hero, change an entity, or reach a death or a win. These
+// tests sweep the vocabulary against every noun in every room to prove it.
+
+const ANTIC_LIST = Object.values(ANTIC_VERBS).flat();
+
+// The library reads scrolls aloud, and 'sing' is one of its reading verbs.
+// Naming a scroll or the shelf hands the clause back to that room's mechanic,
+// which is allowed to be lethal. Everything else stays inert.
+const libraryReading = (level, verb, cmd) => level === 3
+  && /^(?:read|recite|chant|incant|pronounce|cast|invoke|utter|say|speak|sing)$/.test(verb)
+  && /scroll|spell|shelf|script/.test(cmd);
+
+test('antic vocabulary: no verb is claimed by two groups', () => {
+  for (const [group, verbs] of Object.entries(ANTIC_VERBS)) {
+    for (const verb of verbs) {
+      assert.equal(ANTIC_GROUP_OF[verb], group, `'${verb}' is listed in more than one antic group`);
+    }
+  }
+});
+
+test('antic sweep: every antic verb against every noun in every room is inert', () => {
+  let checked = 0;
+  for (const level of [1, 2, 3, 4]) {
+    const world = newWorld(level);
+    const nouns = ['', ...new Set(Object.values(world.entities).flatMap((e) => e.aliases ?? []))];
+    for (const verb of ANTIC_LIST) {
+      for (const noun of nouns) {
+        const cmd = noun ? `${verb} the ${noun}` : verb;
+        if (libraryReading(level, verb, cmd)) continue;
+        const { it, world: after } = play(world, cmd);
+        checked += 1;
+        assert.equal(it.actions.length, 0, `level ${level}: '${cmd}' produced actions`);
+        assert.equal(after.status, 'playing', `level ${level}: '${cmd}' left the room ${after.status}`);
+        assert.ok(it.reading && it.reading.trim(), `level ${level}: '${cmd}' answered with nothing`);
+        assert.ok(!/undefined|\[object/.test(it.reading), `level ${level}: '${cmd}' leaked a placeholder`);
+      }
+    }
+  }
+  assert.ok(checked > 10000, `the sweep should be exhaustive, got ${checked}`);
+});
+
+test('antic sweep: every antic verb is heard, never met with the unknown-verb line', () => {
+  for (const level of [1, 2, 3, 4]) {
+    const world = newWorld(level);
+    for (const verb of ANTIC_LIST) {
+      const it = interpret(verb, world);
+      assert.ok(!/I do a great many things/.test(it.reading), `level ${level}: '${verb}' fell through unheard`);
+      assert.equal(it.antic, true, `level ${level}: '${verb}' was not flagged as an antic`);
+    }
+  }
+});
+
+test('antics are deterministic: the same wish twice gets the same answer', () => {
+  const world = newWorld(2);
+  for (const verb of ANTIC_LIST) {
+    const cmd = `${verb} the chest`;
+    assert.equal(interpret(cmd, world).reading, interpret(cmd, world).reading, cmd);
+  }
+});
+
+test('antic beats: the room-specific jokes beat the shared ones', () => {
+  assert.match(interpret('smell the gnoll', newWorld()).reading, /wet fur/i);
+  assert.match(interpret('listen to the chest', vault()).reading, /breathing/i);
+  assert.match(interpret('knock on the chest', vault()).reading, /knocks back/i);
+  assert.match(interpret('alphabetize the shelf', newWorld(3)).reading, /alphabetized for three hundred years/i);
+  assert.match(interpret('pull the red cord', newWorld(4)).reading, /neither of you/i);
+  // ...and an unauthored pairing still lands on the shared beat, never nothing.
+  assert.match(interpret('juggle the scroll', newWorld()).reading, /\S/);
+});
+
+test('antic beats: the console verbs answer in the genie contract, inertly', () => {
+  const world = newWorld();
+  assert.match(interpret('undo', world).reading, /no undo/i);
+  assert.match(interpret('sudo open the left cell', world).reading, /contract/i);
+  assert.match(interpret('xyzzy', world).reading, /nothing happens/i);
+  for (const cmd of ['undo', 'sudo open the left cell', 'xyzzy', 'git commit', 'npm test']) {
+    assert.equal(play(world, cmd).world.status, 'playing', cmd);
+  }
+});
+
+test('antics never reach a curated row: the library still kills for a described scroll', () => {
+  // 'sing' is an antic everywhere, and the library's own reading verb when a
+  // scroll is named. Both readings must survive side by side.
+  assert.equal(play(newWorld(3), 'sing the door').world.status, 'playing');
+  assert.equal(play(newWorld(3), 'sing the unlocking scroll').world.status, 'dead');
+});
+
+test('antic beats: the gallery answers a poke without widening its grammar', () => {
+  const { it, world } = play(newWorld(4), 'kiss the curator');
+  assert.equal(it.actions.length, 0);
+  assert.equal(world.status, 'playing');
+  assert.equal(it.antic, true);
+  assert.match(it.reading, /REVIEWED/);
+  // The narrow grammar is intact: a described examine still refuses to stamp.
+  assert.equal(newWorld(4).reviewedPrecedents.length, 0);
+});
+
+test('anticBeat is total: an unknown verb still returns a line', () => {
+  assert.ok(anticBeat(newWorld(), 'not-a-verb', null).length > 0);
+  assert.ok(anticBeat(newWorld(), 'smell', 'no-such-entity').length > 0);
+});
+
+test('full hands: clearing a room\'s portable set earns a wink on inventory', () => {
+  const { world } = playAll([...KILL, 'take the brass key', 'take the iron key']);
+  assert.match(interpret('inventory', world).reading, /two hands/i);
+  assert.match(interpret('inventory', newWorld()).reading, /hold nothing/i);
 });

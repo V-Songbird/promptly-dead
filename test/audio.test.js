@@ -40,7 +40,7 @@ test('note conversion follows equal temperament and rejects non-notes safely', (
 test('all requested stingers and event hooks are authored as bounded deterministic cues', () => {
   assert.deepEqual(Object.keys(STINGERS).sort(), ['death', 'room', 'win']);
   assert.deepEqual(Object.keys(EVENT_SFX).sort(), [
-    'attack', 'blocked', 'chandelier', 'counterweight', 'latch', 'move', 'open', 'take',
+    'attack', 'blocked', 'chandelier', 'counterweight', 'latch', 'move', 'open', 'put', 'take',
     'verdictAccepted', 'verdictRejected',
   ]);
   for (const table of [STINGERS, EVENT_SFX]) {
@@ -139,6 +139,20 @@ test('real Gallery verdict events route to accepted, rejected, and physical mech
   assert.deepEqual(scheduledBy('verdict'), { result: false, count: 0 },
     'a string-only verdict cannot guess its outcome');
 
+  await audio.teardown();
+});
+
+// Every type engine.js emits and hooks here must actually schedule something.
+// Half this table used to name types the engine never sends, which made the
+// four it does send — including laying the shelf across the chasm — look covered.
+test('every hooked engine event type schedules a cue', async () => {
+  const { context } = fakeAudioContext();
+  const audio = new AudioEngine({ contextFactory: () => context });
+  assert.equal(audio.startRoom(1), true);
+  assert.equal(await audio.unlock(), true);
+  for (const type of ['took', 'moved', 'killed', 'opened', 'put', 'copied', 'reviewed', 'clipped', 'blocked']) {
+    assert.equal(audio.playEvent({ type }), true, type);
+  }
   await audio.teardown();
 });
 

@@ -139,20 +139,22 @@ test('saved plan belongs to exactly the declared current room', () => {
 });
 
 test('room reconstruction excludes transient scene state from a winning artifact', () => {
-  const complete = 'complete @jobs/exit-latch.xml using examples @examples/crown.xml and @examples/fresco.xml';
+  const complete = 'complete @jobs/exit-latch.xml using examples @examples/crown.xml and @examples/fresco.xml, keeping subject and boundary';
   const replay = reconstructRoomPlan(4, [
     { text: complete, status: 'idle', level: null },
   ], 0);
   assert.equal(replay.ok, true);
   assert.deepEqual(replay.world.reviewedPrecedents, []);
-  const blocked = run(replay.world, interpret(complete, replay.world).actions);
+  const interpretation = interpret(complete, replay.world);
+  const blocked = run(replay.world, interpretation.actions);
   assert.equal(blocked.world.status, 'playing');
   assert.equal(blocked.world.verdict, null);
-  assert.match(blocked.events[0].text, /unstamped|must be examined/i);
+  assert.deepEqual(interpretation.actions, []);
+  assert.match(interpretation.reading, /read an example|before you can use it/i);
 });
 
 test('Gallery review rows reconstruct stamps and make the archived plan reproducible', () => {
-  const complete = 'complete @jobs/exit-latch.xml using examples @examples/crown.xml and @examples/fresco.xml';
+  const complete = 'complete @jobs/exit-latch.xml using examples @examples/crown.xml and @examples/fresco.xml, keeping subject and boundary';
   const steps = [
     { text: 'examine @examples/crown.xml', status: 'done', level: 4 },
     { text: 'examine @examples/fresco.xml', status: 'done', level: 4 },

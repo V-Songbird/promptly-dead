@@ -4,14 +4,42 @@
     {
       "name": "promptly-dead",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8321"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8321"
+      ],
       "port": 8321
     },
     {
       "name": "promptly-dead-alt",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8322"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8322"
+      ],
       "port": 8322
+    },
+    {
+      "name": "promptly-dead-alt3",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8324"
+      ],
+      "port": 8324
+    },
+    {
+      "name": "promptly-dead-audit",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8331"
+      ],
+      "port": 8331
     }
   ]
 }

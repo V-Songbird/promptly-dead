@@ -235,8 +235,8 @@ export const PIXEL_ASSETS = Object.freeze([
             "south-west": "gnoll/idle/south-west.png"
           },
           "frames": {
-            "width": 88,
-            "height": 101,
+            "width": 96,
+            "height": 73,
             "columns": 4,
             "rows": 1,
             "count": 4,
@@ -257,20 +257,20 @@ export const PIXEL_ASSETS = Object.freeze([
             "south-west": "gnoll/death/south-west.png"
           },
           "frames": {
-            "width": 88,
-            "height": 101,
-            "columns": 7,
+            "width": 96,
+            "height": 73,
+            "columns": 8,
             "rows": 1,
-            "count": 7,
+            "count": 8,
             "fps": 9
           },
           "loop": false,
-          "safeFrame": 6
+          "safeFrame": 7
         }
       },
       "scale": [
-        2.438,
-        2.798
+        3.028,
+        2.302
       ],
       "offset": [
         0,
@@ -278,8 +278,8 @@ export const PIXEL_ASSETS = Object.freeze([
         0.06
       ],
       "anchor": [
-        0.5057,
-        0.7327
+        0.4531,
+        0.8904
       ],
       "alphaTest": 0.35,
       "opacity": 1,

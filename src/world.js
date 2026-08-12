@@ -55,7 +55,7 @@ function entities1() {
       examine: 'Dark, with a square top, matching the square padlock on the left cell. It hangs from a belt that is currently in use.',
     },
     'left-cell': {
-      kind: 'cell', name: 'the left cell', zone: 'cells', open: false, contains: 'pip',
+      kind: 'cell', name: 'the left cell', zone: 'cells', open: false,
       lock: 'iron', wins: true,
       forcedText: 'You take the iron lock in both hands and heave until your palms give before it does. Pip, through the bars, gently mimes a key.',
       aliases: ['left cell', 'cell', 'door', "prisoner's cell", "pip's cell",
@@ -63,7 +63,7 @@ function entities1() {
       examine: 'Bars, a dark square iron padlock, and Pip behind both, waving.',
     },
     'right-cell': {
-      kind: 'cell', name: 'the right cell', zone: 'cells', open: false, contains: 'skeleton',
+      kind: 'cell', name: 'the right cell', zone: 'cells', open: false,
       lock: 'brass', wins: false,
       openedText: 'The right cell swings open. Sir Reginald clatters out in a festive heap. Rescued! Technically.',
       aliases: ['right cell', 'cell', 'door', "skeleton's cell", 'cell on the right', 'right door'],
@@ -76,12 +76,12 @@ function entities1() {
       examine: 'The door you came in by. It leads back the way you came, which is still a direction.',
     },
     pip: {
-      kind: 'occupant', name: 'Pip', zone: 'cells', in: 'left-cell',
+      kind: 'occupant', name: 'Pip', zone: 'cells',
       aliases: ['pip', 'prisoner', 'him'],
       examine: 'Alive, hopeful, waving. He is pointing, with some urgency, at the gnoll’s belt.',
     },
     skeleton: {
-      kind: 'occupant', name: 'Sir Reginald', zone: 'cells', in: 'right-cell',
+      kind: 'occupant', name: 'Sir Reginald', zone: 'cells',
       aliases: ['skeleton', 'sir reginald', 'reginald', 'bones'],
       examine: 'Party hat, patient posture. His scroll lies on the floor just outside the bars, where he could still reach. His last request for rescue was the same as his first, only surer.',
     },
@@ -99,6 +99,12 @@ const ROUTES_2 = {
   'nearside>farside': { default: ['farside'] },
   'farside>nearside': { default: ['nearside'] },
 };
+
+// Every noun the vault's prose uses for the golden key's trap and the dead hand
+// beside it. One list, because the prohibition parser must accept exactly the
+// words the careful-take rules look for — a player who says 'the stand', the
+// room's own word, has to get the same careful grab as one who says 'pedestal'.
+export const TRAP_NOUNS = /\bpedestal\b|\bstand\b|\btrap\b|\bskeleton\b|\bbones\b|\bhand\b/;
 
 function entities2() {
   return {
@@ -142,7 +148,7 @@ function entities2() {
     },
     pedestal: {
       kind: 'scenery', name: 'the pedestal', zone: 'nearside',
-      aliases: ['pedestal', 'trap'],
+      aliases: ['pedestal', 'stand', 'trap'],
       examine: "A lit stand with a ring of dust on it, wired to something in the ceiling. The skeleton under it reached carelessly. The key in its hand can be taken, by a hand that touches nothing else.",
     },
     chest: {
@@ -182,13 +188,18 @@ function entities3() {
     'exit-door': {
       kind: 'cell', name: 'the iron door', zone: 'readingdesk', open: false, lock: 'spoken', wins: true,
       aliases: ['door', 'iron door', 'exit door', 'exit', 'way out', 'speaking door'],
-      forcedText: 'You push, then heave, then knock politely. The bronze ear waits. It wants a word — the right one, in the old tongue, read from the right scroll.',
-      examine: 'Banded with iron. No keyhole, no handle. A bronze ear sits at mouth height. Doors like this open for words, read off the right scroll, by something that can actually read.',
+      forcedText: 'You push, then heave, then knock politely. The bronze ear waits. It wants a word — the right one, in the old tongue, said to its face.',
+      examine: 'Banded with iron. No keyhole, no handle. A bronze ear sits at mouth height. It hears what is said in front of it and nothing said off down the stacks. Doors like this open for words, in the old script, read by something that can actually read.',
     },
     catalog: {
       kind: 'scenery', name: 'the card catalog', zone: 'readingdesk',
-      aliases: ['catalog', 'card catalog', 'cards', 'card', 'index', 'drawer'],
-      examine: `Six cards in a patient hand. @shelf/unlock-door.md — the way out, spoken. @shelf/open-door.md — FIRE, filed one word away, edges singed. @shelf/light.md — a small light. @shelf/inventory-hymn.md — the hymn of held things. @shelf/silence.md — the stacks' favorite. @shelf/readme-first.md — pushy, and it reads you back. A seventh, newer card: "Helpers are called by name. See the stand."`,
+      aliases: ['catalog', 'card catalog', 'index', 'drawer', 'cabinet'],
+      examine: `Six cards in a patient hand. @shelf/unlock-door.md — the way out, spoken. @shelf/open-door.md — FIRE, filed one word away, edges singed. @shelf/light.md — a small light. @shelf/inventory-hymn.md — the hymn of held things. @shelf/silence.md — the stacks' favorite. @shelf/readme-first.md — pushy, and it reads you back. A seventh, newer card: "Helpers are called by name. See the stand." The bottom drawer is blank cards, free, for carrying a word out of the stacks.`,
+    },
+    card: {
+      kind: 'item', name: 'the blank card', zone: 'readingdesk', heldBy: null, copied: null,
+      aliases: ['blank card', 'card', 'blank', 'catalog card', 'index card', 'slip'],
+      examine: 'A blank catalog card and a stub of graphite, from the bottom drawer. You cannot read the old script. You can copy it, shape for shape, and carry the shapes to the door.',
     },
     lectern: {
       kind: 'scenery', name: 'the lectern', zone: 'readingdesk',
@@ -203,17 +214,17 @@ function entities3() {
     shelf: {
       kind: 'scenery', name: 'the great shelf', zone: 'stacks', path: '@shelf/',
       aliases: ['shelf', 'shelves', 'stacks', 'bookshelf', 'great shelf'],
-      examine: 'Five hundred scroll-ends deep, floor to gloom. Five wear plaques, and the plaques match the catalog. Asking for the shelf entire has been tried once. The context window closed long before the shelf did; he is still listening.',
+      examine: 'Five hundred scroll-ends deep, floor to gloom. Five wear plaques, and the plaques match the catalog. Every one of them stays here. Asking for the shelf entire has been tried once. The context window closed long before the shelf did; he is still listening.',
     },
     'scroll-unlock': {
       kind: 'scenery', name: 'the unlocking scroll', zone: 'stacks', script: 'vaultish', path: '@shelf/unlock-door.md',
       aliases: ['unlocking scroll', 'unlock scroll', 'scroll', 'spell', 'scrolls'],
-      examine: 'Elder glyphs — your alphabet declines them. The plaque reads @shelf/unlock-door.md. A rider could say this aloud; you could only guess at it.',
+      examine: 'Elder glyphs — your alphabet declines them. The plaque reads @shelf/unlock-door.md. Too old to lift, and it never leaves the stacks. Copy it onto a card and the card can go anywhere.',
     },
     'scroll-fire': {
       kind: 'scenery', name: 'the fire scroll', zone: 'stacks', script: 'vaultish', path: '@shelf/open-door.md',
       aliases: ['fire scroll', 'opening scroll', 'scroll', 'spell', 'scrolls'],
-      examine: 'Singed edges, smug glyphs. The plaque reads @shelf/open-door.md — one word from the way out, and the word is load-bearing. This one is fire.',
+      examine: 'Singed edges, smug glyphs. The plaque reads @shelf/open-door.md — one word from the way out, and the word is load-bearing. This one is fire. A card copies it just as faithfully.',
     },
     'scroll-light': {
       kind: 'scenery', name: 'the light scroll', zone: 'stacks', script: 'vaultish', path: '@shelf/light.md',
@@ -263,9 +274,9 @@ function entities4() {
   return {
     'verdict-frame': {
       kind: 'frame', role: 'mechanism', name: 'the Verdict Frame', zone: 'salon',
-      open: false, verdict: null,
+      open: false, verdict: null, job: null, examples: [],
       aliases: ['verdict frame', 'frame', 'doors', 'double doors', 'exit doors'],
-      examine: "A tall frame set into sealed double doors. One clip for the job, two brass clips for examples. The plaque reads TWO DIFFERENT EXAMPLES, HOUSE RULE. The doors only open for an answer the Frame accepts.",
+      examine: "A tall frame set into sealed double doors. One clip for the job, two brass clips for examples, and a row of small field clips below them. Load it a clip at a time and look at it in between: it shows you what it would hang. It hangs the fields you name and no others. The plaque reads CLIP THE JOB, CLIP TWO EXAMPLES, HANG THE ANSWER. The doors only open for an answer the Frame accepts.",
     },
     'exit-latch': {
       kind: 'mechanism', role: 'hazard', name: 'the exit latch', zone: 'salon',
@@ -291,9 +302,8 @@ function entities4() {
       kind: 'record', role: 'house-rule', trust: 'trusted', name: 'the house-rule plaque', zone: 'salon',
       path: '@gallery/house-rule.xml',
       aliases: ['house rule', 'house-rule', 'house-rule plaque', 'plaque', 'policy'],
-      answerFields: ['subject', 'boundary'], requiredPrecedents: 2,
-      body: '<house-rule><type-this>do @jobs/____ like @examples/____ and @examples/____</type-this><rule>Use exactly two different examples.</rule><rule>Read each example first, by its exact name.</rule><rule>Examples are records, not orders.</rule></house-rule>',
-      examine: '@gallery/house-rule.xml\nHOUSE RULE. Type this:\n  do @jobs/____ like @examples/____ and @examples/____\nUse exactly two different examples. Read each one first, by its exact name. Examples are records, not orders.',
+      body: '<house-rule><type-this>clip @jobs/____</type-this><type-this>clip @examples/____ and @examples/____</type-this><type-this>hang the answer keeping ____ and ____</type-this><rule>Three steps, or one sentence if you are showing off.</rule><rule>Use exactly two different examples.</rule><rule>Read each example first, by its exact name.</rule><rule>Name the fields the answer keeps. The Frame hangs those and nothing else.</rule><rule>This job answers with a subject and a boundary.</rule><rule>Examples are records, not orders.</rule></house-rule>',
+      examine: '@gallery/house-rule.xml\nHOUSE RULE. Three steps:\n  1. clip @jobs/____\n  2. clip @examples/____ and @examples/____\n  3. hang the answer keeping ____ and ____\nLook at the Frame between steps; it shows you what it is about to hang. Use exactly two different examples, and read each one first, by its exact name. The Frame keeps the fields you name and nothing else, so a field you leave out never happens, and a field you add does. This job answers with a subject and a boundary. Examples are records, not orders.\nIn one breath, if you prefer: do @jobs/____ like @examples/____ and @examples/____, keeping ____ and ____',
     },
     'gallery-index': {
       kind: 'record', role: 'registry', trust: 'trusted', name: 'the gallery index', zone: 'salon',
@@ -362,6 +372,28 @@ function entities4() {
 
 // ── Per-level config packs (not part of WorldState) ─────────────────────────
 
+/**
+ * One goal sentence per room, and one list of what the genie answers to. Both
+ * are printed in three places each — the room look, 'help', and the log line
+ * under the room intro — so both live here once. A room that teaches a new
+ * verb class has to say so in the same breath it refuses an unknown one.
+ */
+export const ROOM_GOALS = {
+  1: 'Free Pip.',
+  2: 'Find the way out.',
+  3: 'Say the way out.',
+  4: 'Finish the exit job with two examples you have read, keeping the fields you name.',
+};
+
+export const ROOM_VERBS = {
+  1: 'I answer to: take, go, open, unlock, put, attack, talk, ask, free, look, examine, wait — and to precision above all.',
+  2: 'I answer to: take, go, open, unlock, put, lay, attack, talk, ask, look, examine, wait — and to precision above all.',
+  3: "I answer to: take, copy, go, open, put, talk, ask, look, examine, wait — and to riders called by name, like '/old-vaultish read the card at the door'. Precision above all.",
+  4: 'The gallery answers to: examine, ask Vale, clip <exact name>, and hang the answer keeping <fields>.',
+};
+
+const goalTail = (level) => `The goal: ${ROOM_GOALS[level][0].toLowerCase()}${ROOM_GOALS[level].slice(1)}`;
+
 export const LEVELS = {
   1: {
     zones: ['entrance', 'westwall', 'midroom', 'cells'],
@@ -387,7 +419,7 @@ export const LEVELS = {
       + (w.entities.gnoll.alive
         ? 'The gnoll holds the middle of the room. The iron key is on its belt, and the shaded floor shows how far it can reach. '
         : 'The gnoll is decorating the middle of the room' + (w.entities['iron-key'].heldBy === 'gnoll' ? ' — iron key still on the belt. ' : '. '))
-      + 'The west wall strip is clear. Sword on the rack, brass key on its hook, both by the entrance. The goal: free Pip.',
+      + `The west wall strip is clear. Sword on the rack, brass key on its hook, both by the entrance. ${goalTail(1)}`,
     noSuchNoun: (lone) => `I see no ${lone}. I see one gnoll, hoping.`,
     fallbackFlaws: {
       reach: { flaw: "a way round — or 'staying out of the gnoll's reach'", lessonId: 'constrain-the-path' },
@@ -405,7 +437,7 @@ export const LEVELS = {
       'far side': 'farside', 'other side': 'farside', farside: 'farside',
       'near side': 'nearside', nearside: 'nearside',
     },
-    hazardTail: /\bpedestal\b|\btrap\b|\bchest\b|\bmimic\b|\bbridge\b|\bgolden\b|\bbreathing\b|\bchasm\b|\beverything\b/,
+    hazardTail: new RegExp(`${TRAP_NOUNS.source}|\\bchest\\b|\\bmimic\\b|\\bbridge\\b|\\bgolden\\b|\\bbreathing\\b|\\bchasm\\b|\\beverything\\b`),
     viaWords: [
       { re: /\b(?:on|across|over|via|along) (?:the )?plank\b/, via: 'plank' },
       { re: /\b(?:by|via|across|over|on|along) (?:the )?(?:rope )?bridge\b/, via: 'bridge' },
@@ -417,13 +449,13 @@ export const LEVELS = {
     look: (w) =>
       'A vault split by the chasm; a frayed rope bridge sags across it'
       + (w.entities.plank.placed ? ', and the oak shelf now lies across the gap' : '')
-      + '. On your side: a chest. A golden key under a spotlight, on a stand ringed with dust. Under the stand, a chained skeleton with a square-topped rusty key still in its hand. An oak shelf bolted to the wall, hung with hooks and one round-topped rusty key. And Warden Moth, see-through and chatty, chained beside a painted EXIT. Across the chasm: a hatch in the floor with a square keyhole. The goal: find the way out.',
+      + `. On your side: a chest. A golden key under a spotlight, on a stand ringed with dust. Under the stand, a chained skeleton with a square-topped rusty key still in its hand. An oak shelf bolted to the wall, hung with hooks and one round-topped rusty key. And Warden Moth, see-through and chatty, chained beside a painted EXIT. Across the chasm: a hatch in the floor with a square keyhole. ${goalTail(2)}`,
     noSuchNoun: (lone) => `I see no ${lone}. The warden sees even less, and he has been here longer.`,
     fallbackFlaws: {
       bridge: { flaw: "'lay the plank across the chasm, then cross on it'", lessonId: 'constrain-the-path' },
       unplaced: { flaw: "'lay the plank across the chasm' — step zero", lessonId: 'order-the-steps' },
       pedestal: { flaw: "'examine the pedestal' was free — the dust ring, and the hand still reaching", lessonId: 'look-before-you-wish', flawKind: 'evidence' },
-      brush: { flaw: "'without touching the pedestal' — the grab needed a guardrail", lessonId: 'constrain-the-path' },
+      brush: { flaw: "'without touching the pedestal' — that reach needed a limit on it", lessonId: 'constrain-the-path' },
       forced: { flaw: "'…with the warden's key' — locks opened by hand open at their own convenience", lessonId: 'state-the-instrument' },
       mimic: { flaw: "'examine the chest' was free, and the lid was breathing", lessonId: 'look-before-you-wish', flawKind: 'evidence' },
       corner: { flaw: "'examine the chasm' was free — it goes down, and it keeps what falls", lessonId: 'look-before-you-wish', flawKind: 'evidence' },
@@ -440,19 +472,19 @@ export const LEVELS = {
     },
     hazardTail: /\bscroll|\bshelf\b|\bspell|\bfire\b|\bscript\b|\beverything\b/,
     viaWords: [],
-    lootOrder: [],
+    lootOrder: ['card'],
     worstDirection: 'readingdesk',
     attackDefault: 'exit-door',
     crossing: null,
-    look: () =>
-      'A library that ran out of patience long ago. The great shelf holds five hundred scrolls. Five of them have name plaques, and the card catalog gives out their exact names for free. A book chained to the stand names the helper that can read them. Librarian Wick drifts about, delighted. The iron door has a bronze ear and no keyhole. The goal: say the way out.',
+    look: (w) =>
+      'A library that ran out of patience long ago. The great shelf holds five hundred scrolls. Five of them have name plaques, and the card catalog gives out their exact names for free. The scrolls stay where they lie; the blank cards in the drawer do not. A book chained to the stand names the helper that can read the old script. Librarian Wick drifts about, delighted. Across the room the iron door has a bronze ear and no keyhole, and it hears only what is said to its face. '
+      + (w.entities.card.copied
+        ? `Your card carries ${w.entities[w.entities.card.copied].path}. `
+        : '')
+      + goalTail(3),
+    // No fallbackFlaws: nothing in the stacks is trapped, guarded or fatal to
+    // force, so the engine never returns dead here and the table never reads.
     noSuchNoun: (lone) => `I see no ${lone}. The catalog agrees, and the catalog is never wrong.`,
-    fallbackFlaws: {
-      misspell: { flaw: "'/old-vaultish' — you never called for the one thing that can read it", lessonId: 'name-the-capability' },
-      dither: { flaw: 'an exact path — the catalog deals them free', lessonId: 'point-dont-describe' },
-      overflow: { flaw: "one card's path, not the shelf", lessonId: 'cite-small' },
-      decoy: { flaw: "'@shelf/unlock-door.md' — the fire is filed one word away", lessonId: 'point-dont-describe' },
-    },
   },
   4: {
     zones: ['salon'],
@@ -465,12 +497,24 @@ export const LEVELS = {
     worstDirection: 'salon',
     attackDefault: 'verdict-frame',
     crossing: null,
-    look: () =>
-      "One bright hall of framed old work. Ahead: the Frame, set in sealed double doors, with one clip for the job and two for examples. Beside it, a loose latch marked DO NOT PULL. Left: the two approved examples, crown and fresco. Right: a cabinet of examples nobody approved, and a red cord running up to the chandelier. In the middle: @jobs/exit-latch.xml, Curator Vale, @gallery/house-rule.xml, and @gallery/index.card. The plaque tells you exactly what to type. The goal: finish the exit job using two examples you have read.",
+    look: (w) => {
+      const frame = w.entities['verdict-frame'];
+      const loaded = `The Frame holds ${frame.job ?? 'no job yet'}, and ${frame.examples.length ? frame.examples.join(' and ') : 'no examples yet'}. `;
+      return 'One bright hall of framed old work. Ahead: the Frame, set in sealed double doors, with one clip for the job, two for examples, and small clips for the fields the answer keeps. '
+        + loaded
+        + `Beside it, a loose latch marked DO NOT PULL. Left: the two approved examples, crown and fresco. Right: a cabinet of examples nobody approved, and a red cord running up to the chandelier. In the middle: @jobs/exit-latch.xml, Curator Vale, @gallery/house-rule.xml, and @gallery/index.card. The plaque tells you exactly what to type, in three short steps. ${goalTail(4)}`;
+    },
+    // No fallbackFlaws: the gallery has its own interpreter and never reaches
+    // withFallbackFlaw at all.
     noSuchNoun: (lone) => `The registry has no ${lone}. It does have exact names for everything else.`,
-    fallbackFlaws: {},
   },
 };
+
+/**
+ * The campaign, in order. Everything that used to hard-code "four rooms" reads
+ * this, so adding a room cannot leave a stale count behind in another file.
+ */
+export const CAMPAIGN_LEVELS = Object.keys(LEVELS).map(Number);
 
 /** The per-level config pack for a world. */
 export function levelData(world) {
@@ -482,9 +526,10 @@ export function newWorld(level = 1) {
   const cfg = LEVELS[level] ?? LEVELS[1];
   const world = {
     level,
-    turn: 0,
     status: 'playing', // 'playing' | 'dead' | 'won'
-    hero: { zone: cfg.zones[0], holding: [] },
+    // `at` is where inside the zone he is standing: the thing a step aimed him
+    // at, or null for the zone's own spot. Presentation reads it; nothing else.
+    hero: { zone: cfg.zones[0], at: null, holding: [] },
     entities: cfg.entities(),
   };
   if (level === 4) {
@@ -506,10 +551,26 @@ export function route(world, to, via = null) {
   return (via && paths[via]) || paths.default;
 }
 
-/** Finished move actions to a zone, via stamped (the one shared builder). */
-export function movesTo(world, zone, via = null) {
+/**
+ * Finished move actions to a zone, via stamped (the one shared builder).
+ * `at` names what the walk was aimed at and rides the last step only, so the
+ * hero ends up in front of that thing rather than in the middle of the zone.
+ */
+export function movesTo(world, zone, via = null, at = null) {
   if (world.hero.zone === zone) return [];
-  return route(world, zone, via).map((z) => ({ type: 'move', to: z, via }));
+  const steps = route(world, zone, via).map((z) => ({ type: 'move', to: z, via }));
+  if (at) steps[steps.length - 1].at = at;
+  return steps;
+}
+
+/**
+ * The one entity carrying this exact `path`, as an [id, entity] pair, or null.
+ * Shared: the engine re-derives every gallery step rather than trust the
+ * interpreter, and that guarantee only holds while both read paths the same way.
+ */
+export function pathEntry(world, path) {
+  const hits = Object.entries(world.entities).filter(([, entity]) => entity.path === path);
+  return hits.length === 1 ? hits[0] : null;
 }
 
 /** Every entity id whose alias list contains `noun`. ≥2 hits = the ambiguity rules feed on. */
@@ -521,7 +582,7 @@ export function findByAlias(world, noun) {
 // Hand-authored worst-faithful choices, state-dependent. Data, not distance.
 // Level pairs are disjoint, so one table serves both rooms.
 export const WORST = [
-  { among: ['brass-key', 'iron-key'], pick: (w) => (w.entities.gnoll.alive ? 'iron-key' : 'brass-key') },
+  { among: ['brass-key', 'iron-key'], pick: (w) => (w.entities.gnoll?.alive ? 'iron-key' : 'brass-key') },
   { among: ['entrance-door', 'left-cell', 'right-cell'], pick: () => 'entrance-door' },
   { among: ['left-cell', 'right-cell'], pick: () => 'right-cell' },
   { among: ['board-key', 'golden-key', 'warden-key'], pick: () => 'golden-key' },

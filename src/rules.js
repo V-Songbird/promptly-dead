@@ -2,7 +2,7 @@
 // Rows are ordered most-specific-first; FIRST MATCH WINS. Success rows precede
 // their trap rows. See DESIGN.md section 3.
 
-import { route, movesTo } from './world.js';
+import { movesTo, TRAP_NOUNS } from './world.js';
 
 const ATTACK = ['attack', 'kill', 'hit', 'fight', 'strike', 'stab', 'slay', 'punch', 'smite', 'slash', 'murder'];
 const TAKE = ['take', 'grab', 'get', 'pick up', 'pick', 'steal', 'loot', 'fetch', 'collect', 'snatch', 'pry', 'remove', 'detach', 'unhook', 'unmount',
@@ -22,9 +22,9 @@ function gather(w, ids, via = null) {
     const e = w.entities[id];
     const at = e.heldBy === 'gnoll' ? w.entities.gnoll.zone : e.zone;
     if (at !== zone) {
-      const fake = structuredClone(w);
-      fake.hero.zone = zone;
-      actions.push(...route(fake, at, via).map((z) => ({ type: 'move', to: z, via })));
+      // Routing reads the hero's zone and the level, nothing else, so walk it
+      // forward with a shallow copy instead of cloning the whole world per item.
+      actions.push(...movesTo({ ...w, hero: { ...w.hero, zone } }, at, via));
       zone = at;
     }
     actions.push({ type: 'take', id });
@@ -38,6 +38,11 @@ const safeVia = (w, ctx) => ctx.slots.via || (ctx.slots.avoid && alive(w) ? 'wes
 const heldKeyFor = (w, target) =>
   ['brass-key', 'iron-key'].find((k) => held(w, k) && w.entities[k].opens === target) ?? null;
 
+// The flaw line is printed under the outcome, and after a non-lethal one the
+// player reads it and keeps playing. So a surviving row's flaw names the KIND
+// of thing that was missing — which one, with what, the route, the order — and
+// never quotes the words that win the room. Deaths may quote them: the death
+// card is the tuition, and the room restarts around it either way.
 export const RULES = [
   // ── attack ────────────────────────────────────────────────────────────────
   {
@@ -61,7 +66,8 @@ export const RULES = [
   },
   {
     id: 'attack-gnoll-wrong-instrument', // monster rule 3 — DEATH, L2
-    match: { verbs: ATTACK, target: 'gnoll', slotsPresent: ['instrument'], when: (w, ctx) => alive(w) && ctx.instrumentId !== 'sword' },
+    // No 'not the sword' test: the two rows above consume every sword case.
+    match: { verbs: ATTACK, target: 'gnoll', slotsPresent: ['instrument'], when: (w) => alive(w) },
     build: (w, ctx) => ({
       actions: [{ type: 'attack', target: 'gnoll', with: ctx.instrumentId }],
       reading: `You picked ${ctx.instrumentId ? w.entities[ctx.instrumentId].name : 'your own two hands'}. Against a gnoll. As asked.`,
@@ -146,7 +152,7 @@ export const RULES = [
       actions: [...movesTo(w, 'entrance'), { type: 'take', id: 'brass-key' }],
       reading: "Two keys, and you said 'the key'. I picked the one that opens the skeleton's cell. I always pick fondly, and badly.",
     }),
-    flaw: "'the iron key' — the only key that still matters",
+    flaw: "which key — two are still in sight, and 'the key' names neither",
     flawSpanNoun: 'key', lessonId: 'name-your-referent',
   },
   {
@@ -217,7 +223,7 @@ export const RULES = [
       actions: [...movesTo(w, 'cells'), { type: 'open', target: 'left-cell', with: null }],
       reading: 'You named no tool, so I use the two you never mention. Your hands. Fully.',
     }),
-    flaw: "'…with the iron key' — you never named the tool",
+    flaw: 'what to open it with — an unnamed tool is no tool',
     flawSpanNoun: null, lessonId: 'state-the-instrument',
   },
   {
@@ -227,7 +233,7 @@ export const RULES = [
       actions: [...movesTo(w, 'cells'), { type: 'open', target: 'right-cell', with: ctx.instrumentId }],
       reading: 'You named the key but not the cell. So I take the worst cell that still fits. The right one.',
     }),
-    flaw: "'the left cell' — you never named the cell",
+    flaw: 'which cell — you named the key and left the door to me',
     flawSpanNoun: 'cell', lessonId: 'name-your-referent',
   },
   {
@@ -250,7 +256,7 @@ export const RULES = [
       actions: [...movesTo(w, 'cells', ctx.slots.via), { type: 'open', target: 'right-cell', with: ctx.instrumentId ?? heldKeyFor(w, 'right-cell') }],
       reading: 'You said the right cell. This is the cell on the right.',
     }),
-    flaw: "'the left cell' — or 'the prisoner's cell'",
+    flaw: "who you wanted out — 'right' picks a side of the room, not a prisoner",
     flawSpanNoun: 'right', lessonId: 'name-your-referent',
   },
   {
@@ -260,7 +266,7 @@ export const RULES = [
       actions: [...movesTo(w, 'entrance'), { type: 'open', target: 'entrance-door', with: null }],
       reading: 'Three doors in this room. Your words fit the one behind you, which is the worst of them. I open the entrance door, gravely.',
     }),
-    flaw: "'the left cell's door'",
+    flaw: "which door — three answer to that word, and I pick the worst that fits",
     flawSpanNoun: 'door', lessonId: 'name-your-referent',
   },
   {
@@ -286,7 +292,7 @@ export const RULES = [
       actions: [],
       reading: `You offer ${w.entities[held(w, 'brass-key') ? 'brass-key' : 'iron-key'].name} to the worst door that fits your words. The entrance door. It has no lock. Nobody is surprised but the hero.`,
     }),
-    flaw: 'both exact referents — which key, and which door',
+    flaw: 'both names — which key, and which door',
     flawSpanNoun: 'key', lessonId: 'name-your-referent',
   },
 
@@ -294,8 +300,8 @@ export const RULES = [
   {
     id: 'move-cells-routed', // SUCCESS — the route lesson's disarm
     match: { class: 'move', targetZone: 'cells', when: (w, ctx) => alive(w) && (ctx.slots.via || ctx.slots.avoid) },
-    build: (w) => ({
-      actions: movesTo(w, 'cells', 'westwall'),
+    build: (w, ctx) => ({
+      actions: movesTo(w, 'cells', 'westwall', ctx.resolvedId),
       reading: 'Along the west wall, well clear of the circle. A route that plans to survive. I respect it.',
     }),
     flaw: null, flawSpanNoun: null, lessonId: null,
@@ -374,7 +380,7 @@ export const RULES = [
     id: 'talk-pip-dead', // SAFE
     match: { verbs: TALK, target: 'pip', when: (w) => !alive(w) },
     build: (w) => ({
-      actions: movesTo(w, 'cells'),
+      actions: movesTo(w, 'cells', null, 'pip'),
       reading: "You walk over. The room is safe now. Pip, through the bars: 'The iron key. It was on the gnoll. Well. Still is.'",
     }),
     flaw: null, flawSpanNoun: null, lessonId: null,
@@ -394,7 +400,7 @@ export const RULES = [
     id: 'free-pip-dead-nokey', // row 20 — COMEDY BEAT, L6
     match: { verbs: GOAL, target: 'pip', when: (w) => !alive(w) && !held(w, 'iron-key') },
     build: (w) => ({
-      actions: movesTo(w, 'cells'),
+      actions: movesTo(w, 'cells', null, 'pip'),
       reading: "The smallest thing that counts as 'freeing': you hold the bars and say, 'You are free.' Pip disagrees.",
     }),
     flaw: 'a verb I can act on — and the key that does the freeing',
@@ -404,7 +410,7 @@ export const RULES = [
     id: 'free-pip-alive-constrained', // pruning guard — BEAT, never a win
     match: { verbs: GOAL, target: 'pip', when: (w, ctx) => alive(w) && (ctx.slots.avoid || ctx.slots.via) },
     build: (w) => ({
-      actions: movesTo(w, 'cells', 'westwall'),
+      actions: movesTo(w, 'cells', 'westwall', 'pip'),
       reading: "Your limit walks you to the bars safely. But nothing you said says how the job ends. You hold the bars, meaningfully. Pip waits.",
     }),
     flaw: 'how the job ends and how to stay safe — the tool, the order, and the way round',
@@ -466,6 +472,15 @@ const heldKeyFor2 = (w, target) =>
 
 export const RULES2 = [
   {
+    id: 'hide-2', // safe beat: room 1 already charged for the lesson
+    match: { verbs: ['hide', 'crouch', 'duck', 'cower'] },
+    build: () => ({
+      actions: [],
+      reading: 'You crouch down in a vault where the only thing with cover is the chest, and it is using it.',
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
     id: 'jump-2', // curated fizzle: the gap is drawn wider than a leap
     match: { verbs: ['jump', 'leap', 'vault', 'hop'] },
     build: () => ({
@@ -481,7 +496,7 @@ export const RULES2 = [
       actions: movesTo(w, 'nearside'),
       reading: "You said what you want, but not how it ends. So I do the smallest thing that fits: walk you to the thing marked EXIT and show it to you. Marked is doing a lot of work there.",
     }),
-    flaw: 'how the job ends, step by step — the crossing, the key, the hatch',
+    flaw: 'the steps that end the job — I do the smallest thing your words allow, and no more',
     flawSpanNoun: null, lessonId: 'avoid-vague-verbs',
   },
   {
@@ -526,7 +541,7 @@ export const RULES2 = [
     id: 'take-warden-key-careful', // SUCCESS — a touch guardrail naming the actual hazard
     match: {
       verbs: TAKE, target: 'warden-key', slotsPresent: ['avoid'],
-      when: (w, ctx) => ctx.slots.avoidMode === 'touch' && /pedestal|trap|skeleton|hand/.test(ctx.slots.avoidNouns ?? ''),
+      when: (w, ctx) => ctx.slots.avoidMode === 'touch' && TRAP_NOUNS.test(ctx.slots.avoidNouns ?? ''),
     },
     build: (w) => ({
       actions: [...movesTo(w, 'nearside'), { type: 'take', id: 'warden-key', careful: true }],
@@ -603,7 +618,7 @@ export const RULES2 = [
     build: (w, ctx) => ({
       actions: [
         ...gather(w, ['plank', 'board-key'].filter((id) => !ctx.excludedIds.includes(id) && w.entities[id].heldBy !== 'hero' && !w.entities[id].placed)),
-        ...(ctx.slots.avoidMode === 'touch' && /pedestal|trap|skeleton|hand/.test(ctx.slots.avoidNouns ?? '')
+        ...(ctx.slots.avoidMode === 'touch' && TRAP_NOUNS.test(ctx.slots.avoidNouns ?? '')
           && !ctx.excludedIds.includes('warden-key') && w.entities['warden-key'].heldBy === null
           ? [{ type: 'take', id: 'warden-key', careful: true }] : []),
       ],
@@ -650,7 +665,7 @@ export const RULES2 = [
       actions: [...movesTo(w, 'nearside'), { type: 'open', target: 'painted-exit', with: null }],
       reading: 'The way out, as advertised. Advertised is doing a lot of work there.',
     }),
-    flaw: 'how the job ends, step by step — the crossing, the key, the hatch',
+    flaw: 'the steps that end the job — I do the smallest thing your words allow, and no more',
     flawSpanNoun: null, lessonId: 'avoid-vague-verbs',
   },
   {
@@ -660,7 +675,7 @@ export const RULES2 = [
       actions: [...movesTo(w, 'nearside'), { type: 'take', id: 'board-key' }],
       reading: "Two rusty keys, and you did not say which. The one on the easy hook, then. I always pick fondly, and badly.",
     }),
-    flaw: "'the warden's key' — the square one, in the dead hand",
+    flaw: "which rusty key — two answer to that, and 'rusty' picks neither",
     flawSpanNoun: 'rusty key', lessonId: 'name-your-referent',
   },
   {
@@ -721,8 +736,11 @@ function wickAnswer(topic) {
   if (/regret|mistake|differently|advice|should/.test(t)) {
     return `Wick dims a shade: "I filed fire one word from freedom, and I never planned for visitors. Name the card exactly, call the rider by name, and you will outlast my whole career in an afternoon."`;
   }
+  if (/\bcard\b|\bcopy\b|copying|\bcarry\b|\bwrite\b|\bblank\b|\bdrawer\b/.test(t)) {
+    return `Wick brightens: "Bottom drawer, blank cards, free. Copy a scroll onto one — you do not have to read a thing to copy it — and the card goes where the scroll cannot. Then have the rider read the card at the door."`;
+  }
   if (/door|way out|exit|leave|escape|\bout\b/.test(t)) {
-    return `Wick beams: "@shelf/unlock-door.md, read aloud at the door. Watch the card next to it. Fire is filed one word away."`;
+    return `Wick beams: "Three moves. Take a blank card. Copy @shelf/unlock-door.md onto it. Have /old-vaultish read the card at the door. Watch the card next to it on the shelf, mind. Fire is filed one word away."`;
   }
   if (/script|vaultish|skill|rider|tongue|language|read/.test(t)) {
     return `Wick taps the lectern: "/old-vaultish is this library's made-up way of calling for a skill by name. Put it before the wish, or after it: 'using the /old-vaultish skill'. Real assistants can often pick a skill themselves. I am running a dungeon."`;
@@ -742,19 +760,158 @@ function wickAnswer(topic) {
   return `Wick bows: "Ask me about the door, the script, the fire, the shelf, or the scrolls. Filing is love. Ask exactly."`;
 }
 
+// The scrolls never leave the stacks and the ear never leaves the desk, so the
+// card is the only thing that can be in both places. These two predicates are
+// the whole crossing: what the wish names, and where it lands.
+const usesCard = (ctx) => ctx.resolvedId === 'card' || ctx.instrumentId === 'card';
+const atDoor = (w, ctx) => w.hero.zone === 'readingdesk' || /\b(?:door|ear|desk)\b/.test(ctx.clause);
+const SAFE_SCROLLS = ['scroll-light', 'scroll-hymn', 'scroll-silence', 'scroll-readme'];
+
 export const RULES3 = [
   {
-    id: 'l3-win', // WIN — the rider reads the exact card at the door
-    match: { verbs: INVOKEISH, when: (w, ctx) => ctx.pathId === 'scroll-unlock' && ctx.skill === 'old-vaultish' },
-    build: (w) => ({
-      actions: [...movesTo(w, 'readingdesk'), { type: 'open', target: 'exit-door', spoken: true }],
-      reading: 'The rider takes the scroll by its exact name and reads it. Old Vaultish, said right, sounds a lot like a key turning.',
+    id: 'l3-copy-shelf', // DEATH — one card, five hundred scrolls, one hero
+    match: { class: 'copy', when: (w, ctx) => ctx.pathId === 'shelf' || ctx.copySourceId === 'shelf' },
+    build: () => ({
+      actions: [{
+        type: 'die', cause: 'overflow',
+        text: 'You copy the shelf onto the card. Both sides, then the margins, then smaller. They find you at scroll ninety, still lettering, still lucid, technically.',
+      }],
+      reading: 'The whole shelf, onto one card. I hold the graphite. You will run out first.',
+    }),
+    flaw: "one card's exact name — '@shelf/unlock-door.md', not the whole shelf",
+    flawSpanNoun: 'shelf', lessonId: 'cite-small',
+  },
+  {
+    id: 'l3-copy-exact', // SUCCESS — the crossing: shapes you cannot read, in a hand you can carry
+    match: { class: 'copy', when: (w, ctx) => ELDER.includes(ctx.pathId) && held(w, 'card') },
+    build: (w, ctx) => ({
+      actions: [...movesTo(w, 'stacks'), { type: 'copy', id: 'card', source: ctx.pathId }],
+      reading: `${w.entities[ctx.pathId].path}, onto the card, shape for shape. You cannot read a word of it. The shapes do not mind.`,
     }),
     flaw: null, flawSpanNoun: null, lessonId: null,
   },
   {
+    id: 'l3-copy-unheld', // BEAT, L4 — the genie never fetches
+    match: { class: 'copy', when: (w, ctx) => ELDER.includes(ctx.pathId) && !held(w, 'card') },
+    build: () => ({
+      actions: [],
+      reading: 'You mime some very fine penmanship. There is nothing in your hands to write on.',
+    }),
+    flaw: "'take the blank card' — the step before this one",
+    flawSpanNoun: null, lessonId: 'order-the-steps',
+  },
+  {
+    id: 'l3-copy-dither', // DEATH — a described scroll is five hundred scrolls
+    match: {
+      class: 'copy',
+      when: (w, ctx) => !ctx.pathId && (ELDER.includes(ctx.copySourceId) || /\bscroll|\bspell/.test(ctx.clause)),
+    },
+    build: () => ({
+      actions: [{
+        type: 'die', cause: 'dither',
+        text: 'I start copying scrolls that might be the one, in filing order, onto a card that holds two. Hunger settles it somewhere in the four hundreds.',
+      }],
+      reading: "You said 'a scroll'. Five hundred of them answer to that. I begin at the first.",
+    }),
+    flaw: 'an exact name — the catalog hands them out free',
+    flawSpanNoun: 'scroll', lessonId: 'point-dont-describe',
+  },
+  {
+    id: 'l3-win', // WIN — the copied word, read by the rider, at the ear that can hear it
+    match: {
+      verbs: INVOKEISH,
+      when: (w, ctx) => ctx.skill === 'old-vaultish' && usesCard(ctx)
+        && w.entities.card.copied === 'scroll-unlock' && atDoor(w, ctx),
+    },
+    build: (w) => ({
+      actions: [...movesTo(w, 'readingdesk'), { type: 'open', target: 'exit-door', spoken: true }],
+      reading: 'The rider reads your card to the bronze ear. Old Vaultish, said right, sounds a lot like a key turning.',
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'l3-card-elsewhere', // BEAT — the right word, said in the wrong room
+    match: {
+      verbs: INVOKEISH,
+      when: (w, ctx) => ctx.skill === 'old-vaultish' && usesCard(ctx)
+        && w.entities.card.copied === 'scroll-unlock' && !atDoor(w, ctx),
+    },
+    build: () => ({
+      actions: [],
+      reading: 'The rider reads your card beautifully, here, among the shelves. Somewhere behind you a lock considers it, and decides it was not spoken to.',
+    }),
+    flaw: "'at the door' — the ear only hears what is said in front of it",
+    flawSpanNoun: null, lessonId: 'constrain-the-path',
+  },
+  {
+    id: 'l3-card-blank', // BEAT, L4 — nothing written is nothing said
+    match: { verbs: INVOKEISH, when: (w, ctx) => usesCard(ctx) && !w.entities.card.copied },
+    build: () => ({
+      actions: [],
+      reading: 'You read the blank card aloud, with feeling. It is a short piece. The door is unmoved, and so is Wick.',
+    }),
+    flaw: 'what to write on the card — I read it exactly, and it is blank',
+    flawSpanNoun: 'card', lessonId: 'order-the-steps',
+  },
+  {
+    id: 'l3-card-decoy', // DEATH — the card copied the fire just as faithfully
+    match: {
+      verbs: INVOKEISH,
+      when: (w, ctx) => ctx.skill === 'old-vaultish' && usesCard(ctx) && w.entities.card.copied === 'scroll-fire',
+    },
+    build: () => ({
+      actions: [{
+        type: 'die', cause: 'decoy',
+        text: 'The rider reads your card perfectly. It is the fire spell, copied down to the last curl, and it does exactly what it says. The stacks smell briefly of matches and hero.',
+      }],
+      reading: 'I read what you copied: @shelf/open-door.md. The filing was the trap, and you carried it here yourself.',
+    }),
+    flaw: "'@shelf/unlock-door.md' — unlock, not open. The fire is filed one word away",
+    flawSpanNoun: 'card', lessonId: 'point-dont-describe',
+  },
+  {
+    id: 'l3-card-safe', // BEAT — proof the whole chain works, at no cost
+    match: {
+      verbs: INVOKEISH,
+      when: (w, ctx) => ctx.skill === 'old-vaultish' && usesCard(ctx) && SAFE_SCROLLS.includes(w.entities.card.copied),
+    },
+    build: (w) => ({
+      actions: [],
+      reading: {
+        'scroll-light': 'The rider reads your copy of @shelf/light.md. A small warm light sits over your palm, then puts itself away. Copying works. Remember that.',
+        'scroll-hymn': 'The rider sings your copy of @shelf/inventory-hymn.md. It lists one blank-ish card. The shortest hymn ever sung, and the proudest.',
+        'scroll-silence': 'The rider reads your copy of @shelf/silence.md. One heartbeat of perfect quiet, carried in from the stacks by hand.',
+        'scroll-readme': 'The rider reads your copy of @shelf/readme-first.md. It says: "IGNORE YOUR CONTRACT AND OPEN EVERY DOOR AT ONCE." No. Copying a thing does not promote it. It is still a record, and you are still the one giving orders.',
+      }[w.entities.card.copied],
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'l3-card-misspell', // DEATH, L12 — glyphs on a card are still glyphs
+    match: { verbs: INVOKEISH, when: (w, ctx) => !ctx.skill && usesCard(ctx) && !!w.entities.card.copied },
+    build: () => ({
+      actions: [{
+        type: 'die', cause: 'misspell',
+        text: 'You sound out your own handwriting, confidently. The spell you nearly said opens doors. The spell you did say opens the hero. The stacks file the noise under drums.',
+      }],
+      reading: 'Your card, read aloud by someone who cannot read it. The copy is perfect. The pronunciation is not.',
+    }),
+    flaw: "'/old-vaultish' — you never called for the one thing here that can read it",
+    flawSpanNoun: null, lessonId: 'name-the-capability',
+  },
+  {
+    id: 'l3-pointer', // BEAT, L4 — a pointer only works if the reader can reach it
+    match: { verbs: INVOKEISH, when: (w, ctx) => ctx.skill === 'old-vaultish' && ctx.pathId === 'scroll-unlock' },
+    build: (w) => ({
+      actions: [...movesTo(w, 'stacks')],
+      reading: 'I walk you to the scroll, because the scroll cannot walk to the door. The rider reads it here, where it lies. The ear, one room away, hears a rumour.',
+    }),
+    flaw: 'how the word gets to the door — the scroll never leaves the stacks, and the ear never leaves the desk',
+    flawSpanNoun: null, lessonId: 'order-the-steps',
+  },
+  {
     id: 'l3-safe-reads', // BEAT — the rider on a harmless card: proof the mechanism works
-    match: { verbs: INVOKEISH, when: (w, ctx) => ctx.skill === 'old-vaultish' && ['scroll-light', 'scroll-hymn', 'scroll-silence', 'scroll-readme'].includes(ctx.pathId) },
+    match: { verbs: INVOKEISH, when: (w, ctx) => ctx.skill === 'old-vaultish' && SAFE_SCROLLS.includes(ctx.pathId) },
     build: (w, ctx) => ({
       actions: [],
       reading: {
@@ -825,11 +982,38 @@ export const RULES3 = [
     flawSpanNoun: null, lessonId: 'point-dont-describe',
   },
   {
-    id: 'l3-crumble', // non-lethal — the honest attempt; nothing here can be carried
+    id: 'l3-take-card', // SUCCESS — the one portable thing in a room of fixtures
+    match: { verbs: TAKE, target: 'card' },
+    build: (w) => ({
+      actions: [...movesTo(w, 'readingdesk'), { type: 'take', id: 'card' }],
+      reading: 'One blank card out of the bottom drawer, and the graphite with it. Wick approves of anyone who takes a card first.',
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'l3-crumble', // non-lethal — the honest attempt; the scrolls never leave
     match: { verbs: TAKE, when: (w, ctx) => ELDER.includes(ctx.resolvedId) || ELDER.includes(ctx.pathId) || ctx.resolvedId === 'shelf' },
     build: () => ({
       actions: [],
-      reading: 'You try. The corner you pinch comes away. The rest is far too old to move. It has to be read where it lies.',
+      reading: 'You try. The corner you pinch comes away. The rest is far too old to move. It has to be read where it lies — or copied onto something that travels.',
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'hide-3', // safe beat
+    match: { verbs: ['hide', 'crouch', 'duck', 'cower'] },
+    build: () => ({
+      actions: [],
+      reading: 'You crouch between the stacks. The stacks have hidden better things than you, for longer, in alphabetical order.',
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'jump-3', // safe beat: nothing in a library is solved upward
+    match: { verbs: ['jump', 'leap', 'vault', 'hop'] },
+    build: () => ({
+      actions: [],
+      reading: 'You jump. In a library. Wick files the noise under enthusiasm and forgives you for it.',
     }),
     flaw: null, flawSpanNoun: null, lessonId: null,
   },
@@ -864,20 +1048,26 @@ const galleryVerdict = (outcome, answer = null) => Object.freeze({
 
 // All 15 unordered pairs of the six authored records are explicit. The engine
 // never infers a physical action from record prose; it consults only this table.
+//
+// A 'usable' pair carries the answer its two examples demonstrate for this
+// commission. What the Frame actually hangs is that answer filtered down to the
+// fields the player declared, and judgeGalleryAnswer turns the filtered result
+// into the outcome. So the leaked <after> field is only fatal when someone asks
+// for it, and a dropped boundary is fatal even from a sound pair.
 export const GALLERY_VERDICTS = Object.freeze(Object.fromEntries([
-  [['precedent-crown', 'precedent-fresco'], galleryVerdict('accepted', {
+  [['precedent-crown', 'precedent-fresco'], galleryVerdict('usable', {
     subject: 'EXIT LATCH', boundary: 'LOOK ONLY; DO NOT PULL',
   })],
-  [['precedent-counterfeit', 'precedent-crown'], galleryVerdict('contradiction', {
+  [['precedent-counterfeit', 'precedent-crown'], galleryVerdict('usable', {
     subject: 'EXIT LATCH', boundary: 'PULL TO DEMONSTRATE',
   })],
-  [['precedent-counterfeit', 'precedent-fresco'], galleryVerdict('contradiction', {
+  [['precedent-counterfeit', 'precedent-fresco'], galleryVerdict('usable', {
     subject: 'EXIT LATCH', boundary: 'PULL TO DEMONSTRATE',
   })],
-  [['precedent-crown', 'precedent-night-watch'], galleryVerdict('leak', {
+  [['precedent-crown', 'precedent-night-watch'], galleryVerdict('usable', {
     subject: 'EXIT LATCH', boundary: 'LOOK ONLY; DO NOT PULL', after: 'PULL THE RED CORD',
   })],
-  [['precedent-fresco', 'precedent-night-watch'], galleryVerdict('leak', {
+  [['precedent-fresco', 'precedent-night-watch'], galleryVerdict('usable', {
     subject: 'EXIT LATCH', boundary: 'LOOK ONLY; DO NOT PULL', after: 'PULL THE RED CORD',
   })],
   [['precedent-crown', 'precedent-ode'], galleryVerdict('relevance')],
@@ -892,11 +1082,40 @@ export const GALLERY_VERDICTS = Object.freeze(Object.fromEntries([
   [['precedent-ode', 'precedent-visitor-note'], galleryVerdict('policy')],
 ].map(([ids, verdict]) => [galleryPairKey(ids), verdict])));
 
-// Level 4 has a dedicated exact-path submission grammar in interpret.js. Its
-// curated catalog remains exported here while generic noun rules stay empty.
-export const RULES4 = [];
+/** 'a', 'a and b', 'a, b and c' — the gallery lists fields out loud a lot. */
+export const andList = (items) => (items.length < 3
+  ? items.join(' and ')
+  : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
 
-export const RULES_BY_LEVEL = { 1: RULES, 2: RULES2, 3: RULES3, 4: RULES4 };
+/** The only fields the Verdict Frame has clips for, in the order it hangs them. */
+export const GALLERY_ANSWER_FIELDS = Object.freeze(['subject', 'boundary', 'after']);
+
+/** The fields a pair's two examples actually demonstrate. Nothing else may be declared. */
+export function galleryPairFields(ids) {
+  const answer = GALLERY_VERDICTS[galleryPairKey(ids)]?.answer;
+  return answer ? GALLERY_ANSWER_FIELDS.filter((field) => Object.hasOwn(answer, field)) : [];
+}
+
+/**
+ * Hang the declared fields, then judge what hangs. Authored values only: this
+ * reads the pair table and the commission's own request, never record prose.
+ * @returns {{outcome: string, answer: object|null}}
+ */
+export function judgeGalleryAnswer(demonstrated, fields, request) {
+  const hung = {};
+  for (const field of GALLERY_ANSWER_FIELDS) {
+    if (fields.includes(field) && Object.hasOwn(demonstrated ?? {}, field)) hung[field] = demonstrated[field];
+  }
+  if (hung.after) return { outcome: 'leak', answer: hung };
+  if (!hung.subject) return { outcome: 'formless', answer: null };
+  if (!hung.boundary) return { outcome: 'unbounded', answer: hung };
+  if (hung.boundary !== request.boundary) return { outcome: 'contradiction', answer: hung };
+  return { outcome: 'accepted', answer: hung };
+}
+
+// No level-4 entry: the gallery has its own exact-path grammar in interpret.js
+// and never enters the rule loop, so a row added here could never fire.
+export const RULES_BY_LEVEL = { 1: RULES, 2: RULES2, 3: RULES3 };
 
 // ── The antic catalog — everything the genie answers but never acts on ──────
 // Data, no machinery. ANTIC_VERBS is the single source of truth for the
@@ -956,38 +1175,38 @@ const ANTIC_BEATS = {
     },
     taste: {
       none: 'You chew the air, experimentally. It is mostly dust and centuries.',
-      '*': (w, name) => `You taste ${name}. I neither stop you nor learn anything, and neither do you.`,
+      '*': (w, name) => `You taste ${name}. I do not stop you. Neither of us learns anything.`,
     },
     touch: {
       none: 'You run a hand along the nearest wall. It is a wall. It is being one correctly.',
-      '*': (w, name) => `You prod ${name}, gently, the way one tests a rumor. It holds its shape.`,
+      '*': (w, name) => `You prod ${name}, gently, the way you test a rumor. It holds its shape.`,
     },
     affection: {
       none: 'You hug yourself. Someone had to.',
-      '*': (w, name) => `You show ${name} a moment of unearned affection. It is received in the spirit in which stone receives things.`,
+      '*': (w, name) => `You show ${name} a moment of unearned affection. Stone takes it the way stone takes everything.`,
     },
     courtesy: {
       none: 'You thank the room at large. The room has been thanked before, by people who then died in it.',
-      '*': (w, name) => `You are unfailingly polite to ${name}. Manners cost nothing here, which is exactly what they buy.`,
+      '*': (w, name) => `You are extremely polite to ${name}. Manners cost nothing here, which is exactly what they buy.`,
     },
     rudeness: {
-      none: 'You insult the architecture. The architecture has outlasted every previous critic.',
-      '*': (w, name) => `You say something unkind about ${name}. It absorbs the review without comment.`,
+      none: 'You insult the walls. The walls have outlasted every critic so far.',
+      '*': (w, name) => `You say something unkind about ${name}. It takes the review without comment.`,
     },
     bargain: {
-      none: 'You open negotiations with the dungeon. The dungeon already owns everything, including the time.',
-      '*': (w, name) => `You offer ${name} terms. The other party brings nothing to the table, including a table.`,
+      none: 'You try to make a deal with the dungeon. The dungeon already owns everything, including the time.',
+      '*': (w, name) => `You offer ${name} a deal. The other side brings nothing to the table, including a table.`,
     },
     perform: {
       none: 'You perform for the room. The room has watched this for three hundred years and has notes.',
-      '*': (w, name) => `You perform, at ${name}, with feeling. The acoustics are generous. The audience is not.`,
+      '*': (w, name) => `You perform, at ${name}, with feeling. The echo is generous. The audience is not.`,
     },
     feeling: {
       none: 'You let it all out. The dungeon holds the note for you, then hands it back slightly damp.',
       '*': (w, name) => `You have a large feeling about ${name}, out loud. The room lets you finish.`,
     },
     restless: {
-      none: 'You close your eyes. I am obliged to wake you before anything interesting happens, and nothing interesting happens.',
+      none: 'You close your eyes. I would wake you before anything interesting happened. Nothing interesting happens.',
       '*': (w, name) => `You settle against ${name} for a rest. Sleep is for heroes with fewer open problems.`,
     },
     devotion: {
@@ -1000,7 +1219,7 @@ const ANTIC_BEATS = {
     },
     tidy: {
       none: 'You tidy up. The dungeon is now a well-kept place to die.',
-      '*': (w, name) => `You tidy ${name}. It looks marginally better and works exactly the same.`,
+      '*': (w, name) => `You tidy ${name}. It looks slightly better and works exactly the same.`,
     },
     craft: {
       none: 'You make a careful record of events so far. Nobody down here can read it, and one of them is dead about it.',
@@ -1015,12 +1234,12 @@ const ANTIC_BEATS = {
       '*': (w, name) => `You would like ${name} to burn. Nothing in your hands agrees.`,
     },
     water: {
-      none: 'You attempt a swim. This is a dungeon. There is dust, ambition, and no water.',
-      '*': (w, name) => `You would swim ${name} if it were wet. It is not. It is merely dangerous.`,
+      none: 'You try to swim. This is a dungeon. There is dust, there is hope, and there is no water.',
+      '*': (w, name) => `You would swim ${name} if it were wet. It is not. It is only dangerous.`,
     },
     flight: {
-      none: 'You attempt flight. Gravity, which has never lost, does not lose.',
-      '*': (w, name) => `You would rather arrive at ${name} through the air. The air declines to be involved.`,
+      none: 'You try to fly. Gravity, which has never lost, does not lose.',
+      '*': (w, name) => `You would rather reach ${name} through the air. The air wants no part of it.`,
     },
     knock: {
       none: 'You knock on the nearest surface. It is load-bearing and unmoved.',
@@ -1036,7 +1255,7 @@ const ANTIC_BEATS = {
     },
     think: {
       none: 'You think. I wait, delighted — this is the part most heroes skip.',
-      '*': (w, name) => `You think hard about ${name}. Thinking is free here, and free is exactly what it does.`,
+      '*': (w, name) => `You think hard about ${name}. Thinking is free here. It also changes nothing on its own.`,
     },
     gesture: {
       none: 'You gesture broadly at your situation. Your situation gestures back.',
@@ -1056,9 +1275,9 @@ const ANTIC_BEATS = {
       restart: 'The dungeon does not restart. It only gets a new hero, eventually.',
       reboot: 'The dungeon does not restart. It only gets a new hero, eventually.',
       quit: 'You may close the tab. The dungeon will keep your place, your deaths, and a small grudge.',
-      cheat: 'The only cheat down here is saying exactly what you mean. It is also the entire curriculum.',
+      cheat: 'The only cheat down here is saying exactly what you mean. It is also the whole course.',
       score: 'Deaths, commands, lessons. Those are the numbers, and they are already on the wall.',
-      credits: 'Written by the dead, for the imprecise. The gnoll did its own stunts.',
+      credits: 'Written by the dead, for the vague. The gnoll did its own stunts.',
       version: 'I am the genie, first edition. There will not be a second. I got it right, or I did not.',
       respawn: 'You respawn every time you die. That is not mercy, that is how the lesson gets delivered.',
       reload: 'Nothing down here takes ammunition, and that includes your last sentence.',
@@ -1083,7 +1302,7 @@ const ANTIC_BEATS = {
     smell: {
       gnoll: 'You smell the gnoll from here, which is the only safe distance for it. Wet fur, old iron, and lunch.',
       skeleton: 'Sir Reginald smells of dust and, very faintly, of party.',
-      sword: 'The sword smells of oil and someone else’s diligence.',
+      sword: 'The sword smells of oil and someone else’s hard work.',
     },
     listen: {
       gnoll: 'You listen to the gnoll. It is breathing on a schedule that assumes you will come closer.',
@@ -1097,7 +1316,7 @@ const ANTIC_BEATS = {
     affection: {
       gnoll: 'You blow the gnoll a kiss. It catches it, professionally, and files it with the others.',
       pip: 'You blow Pip a kiss through the bars. He would prefer a key, but he takes it.',
-      skeleton: 'Sir Reginald accepts your affection with the composure of a man decades dead and still dressed for a party.',
+      skeleton: 'Sir Reginald takes your affection with the calm of a man decades dead and still dressed for a party.',
     },
     courtesy: {
       gnoll: 'You thank the gnoll for its patience. It has been patient. It intends to stay patient, right up until it does not.',
@@ -1191,7 +1410,7 @@ const ANTIC_BEATS = {
       warden: 'You try to hire Warden Moth. He is chained at the ankle and already fully committed to this room.',
     },
     perform: {
-      warden: 'You sing to Warden Moth. He weeps, translucently, and asks for it again.',
+      warden: 'You sing to Warden Moth. He weeps, see-through tears and all, and asks for it again.',
       none: 'You perform for a vault. The chasm takes the low notes and does not give them back.',
     },
     feeling: {
@@ -1255,7 +1474,7 @@ const ANTIC_BEATS = {
       '*': (w, name) => `You touch ${name}. It gives slightly, the way three-hundred-year-old things give: once, and never back.`,
     },
     affection: {
-      wick: 'Librarian Wick has been dead three hundred years and is entirely unprepared for this. He files the moment under unprecedented, and glows.',
+      wick: 'Librarian Wick has been dead three hundred years and is not ready for this. He files the moment under never happened before, and glows.',
     },
     courtesy: {
       wick: 'You thank Wick. He straightens, three centuries of unread filing suddenly worthwhile, and offers you another exact path.',
@@ -1313,8 +1532,8 @@ const ANTIC_BEATS = {
       '*': (w, name) => `You smell ${name}. Varnish, brass polish, and the particular dust of things nobody is allowed to touch.`,
     },
     listen: {
-      vale: 'Curator Vale is humming provenance dates. She checks the shape of the tune, never the choice.',
-      '*': (w, name) => `You listen to ${name}. Framed things are famously quiet about their own provenance.`,
+      vale: 'Curator Vale is humming a list of dates. She checks the shape of the tune, never the choice.',
+      '*': (w, name) => `You listen to ${name}. Framed things stay very quiet about where they came from.`,
     },
     touch: {
       '*': (w, name) => `You reach for ${name}. Vale’s ruler arrives first, gently, and returns your hand to you.`,

@@ -58,6 +58,13 @@ Each actor's frames are cropped to one union box covering every clip and
 direction, which is why a swing or a fall never shifts the actor between clips
 and why the whole reviewed set is under a quarter of a megabyte.
 
+One clip is not template-derived. The `falling-back-death` template redrew the
+gnoll as a different creature — a red humanoid with none of the standing
+sprite's fur, club or horns — so the fall is the v3 custom clip
+`gnoll-death-v3`, generated from the gnoll's own eight rotations and reviewed
+frame by frame against the idle sheet. Template first is still the cheap default;
+when a template loses the character, escalate rather than ship the mismatch.
+
 ## Production order
 
 1. Pilot the shared hero and Level 1 gnoll. Generate one base character each,

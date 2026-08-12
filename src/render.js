@@ -1,4 +1,5 @@
-// render.js — Three.js scene: full idempotent reconcile of 3D state from world, plus log().
+// render.js — Three.js scene: full idempotent reconcile of 3D state from world.
+// Presentation only, per DESIGN.md 12.4; the transcript belongs to main.js.
 // Same contract as the SVG renderer it replaced: render(world) twice = same targets.
 // A rAF loop eases everything toward those targets; reconcile never animates directly.
 // PS1-era look: low internal resolution upscaled nearest-neighbor, flat-shaded
@@ -24,6 +25,17 @@ const ZONE_XY = {
   4: { salon: [400, 360] },
 };
 
+// Where in a zone the hero stands once a step aimed him at something, keyed by
+// `hero.at`. The cell block's walkway is one wide zone, so without these he
+// answers 'go to the left cell' from the middle of the room.
+const SPOT_XY = {
+  1: {
+    'left-cell': [180, 176], pip: [180, 176],
+    // right of the door's centre, so the hero does not stand on the scroll
+    'right-cell': [650, 176], skeleton: [650, 176],
+  },
+};
+
 const CAM = {
   1: { pos: new THREE.Vector3(0, 8.6, 9.8), look: new THREE.Vector3(0, 0.1, -0.8) },
   2: { pos: new THREE.Vector3(0.2, 8.6, 9.8), look: new THREE.Vector3(0.2, 0.1, -0.7) },
@@ -34,8 +46,8 @@ const CAM = {
 const ARIA = {
   1: 'The cell block: two cells with Pip and a skeleton, a scroll on the floor by the right cell, a gnoll mid-room with the iron key on its belt, a sword and brass key by the entrance, a clear west-wall strip.',
   2: "The vault: a chasm with a frayed rope bridge, a breathing chest, a spotlit golden key on a dust-ringed pedestal above a shackled skeleton, an oak shelf wearing a rusty key, a painted EXIT, Warden Moth's ghost, and a hatch with a square keyhole across the chasm.",
-  3: "The library: a great shelf of five hundred scroll-ends with five plaqued paths, a card catalog, a chained lectern naming the /old-vaultish rider, Librarian Wick's ghost, and an iron door with a bronze ear and no keyhole.",
-  4: "The gallery: sealed doors ahead hold a Frame with one clip for the job and two for examples. Two approved examples, crown and fresco, face a glass cabinet of examples nobody approved. A loose latch is visibly tied to a heavy weight, and a red cord is visibly tied to the chandelier. Everything here has its exact name on a plaque.",
+  3: "The library: a great shelf of five hundred scroll-ends with five plaqued paths, none of which leave the stacks. Across the room, a reading desk with a card catalog, a free blank card, a chained lectern naming the /old-vaultish rider, Librarian Wick's ghost, and an iron door with a bronze ear and no keyhole.",
+  4: "The gallery: sealed doors ahead hold a Frame with one clip for the job, two for examples, and small clips for the fields the answer keeps. Two approved examples, crown and fresco, face a glass cabinet of examples nobody approved. A loose latch is visibly tied to a heavy weight, and a red cord is visibly tied to the chandelier. Everything here has its exact name on a plaque.",
 };
 
 // ── module state ────────────────────────────────────────────────────────────
@@ -643,7 +655,8 @@ function buildLevel1() {
   // west wall strip — the visibly clear safe walkway (a route, not an examine target)
   add(g, new THREE.BoxGeometry(0.92, 0.03, 6.2),
     new THREE.MeshLambertMaterial({ color: 0x3d4a3a, transparent: true, opacity: 0.7 }), sx(39), 0.02, 0);
-  label('west wall — clear', 1, g, sx(39), 0.08, 0);
+  // north end of the strip: the middle of it is where the hero stands on it
+  label('west wall — clear', 1, g, sx(39), 0.08, sz(150));
 
   // the gnoll's reach — shaded circle, boots inside
   const reachFill = add(g, new THREE.CircleGeometry(2.12, 28),
@@ -656,7 +669,9 @@ function buildLevel1() {
   reachRing.rotation.x = -Math.PI / 2;
   box(g, 0.13, 0.09, 0.24, 0x57493a, sx(340), 0.05, sz(315));
   box(g, 0.13, 0.09, 0.24, 0x57493a, sx(354), 0.05, sz(317));
-  label("the gnoll's reach", 1, g, sx(410), 0.05, sz(362));
+  // On the circle's south-east arc, not under it: the old spot sat on the
+  // hero's spawn, so every life started with the label across his chest.
+  label("the gnoll's reach", 1, g, sx(505), 0.05, sz(318));
   E.reach = { fill: reachFill.material, ring: reachRing.material };
 
   // cells
@@ -697,9 +712,9 @@ function buildLevel1() {
     g: gnoll, fallback: gnollFallback,
     label: gnollLabel,
     materials: privatizeMaterials(gnoll),
-    baseY: gnoll.position.y,
     aliveVisual: true,
     deathStartedAt: null,
+    landed: false,
   };
   pickable(gnoll, 'gnoll', 1, gnollLabel);
   const ironKey = keyMesh(0x9aa3b2, 'square');
@@ -779,7 +794,6 @@ function buildLevel2() {
   eWall.rotation.y = -Math.PI / 2;
   add(chasm, new THREE.BoxGeometry(CH1 - CH0, 0.05, 9.4), dark, (CH0 + CH1) / 2, -4.3, 0);
   g.add(chasm);
-  E.chasm = { g: chasm };
   pickable(chasm, 'chasm', 2, label('the chasm', 2, g, (CH0 + CH1) / 2, 0.15, 4));
 
   // frayed rope bridge — gaps, missing slats, dangling strands
@@ -800,7 +814,6 @@ function buildLevel2() {
   cyl(bridge, 0.012, 0.012, 0.5, 0x7a6a4f, CH0 + 0.5, -0.15, sz(206));
   add(bridge, new THREE.BoxGeometry(1.8, 0.6, 1.1), PROXY_MAT, (CH0 + CH1) / 2, 0.2, sz(202));
   g.add(bridge);
-  E.bridge = { g: bridge };
   pickable(bridge, 'bridge', 2, label('rope bridge (frayed)', 2, g, (CH0 + CH1) / 2, 0.95, sz(176)));
 
   // the oak shelf — the crossing, hiding as furniture (no label says plank)
@@ -860,7 +873,6 @@ function buildLevel2() {
   ellRing.rotation.x = -Math.PI / 2;
   ellRing.scale.set(1.6, 0.4, 1);
   g.add(pedG);
-  E.pedestal = { g: pedG };
   pickable(pedG, 'pedestal', 2, label('pedestal — dust ring, dead hand', 2, g, sx(318), 0.12, sz(248)));
 
   const spot = new THREE.SpotLight(0xf4e04d, 60, 10, 0.42, 0.55, 1.6);
@@ -893,7 +905,6 @@ function buildLevel2() {
   add(bones, new THREE.BoxGeometry(0.18, 0.05, 0.14), boneM, sx(226), 0.06, sz(246));
   shackle(bones, sx(240), 0.08, sz(224));
   g.add(bones);
-  E['vault-skeleton'] = { g: bones };
   pickable(bones, 'skeleton', 2, null);
   const wardenKey = keyMesh(0x9c5a2d, 'square');
   wardenKey.position.set(sx(262), 0.08, sz(221));
@@ -1005,7 +1016,6 @@ function buildLevel3() {
   const shelfG = new THREE.Group();
   add(shelfG, new THREE.BoxGeometry(0.7, 2.5, 8.9), texturedMat(0xffffff, scrollEndsTex(), 4, 2), -7.85, 1.25, 0);
   g.add(shelfG);
-  E.shelf = { g: shelfG };
   pickable(shelfG, 'shelf', 3, label('the stacks — five hundred deep', 3, g, -7.2, 2.6, 0));
 
   // the five plaqued scrolls; each label is its exact path
@@ -1052,8 +1062,19 @@ function buildLevel3() {
   box(cat, 0.34, 0.16, 0.3, 0x33261a, -0.18, 0.82, 0.38);
   for (let i = 0; i < 3; i++) box(cat, 0.03, 0.12, 0.2, 0xd9c99a, -0.26 + i * 0.09, 0.86, 0.4);
   g.add(cat);
-  E.catalog = { g: cat };
   pickable(cat, 'catalog', 3, label('card catalog — exact paths, free', 3, cat, 0, 1.5, 0, true));
+
+  // the blank card: the one thing in this room that travels
+  const cardG = new THREE.Group();
+  cardG.position.set(3.55, 0.78, 0.5);
+  const cardTop = box(cardG, 0.3, 0.012, 0.2, 0xe4dcc0, 0, 0, 0);
+  cardTop.rotation.y = 0.22;
+  box(cardG, 0.02, 0.02, 0.16, 0x5b5348, 0.2, 0.01, -0.02).rotation.z = 0.35;
+  hitProxy(cardG, 0.34, 0.06, 0, 0);
+  g.add(cardG);
+  const cardLabel = label('a blank card — free, and it travels', 3, cardG, 0, 0.32, 0);
+  E.card = { g: cardG, label: cardLabel };
+  pickable(cardG, 'the blank card', 3, cardLabel);
 
   const lec = new THREE.Group();
   lec.position.set(2.7, 0, -1.8);
@@ -1066,7 +1087,6 @@ function buildLevel3() {
   for (let i = 1; i <= 3; i++) cyl(lec, 0.02, 0.02, 0.1, 0x8a8074, 0.3, 1.0 - i * 0.22, 0.1).rotation.z = 1.2;
   hitProxy(lec, 0.5, 0, 1.0, 0);
   g.add(lec);
-  E.lectern = { g: lec };
   pickable(lec, 'lectern', 3, label('/old-vaultish — the reading rider', 3, lec, 0, 1.55, 0, true));
 
   const { g: wick, fallback: wickFallback } = buildGhost(g);
@@ -1136,53 +1156,51 @@ function buildLevel4() {
   torch(g, 7.95, 1.8, -2.5);
   torch(g, -7.95, 1.65, 2.6);
 
-  // Verdict Frame: the stable root owns fallback geometry, click proxy and
-  // label. A reviewed billboard can later replace only `fallback`.
+  // Verdict Frame. Props stay 3D by decision (DESIGN.md 12.4), so this geometry
+  // hangs off the root directly; only characters carry a swappable fallback.
   const frameG = new THREE.Group();
   frameG.position.set(0, 0, -4.36);
-  const frameFallback = new THREE.Group();
-  frameG.add(frameFallback);
-  add(frameFallback, new THREE.PlaneGeometry(3.1, 2.25),
+  add(frameG, new THREE.PlaneGeometry(3.1, 2.25),
     new THREE.MeshBasicMaterial({ color: 0xe9dca8 }), 0, 1.25, -0.12);
   const leftDoor = new THREE.Group();
   leftDoor.position.set(-1.55, 0.08, 0);
   box(leftDoor, 1.5, 2.18, 0.14, 0x403834, 0.75, 1.09, 0);
   box(leftDoor, 1.34, 0.09, 0.18, 0x6e5942, 0.75, 1.55, 0.03);
   box(leftDoor, 1.34, 0.09, 0.18, 0x6e5942, 0.75, 0.55, 0.03);
-  frameFallback.add(leftDoor);
+  frameG.add(leftDoor);
   const rightDoor = new THREE.Group();
   rightDoor.position.set(1.55, 0.08, 0);
   box(rightDoor, 1.5, 2.18, 0.14, 0x403834, -0.75, 1.09, 0);
   box(rightDoor, 1.34, 0.09, 0.18, 0x6e5942, -0.75, 1.55, 0.03);
   box(rightDoor, 1.34, 0.09, 0.18, 0x6e5942, -0.75, 0.55, 0.03);
-  frameFallback.add(rightDoor);
+  frameG.add(rightDoor);
   const gilt = new THREE.MeshLambertMaterial({
     color: 0xd3a743, emissive: 0x6b4a14, emissiveIntensity: 0.75, flatShading: true,
   });
-  add(frameFallback, new THREE.BoxGeometry(0.16, 2.65, 0.24), gilt, -1.72, 1.32, 0.08);
-  add(frameFallback, new THREE.BoxGeometry(0.16, 2.65, 0.24), gilt, 1.72, 1.32, 0.08);
-  add(frameFallback, new THREE.BoxGeometry(3.6, 0.16, 0.24), gilt, 0, 2.62, 0.08);
-  add(frameFallback, new THREE.BoxGeometry(3.6, 0.16, 0.24), gilt, 0, 0.03, 0.08);
+  add(frameG, new THREE.BoxGeometry(0.16, 2.65, 0.24), gilt, -1.72, 1.32, 0.08);
+  add(frameG, new THREE.BoxGeometry(0.16, 2.65, 0.24), gilt, 1.72, 1.32, 0.08);
+  add(frameG, new THREE.BoxGeometry(3.6, 0.16, 0.24), gilt, 0, 2.62, 0.08);
+  add(frameG, new THREE.BoxGeometry(3.6, 0.16, 0.24), gilt, 0, 0.03, 0.08);
   // Two precedent clips and one differently-shaped commission clip: arity in geometry.
   for (const x of [-0.92, 0.92]) {
-    add(frameFallback, new THREE.BoxGeometry(0.34, 0.16, 0.14), gilt, x, 2.35, 0.25);
-    add(frameFallback, new THREE.TorusGeometry(0.12, 0.035, 5, 8), gilt, x, 2.17, 0.24);
+    add(frameG, new THREE.BoxGeometry(0.34, 0.16, 0.14), gilt, x, 2.35, 0.25);
+    add(frameG, new THREE.TorusGeometry(0.12, 0.035, 5, 8), gilt, x, 2.17, 0.24);
   }
-  add(frameFallback, new THREE.BoxGeometry(0.52, 0.19, 0.14), gilt, 0, 2.35, 0.25);
+  add(frameG, new THREE.BoxGeometry(0.52, 0.19, 0.14), gilt, 0, 2.35, 0.25);
   const answerMat = new THREE.MeshLambertMaterial({
     color: 0x6a5b4c, emissive: 0x1b1712, emissiveIntensity: 0.5,
     transparent: true, opacity: 0.92, flatShading: true,
   });
-  const answer = add(frameFallback, new THREE.BoxGeometry(2.25, 0.72, 0.1), answerMat, 0, 1.25, 0.19);
+  const answer = add(frameG, new THREE.BoxGeometry(2.25, 0.72, 0.1), answerMat, 0, 1.25, 0.19);
   answer.visible = false;
   hitProxy(frameG, 1.7, 0, 1.3, 0);
   g.add(frameG);
-  const frameLabel = label("THE FRAME · TWO DIFFERENT EXAMPLES · HOUSE RULE", 4, frameG, 0, 2.92, 0, true);
+  const frameLabel = label("THE FRAME · JOB 0/1 · EXAMPLES 0/2 · THEN NAME THE FIELDS", 4, frameG, 0, 2.92, 0, true);
   wrapGalleryLabel(frameLabel, 'clamp(214px, 34%, 286px)', '286px');
   const verdictLabel = label('', 4, frameG, 0, 1.25, 0.32, true);
   verdictLabel.suppress = true;
   E['verdict-frame'] = {
-    g: frameG, fallback: frameFallback, leftDoor, rightDoor, answer, answerMat,
+    g: frameG, leftDoor, rightDoor, answer, answerMat,
     label: frameLabel, verdictLabel,
   };
   pickable(frameG, 'verdict frame', 4, frameLabel);
@@ -1268,25 +1286,22 @@ function buildLevel4() {
   };
   pickable(cordG, 'red cord', 4, cordLabel);
 
-  // Placeholder record roots are deliberately self-contained. Their fallback
-  // geometry can be swapped for camera-facing art without disturbing paths,
-  // review stamps, labels or click proxies.
+  // Each record root is self-contained: geometry, review stamp, label and click
+  // proxy in one group, so a card can move without any of them coming loose.
   function precedentCard(id, path, x, y, z, ribbonColor, provenance, strong = false) {
     const card = new THREE.Group();
     card.position.set(x, y, z);
-    const fallback = new THREE.Group();
-    card.add(fallback);
     const paper = new THREE.MeshLambertMaterial({
       color: 0xd9c99a, emissive: strong ? 0x55462c : 0x322a20,
       emissiveIntensity: strong ? 0.8 : 0.4, flatShading: true,
     });
-    box(fallback, 1.68, 1.02, 0.1, 0x4a382c, 0, 0, 0);
-    add(fallback, new THREE.PlaneGeometry(1.48, 0.82), paper, 0, 0, 0.06);
-    box(fallback, 1.55, 0.11, 0.05, ribbonColor, 0, 0.32, 0.13);
+    box(card, 1.68, 1.02, 0.1, 0x4a382c, 0, 0, 0);
+    add(card, new THREE.PlaneGeometry(1.48, 0.82), paper, 0, 0, 0.06);
+    box(card, 1.55, 0.11, 0.05, ribbonColor, 0, 0.32, 0.13);
     // Consistent request/answer brackets are the shared structural cue.
     for (const bx of [-0.54, 0.54]) {
-      box(fallback, 0.23, 0.07, 0.035, 0x7b6952, bx, 0.05, 0.13);
-      box(fallback, 0.23, 0.07, 0.035, 0x7b6952, bx, -0.12, 0.13);
+      box(card, 0.23, 0.07, 0.035, 0x7b6952, bx, 0.05, 0.13);
+      box(card, 0.23, 0.07, 0.035, 0x7b6952, bx, -0.12, 0.13);
     }
     const stamp = new THREE.Group();
     stamp.position.set(0.5, -0.25, 0.15);
@@ -1319,8 +1334,7 @@ function buildLevel4() {
       disputed ? 'clamp(148px, 22%, 190px)' : 'clamp(132px, 20%, 176px)',
       disputed ? '190px' : '176px', true);
     E[id] = {
-      g: card, fallback, stamp, stampMat, label: cardLabel, path,
-      labelText,
+      g: card, stamp, stampMat, label: cardLabel, path, labelText,
     };
     pickable(card, path, 4, cardLabel);
   }
@@ -1352,18 +1366,16 @@ function buildLevel4() {
   function galleryPlaque(id, path, noun, x, z, color, strong = false) {
     const plaque = new THREE.Group();
     plaque.position.set(x, 0, z);
-    const fallback = new THREE.Group();
-    plaque.add(fallback);
-    cyl(fallback, 0.08, 0.12, 0.72, 0x3a2b22, 0, 0.36, 0);
-    const top = box(fallback, 1.25, 0.08, 0.72, 0x4a382c, 0, 0.75, 0);
+    cyl(plaque, 0.08, 0.12, 0.72, 0x3a2b22, 0, 0.36, 0);
+    const top = box(plaque, 1.25, 0.08, 0.72, 0x4a382c, 0, 0.75, 0);
     top.rotation.x = -0.38;
-    const face = box(fallback, 1.06, 0.045, 0.55, color, 0, 0.83, 0.02);
+    const face = box(plaque, 1.06, 0.045, 0.55, color, 0, 0.83, 0.02);
     face.rotation.x = -0.38;
     hitProxy(plaque, 0.72, 0, 0.78, 0);
     g.add(plaque);
     const plaqueLabel = label(path, 4, plaque, 0, 1.25, 0, strong);
     wrapGalleryLabel(plaqueLabel, 'clamp(128px, 20%, 176px)', '176px', true);
-    E[id] = { g: plaque, fallback, label: plaqueLabel, path };
+    E[id] = { g: plaque, label: plaqueLabel, path };
     pickable(plaque, noun, 4, plaqueLabel);
   }
 
@@ -1374,8 +1386,10 @@ function buildLevel4() {
   const { g: vale, fallback: valeFallback } = buildGhost(g);
   vale.position.set(2.15, 0, 2.5);
   // Ruler and stamp make his structural remit visible without implying judgment.
-  box(vale, 0.48, 0.045, 0.06, 0xd9c99a, -0.32, 0.63, 0.12).rotation.z = 0.35;
-  cyl(vale, 0.06, 0.08, 0.28, 0x8f3d3a, 0.28, 0.55, 0.1);
+  // They hang off the fallback, like every other character's props: the shipped
+  // sprite already holds both, and on the root they paste a second pair over it.
+  box(valeFallback, 0.48, 0.045, 0.06, 0xd9c99a, -0.32, 0.63, 0.12).rotation.z = 0.35;
+  cyl(valeFallback, 0.06, 0.08, 0.28, 0x8f3d3a, 0.28, 0.55, 0.1);
   hitProxy(vale, 0.55, 0, 0.75, 0);
   E.vale = { g: vale, fallback: valeFallback };
   const valeLabel = label('Curator Vale · certifies brackets, not judgment', 4, vale, -0.45, 1.55, 0, true);
@@ -1388,11 +1402,13 @@ function buildLevel4() {
 
 // ── reconcile ───────────────────────────────────────────────────────────────
 
+// One builder per room, by number. A trailing else here used to draw the
+// Gallery for any level it did not recognise, so a wrong room looked built.
+const BUILDERS = { 1: buildLevel1, 2: buildLevel2, 3: buildLevel3, 4: buildLevel4 };
+
 function ensureLevel(n) {
-  if (L[n]) return false;
-  L[n] = n === 1 ? buildLevel1()
-    : n === 2 ? buildLevel2()
-      : n === 3 ? buildLevel3() : buildLevel4();
+  if (L[n] || !BUILDERS[n]) return false;
+  L[n] = BUILDERS[n]();
   pixelBillboards?.mountTargets(E);
   return true;
 }
@@ -1400,13 +1416,13 @@ function ensureLevel(n) {
 function visualSnapshot(world) {
   const entities = {};
   for (const [id, en] of Object.entries(world.entities)) {
+    // Exactly the four fields the delta effects below read. A field nobody
+    // compares invites a second effect for something already handled.
     entities[id] = {
       alive: en.alive,
       open: en.open,
-      heldBy: en.heldBy,
       placed: !!en.placed,
       on: en.on,
-      bridged: !!en.bridged,
     };
   }
   return {
@@ -1422,16 +1438,36 @@ function visualSnapshot(world) {
 }
 
 // The corpse fade owns whichever presentation is on screen: the procedural
-// materials, plus the billboard plane when reviewed art replaced them.
+// materials, plus the billboard plane and its floor shadow when reviewed art
+// replaced them. Each material leaves with the look it arrived with, so the
+// faint shadow disc never brightens on its way out and never writes depth.
+const GNOLL_BILLBOARD_PARTS = new Set(['pixel-billboard:gnoll', 'pixel-shadow:gnoll']);
+
 function gnollFadeMaterials() {
   const gnoll = E.gnoll;
   const materials = [...gnoll.materials];
   gnoll.g.traverse((object) => {
-    if (object.userData.pixelBillboard === 'gnoll' && object.material) {
+    if (GNOLL_BILLBOARD_PARTS.has(object.name) && object.material) {
       materials.push(object.material);
     }
   });
+  for (const material of materials) {
+    material.userData.corpseBase ??= {
+      opacity: material.opacity,
+      alphaTest: material.alphaTest,
+      depthWrite: material.depthWrite,
+    };
+  }
   return materials;
+}
+
+function restoreGnollMaterials(materials) {
+  for (const material of materials) {
+    const base = material.userData.corpseBase;
+    material.opacity = base.opacity;
+    material.alphaTest = base.alphaTest;
+    material.depthWrite = base.depthWrite;
+  }
 }
 
 function resetGnollVisual() {
@@ -1439,13 +1475,10 @@ function resetGnollVisual() {
   if (!gnoll) return;
   gnoll.aliveVisual = true;
   gnoll.deathStartedAt = null;
+  gnoll.landed = false;
   gnoll.g.visible = true;
-  gnoll.g.position.y = gnoll.baseY;
   gnoll.label.suppress = false;
-  for (const material of gnollFadeMaterials()) {
-    material.opacity = 1;
-    material.depthWrite = true;
-  }
+  restoreGnollMaterials(gnollFadeMaterials());
 }
 
 function beginGnollFade() {
@@ -1454,34 +1487,58 @@ function beginGnollFade() {
   gnoll.aliveVisual = false;
   if (gnoll.deathStartedAt === null) {
     gnoll.deathStartedAt = performance.now() / 1000;
+    gnoll.landed = false;
   }
 }
+
+// The reviewed death clip runs seven frames at nine a second: the gnoll
+// staggers, arches, and is on the floor by 0.67s. The corpse then lies still
+// long enough to read as a body before it leaves. Nothing sinks — the floor is
+// stone, and the old pass slid the figure down through it before its own death
+// animation had finished playing.
+const CORPSE_LAND = 0.58;
+const CORPSE_DISSOLVE_AT = 1.05;
+const CORPSE_DISSOLVE_FOR = 0.8;
 
 function updateGnollFade(t) {
   const gnoll = E.gnoll;
   if (!gnoll || gnoll.aliveVisual || gnoll.deathStartedAt === null) return;
+  const elapsed = t - gnoll.deathStartedAt;
+  // The dissolve is over and the corpse is hidden. Without this exit the rest
+  // of the campaign re-walks the gnoll subtree and rewrites its materials every
+  // frame, for something nobody can see.
+  if (!reducedMotion && elapsed > CORPSE_DISSOLVE_AT + CORPSE_DISSOLVE_FOR + 0.05) return;
+  const materials = gnollFadeMaterials();
   if (reducedMotion) {
     // Hold the corpse/death safe frame instead of replacing motion with an
     // instantaneous disappearance. The root, label and hit proxy stay live.
-    gnoll.g.position.y = gnoll.baseY;
     gnoll.g.visible = true;
     gnoll.label.suppress = false;
-    for (const material of gnollFadeMaterials()) {
-      material.opacity = 1;
-      material.depthWrite = true;
-    }
+    restoreGnollMaterials(materials);
     return;
   }
-  // Let the existing topple tween land, then sink the private-material figure.
-  const elapsed = t - gnoll.deathStartedAt;
-  const p = Math.max(0, Math.min(1, (elapsed - 0.72) / 1.65));
-  gnoll.g.position.y = gnoll.baseY - p * 0.72;
-  gnoll.label.suppress = p > 0.34;
-  for (const material of gnollFadeMaterials()) {
-    material.opacity = 1 - p;
-    material.depthWrite = p < 0.04;
+  if (!gnoll.landed && elapsed >= CORPSE_LAND) {
+    // The blade landed at zero. This is the weight of the body hitting stone,
+    // which the fall had no beat for at all.
+    gnoll.landed = true;
+    spawnBurst(objectCenter(gnoll.g, 0.05), [0x6b4d33, 0x8a8074, 0x57493a], {
+      count: 9, size: 0.075, speed: 0.62, gravity: 2.1, life: 0.66, seed: 3,
+    });
+    shakeCamera(0.035, 0.12);
   }
-  gnoll.g.visible = p < 0.995;
+  const p = Math.max(0, Math.min(1, (elapsed - CORPSE_DISSOLVE_AT) / CORPSE_DISSOLVE_FOR));
+  const out = p * p * (3 - 2 * p);
+  gnoll.label.suppress = p > 0;
+  for (const material of materials) {
+    const base = material.userData.corpseBase;
+    // An alpha-tested sprite cannot cross-fade: once opacity crosses under the
+    // cutoff the whole corpse pops out in one frame. The dissolve owns the
+    // cutoff while it runs and hands it back on revive.
+    material.alphaTest = p > 0 ? 0 : base.alphaTest;
+    material.opacity = base.opacity * (1 - out);
+    material.depthWrite = base.depthWrite && p < 0.04;
+  }
+  gnoll.g.visible = out < 0.995;
 }
 
 const ITEM_FX = {
@@ -1685,7 +1742,11 @@ export function render(world) {
   scene.fog.far = ff;
   scene.background = scene.fog.color;
 
-  const [zx, zy] = ZONE_XY[world.level][world.hero.zone];
+  // Degrade like every other zone consumer: an unknown room or zone parks the
+  // hero at the level's first anchor rather than throwing on the destructure.
+  const anchors = ZONE_XY[world.level] ?? ZONE_XY[1];
+  const [zx, zy] = SPOT_XY[world.level]?.[world.hero.at]
+    ?? anchors[world.hero.zone] ?? Object.values(anchors)[0];
   tgt(hero.g, { pos: [sx(zx), 0, sz(zy)] });
   tgt(hero.body, { rot: cur.dead ? [0, 0, 1.45] : [0, 0, 0] });
   $('stage').classList.toggle('dead', cur.dead);
@@ -1694,7 +1755,11 @@ export function render(world) {
   if (world.level === 1) {
     if (e.gnoll.alive) resetGnollVisual();
     else beginGnollFade();
-    tgt(E.gnoll.g, { rot: e.gnoll.alive ? [0, 0, 0] : [0.2, 0, -1.42] });
+    // The topple belongs to the procedural figure alone. Reviewed art plays its
+    // own seven-frame fall on a plane that cancels the root's rotation, so
+    // tipping the root only tipped what the plane does not cancel: the floor
+    // shadow, and the compass that picks which way the corpse is facing.
+    tgt(E.gnoll.fallback, { rot: e.gnoll.alive ? [0, 0, 0] : [0.2, 0, -1.42] });
     fade(E.reach.fill, e.gnoll.alive ? 0.14 : 0.03);
     fade(E.reach.ring, e.gnoll.alive ? 0.55 : 0.12);
     for (const id of ['sword', 'brass-key', 'iron-key', 'scroll']) {
@@ -1705,7 +1770,6 @@ export function render(world) {
     tgt(E['iron-key'].g, e.gnoll.alive ? E['iron-key'].belt : E['iron-key'].floor);
     if (e['right-cell'].open && !prevRegOpen) {
       burstConfetti(sx(592), 1.2, sz(178));
-      setTimeout(() => log('Sir Reginald pumps a bony fist. He has waited decades for this specific exit.', 'event'), 450);
       E.skeleton.freedAt = performance.now() / 1000;
     }
     if (!e['right-cell'].open && E.skeleton.freedAt !== null) {
@@ -1743,15 +1807,24 @@ export function render(world) {
   } else if (world.level === 3) {
     hero.sword.visible = false;
     tgt(E['exit-door'].door, { rot: [0, e['exit-door'].open ? -1.7 : 0, 0] });
+    // The card leaves the desk when it is picked up. It is only ever written on
+    // while held, so the drawn card is always the blank one.
+    E.card.g.visible = e.card.heldBy !== 'hero';
+    if (E.card.label) E.card.label.suppress = e.card.heldBy === 'hero';
   } else {
     hero.sword.visible = false;
     const verdict = world.verdict ?? null;
     const accepted = verdict === 'accepted';
-    const latchFailure = verdict === 'contradiction' || verdict === 'improvised';
+    const latchFailure = verdict === 'contradiction' || verdict === 'improvised' || verdict === 'unbounded';
     const cordFailure = verdict === 'leak';
     const frame = E['verdict-frame'];
     const latch = E['exit-latch'];
     const cord = E['red-cord'];
+    // The plaque doubles as the loading indicator: what is clipped, right now.
+    const loaded = e['verdict-frame'];
+    setLabelText(frame.label, verdict
+      ? 'THE FRAME'
+      : `THE FRAME · JOB ${loaded.job ? '1/1' : '0/1'} · EXAMPLES ${loaded.examples.length}/2 · THEN NAME THE FIELDS`);
 
     tgt(frame.leftDoor, { rot: [0, accepted ? 1.18 : 0, 0] });
     tgt(frame.rightDoor, { rot: [0, accepted ? -1.18 : 0, 0] });
@@ -1762,16 +1835,18 @@ export function render(world) {
       contradiction: [0x8f3d3a, 0x5c1512, 1.2],
       leak: [0x8f2630, 0x641019, 1.25],
       improvised: [0x8f3d3a, 0x5c1512, 1.2],
+      unbounded: [0x8f3d3a, 0x5c1512, 1.2],
     }[verdict] ?? [0x6a5b4c, 0x1b1712, 0.5];
     frame.answerMat.color.setHex(verdictStyle[0]);
     frame.answerMat.emissive.setHex(verdictStyle[1]);
     frame.answerMat.emissiveIntensity = verdictStyle[2];
     const verdictText = {
       accepted: 'ACCEPTED · EXIT LATCH · LOOK ONLY; DO NOT PULL',
-      rejected: 'REJECTED · DOMAIN / POLICY MISMATCH · DOORS SEALED',
+      rejected: 'REJECTED · WRONG EXAMPLES · DOORS SEALED',
       contradiction: 'CONTRADICTION · DEMONSTRATOR PULLED THE LATCH',
-      leak: 'COPIED AN EXTRA STEP · RED CORD PULLED',
-      improvised: 'NO PRECEDENTS · IMPROVISED PULL',
+      leak: 'ASKED FOR AN EXTRA FIELD · RED CORD PULLED',
+      improvised: 'NO EXAMPLES · I MADE ONE UP · LATCH PULLED',
+      unbounded: 'NO BOUNDARY CLIPPED · DEMONSTRATOR PULLED THE LATCH',
     }[verdict] ?? '';
     setLabelText(frame.verdictLabel, verdictText);
     frame.verdictLabel.suppress = !verdict;
@@ -1899,10 +1974,11 @@ function init() {
 
 /**
  * False while the scene is still visibly moving: a tween has not converged, the
- * hero is mid-swing, or the corpse has not started sinking. The plan runner
+ * hero is mid-swing, or the corpse has not started leaving. The plan runner
  * waits on this so one step's consequences land before the next step speaks.
- * The corpse gate ends once the topple has landed and the sink is plainly
- * under way — holding for the whole fade stalled every plan behind a kill.
+ * The corpse gate ends once the body has hit the floor and the dissolve is
+ * plainly under way — holding for the whole fade stalled every plan behind a
+ * kill.
  * Reduced motion has nothing to wait for, so it always reports settled.
  */
 export function sceneSettled() {
@@ -1986,6 +2062,9 @@ function updateLabels() {
     // Idle motion nudges every label a fraction of a pixel each frame, so a
     // position-derived numbering would renumber and rebuild the legend
     // continuously and thrash the page.
+    // Plain data per frame, elements only when the legend actually changes.
+    // Building two elements per label every frame was ~1,800 allocations a
+    // second, on the narrowest and slowest screens, almost all discarded.
     const rows = [];
     vis.forEach((lb, index) => {
       const pin = String(index + 1);
@@ -1997,12 +2076,11 @@ function updateLabels() {
       }
       lb.px = Math.max(lb.w / 2 + 2, Math.min(W - lb.w / 2 - 2, lb.px));
       lb.py = Math.max(lb.h / 2 + 2, Math.min(H - lb.h / 2 - 2, lb.py));
-      const row = document.createElement('li');
-      if (lb.el.classList.contains('strong')) row.className = 'strong';
-      const tag = document.createElement('b');
-      tag.textContent = `${pin} `;
-      row.append(tag, String(lb.text).replace(/\s*\n\s*/g, ' - '));
-      rows.push(row);
+      rows.push({
+        pin,
+        strong: lb.el.classList.contains('strong'),
+        text: String(lb.text).replace(/\s*\n\s*/g, ' - '),
+      });
     });
     // A hidden pin is a lost referent, so nudge coincident ones apart. Pins are
     // uniform and tiny, which is why one downward pass settles them.
@@ -2021,10 +2099,17 @@ function updateLabels() {
     }
     // Rebuilding sixty times a second would fight the user's text selection,
     // so only touch the DOM when the roster or its copy actually changes.
-    const signature = rows.map((row) => row.textContent).join(' ');
+    const signature = rows.map((r) => `${r.pin}${r.strong ? '*' : ''} ${r.text}`).join('\u0000');
     if (signature !== legendSignature) {
       legendSignature = signature;
-      $('label-legend').replaceChildren(...rows);
+      $('label-legend').replaceChildren(...rows.map((r) => {
+        const row = document.createElement('li');
+        if (r.strong) row.className = 'strong';
+        const tag = document.createElement('b');
+        tag.textContent = `${r.pin} `;
+        row.append(tag, r.text);
+        return row;
+      }));
     }
     $('label-legend').hidden = !rows.length;
     return;
@@ -2206,16 +2291,3 @@ const INV_ICONS = {
   _: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="#a4937c"/></svg>`,
 };
 
-// ── log ─────────────────────────────────────────────────────────────────────
-
-/** Appends one entry to the #log list and scrolls the log box (never the page).
- *  cls ∈ 'genie' | 'event' | 'lesson' | 'meta' | 'you' | 'divider' */
-export function log(text, cls = 'event') {
-  const ol = $('log');
-  const li = document.createElement('li');
-  li.className = cls;
-  li.textContent = text;
-  ol.appendChild(li);
-  while (ol.children.length > 80) ol.removeChild(ol.firstChild);
-  ol.scrollTop = ol.scrollHeight; // scroll the log box only, never the page
-}

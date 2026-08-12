@@ -145,6 +145,14 @@ export const EVENT_SFX = deepFreeze({
       { at: 0.14, note: 'G5', voice: 'triangle', duration: 0.14, gain: 0.17 },
     ],
   },
+  put: {
+    // Something heavy set down and settling. The oak shelf landing across the
+    // chasm is the vault's most tactile beat and it used to make no sound.
+    events: [
+      { at: 0.00, noise: 'W', gain: 0.09 },
+      { at: 0.03, note: 'G2', voice: 'triangle', duration: 0.16, gain: 0.19, slideTo: 'C2' },
+    ],
+  },
   blocked: {
     events: [
       { at: 0.00, note: 'C3', voice: 'square', duration: 0.07, gain: 0.14 },
@@ -204,11 +212,15 @@ export const EVENT_SFX = deepFreeze({
 
 export const MIX_LEVELS = deepFreeze({ master: 0.20, music: 0.30, sfx: 0.38 });
 
+// Keys are engine event types, exactly as engine.js emits them. Nothing else
+// belongs here: an alias for a type the engine never sends is a cue that can
+// never play, and it makes the table look complete when it is not.
 const EVENT_ALIASES = deepFreeze({
-  take: 'take', took: 'take',
-  move: 'move', moved: 'move',
-  attack: 'attack', attacked: 'attack', killed: 'attack',
-  open: 'open', opened: 'open',
+  took: 'take', copied: 'take', reviewed: 'take',
+  moved: 'move',
+  killed: 'attack',
+  opened: 'open', clipped: 'open',
+  put: 'put',
   blocked: 'blocked',
 });
 

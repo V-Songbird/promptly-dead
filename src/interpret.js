@@ -4,9 +4,13 @@
 // classing → noun resolution → qualifier slots → pruning → ordered first-match
 // over the level's RULES → per-level fallbacks.
 
-import { route, movesTo, findByAlias, worstChoice, levelData, ZONE_LABELS } from './world.js';
+import {
+  movesTo, findByAlias, pathEntry, worstChoice, levelData, ROOM_GOALS, ROOM_VERBS, TRAP_NOUNS, ZONE_LABELS,
+} from './world.js';
 import { run } from './engine.js';
-import { ANTIC_VERBS, GALLERY_VERDICTS, RULES_BY_LEVEL, anticBeat, galleryPairKey } from './rules.js';
+import {
+  ANTIC_VERBS, GALLERY_VERDICTS, RULES_BY_LEVEL, andList, anticBeat, galleryPairFields, galleryPairKey, judgeGalleryAnswer,
+} from './rules.js';
 
 // ── verb data ───────────────────────────────────────────────────────────────
 const VERB_CLASSES = {
@@ -27,6 +31,7 @@ const VERB_CLASSES = {
   hide: ['hide', 'crouch', 'duck', 'cower', 'take cover'],
   put: ['put', 'lay', 'place', 'set', 'feed', 'give', 'drop', 'insert', 'lean', 'throw',
     'position', 'deposit', 'balance', 'span', 'toss', 'shove', 'wedge', 'prop'],
+  copy: ['copy', 'transcribe', 'scribe', 'inscribe', 'jot', 'duplicate', 'trace'],
   // Everything the genie will humor and never act on. The vocabulary lives in
   // rules.js beside the beats, so one table decides both what is heard and
   // what is said back. No antic ever produces an action.
@@ -36,8 +41,10 @@ const SHOUT_VERBS = ['shout', 'yell', 'call'];
 const CLASS_OF = {};
 for (const [cls, verbs] of Object.entries(VERB_CLASSES)) for (const v of verbs) CLASS_OF[v] = cls;
 
-const KNOWN_VERBS_LINE =
-  'I answer to: take, go, open, unlock, put, attack, talk, ask, free, look, examine, wait — and to precision above all.';
+// The room you are standing in answers for itself. Reciting the cell block's
+// twelve verbs in the Stacks names none of the verbs that can solve it, and it
+// is recited exactly when the player is already lost.
+const knownVerbs = (world) => ROOM_VERBS[world.level] ?? ROOM_VERBS[1];
 
 const ALL_NOUNS = ['everything', 'all', 'everyone'];
 
@@ -58,6 +65,9 @@ function normalize(cmd) {
 }
 
 const ADVERBS = new Set(['carefully', 'quietly', 'slowly', 'gently', 'cautiously', 'bravely', 'quickly', 'silently', 'very']);
+// One list decides both what gets stripped and what gets its teaching beat.
+// Two lists meant 'carefully' was answered and 'quickly' was silently ignored.
+const ADVERB_RE = new RegExp(`\\b(${[...ADVERBS].join('|')})\\b`);
 
 function leadVerb(text) {
   const words = text.split(' ');
@@ -90,12 +100,11 @@ function splitClauses(s) {
 
 function extractSlots(text, world, cls = null) {
   const cfg = levelData(world);
-  const slots = { instrument: null, via: null, avoid: false, avoidMode: null, avoidNouns: null, distance: null, exclusion: null, locative: null, order: false, requireDead: false };
+  const slots = { instrument: null, via: null, avoid: false, avoidMode: null, avoidNouns: null, distance: null, exclusion: null, locative: null, requireDead: false };
   let t = ' ' + text + ' ';
 
   const precond = /\b(?:once|when|after) the (?:gnoll|monster|beast|it) is (?:dead|slain|killed)\b/;
   if (precond.test(t)) { slots.requireDead = true; t = t.replace(precond, ' '); }
-  slots.order = /\b(?:first|then|once|after|before|next)\b/.test(t);
 
   for (const v of cfg.viaWords) {
     if (v.re.test(t)) { slots.via = v.via; t = t.replace(v.re, ' '); break; }
@@ -207,58 +216,183 @@ const FIZZLE_TAIL = ' Look around. Everything you need is drawn.';
 // structured commission submission. It never tokenizes text inside records.
 const GALLERY_PATH_RE = /@[a-z0-9/_.-]+/g;
 
-function galleryResult({ actions = [], reading, flaw = null, lessonId = null, flawKind = null, fizzle: fizzled = false }) {
+function galleryResult({ actions = [], reading, flaw = null, lessonId = null, flawKind = null, fizzle: fizzled = false, antic = false }) {
   return {
     actions, reading, flaw, lessonId, flawKind,
-    flawSpan: null, ambiguous: false,
+    flawSpan: null, ambiguous: false, antic,
     ...(fizzled ? { fizzle: true } : {}),
   };
 }
 
-function galleryPathEntry(world, path) {
-  const hits = Object.entries(world.entities).filter(([, entity]) => entity.path === path);
-  return hits.length === 1 ? hits[0] : null;
-}
-
 function valeAnswer(topic) {
-  if (/format|shape|clip|type|how|say|word/.test(topic)) {
-    return 'Vale taps the clips: "Type it like this. do @jobs/exit-latch.xml like @examples/crown.xml and @examples/fresco.xml. One job, then two different examples you have already read. I check the shape, darling, never the choice."';
+  if (/field|keep|shape|clip|format|type|how|say|word|step/.test(topic)) {
+    return 'Vale taps the clips: "Three little steps, darling. clip @jobs/exit-latch.xml. Then clip @examples/crown.xml and @examples/fresco.xml. Then hang the answer keeping subject and boundary. Look at the Frame in between; it will tell you what it is holding. In one breath, if you must: do @jobs/exit-latch.xml like @examples/crown.xml and @examples/fresco.xml, keeping subject and boundary. I check the shape, never the choice."';
   }
   if (/example|precedent|record|quality|which|best|good/.test(topic)) {
     return 'Vale waves the stamp: "Two clips, two different examples, both read first. Whether they fit, whether they clash, whether they drag something along with them: all yours. I check names and tags."';
   }
   if (/exit|door|commission|job|latch|way out/.test(topic)) {
-    return 'Vale points to @jobs/exit-latch.xml: "Keep its subject and its limit. If the Frame accepts your answer, the doors open by themselves. The loose latch is labelled for a reason."';
+    return 'Vale points to @jobs/exit-latch.xml: "It asks for a subject and a boundary. Keep both. Keep neither more nor less. If the Frame accepts your answer, the doors open by themselves. The loose latch is labelled for a reason."';
   }
-  return 'Vale bows over the registry: "Ask me how to type it, about the examples, or about the way out. I check the shape, darling, never the choice."';
+  return 'Vale bows over the registry: "Ask me how to type it, which fields the Frame keeps, about the examples, or about the way out. I check the shape, darling, never the choice."';
 }
 
-function gallerySubmissionIssue(world, commissionPath, precedentPaths, mode) {
-  const commission = galleryPathEntry(world, commissionPath);
+// The Frame's field clips, in the player's words. Vale certifies a clip exists;
+// whether you should want it is never his department.
+const GALLERY_FIELD_WORDS = {
+  subject: 'subject', boundary: 'boundary', limit: 'boundary', after: 'after',
+};
+const GALLERY_FIELD_NOISE = new Set(['the', 'a', 'an', 'its', 'it', 'only', 'just', 'both', 'field', 'fields']);
+
+function parseGalleryFields(text) {
+  const words = String(text ?? '').replace(/[<>/]/g, ' ').split(/[,;]|\band\b|\s+/)
+    .map((word) => word.trim()).filter(Boolean);
+  const fields = [];
+  const unknown = [];
+  for (const word of words) {
+    if (GALLERY_FIELD_NOISE.has(word)) continue;
+    if (GALLERY_FIELD_WORDS[word]) fields.push(GALLERY_FIELD_WORDS[word]);
+    else unknown.push(word);
+  }
+  return { fields: [...new Set(fields)].sort(), unknown: [...new Set(unknown)] };
+}
+
+/** What the Frame is holding and what it would hang if you said 'go' now. */
+function galleryFrameReport(world) {
+  const frame = world.entities['verdict-frame'];
+  const job = frame.job ? `the job clip holds ${frame.job}` : 'the job clip is empty';
+  const clips = frame.examples.length
+    ? `the brass clips hold ${frame.examples.join(' and ')}`
+    : 'both brass clips are empty';
+  const ids = frame.examples.map((path) => pathEntry(world, path)).filter(Boolean).map(([id]) => id).sort();
+  const available = ids.length === 2 ? galleryPairFields(ids) : [];
+  const draft = available.length
+    ? `Between them those two examples show ${andList(available)}. Name the ones you want kept and the Frame hangs those, and nothing else.`
+    : 'Fill both brass clips and it will show you which fields it can hang.';
+  return `${frame.examine}\nRight now: ${job}, and ${clips}. ${draft}`;
+}
+
+function galleryClipIssue(world, paths) {
+  if (!paths.length) return { kind: 'clip-nothing' };
+  const hits = paths.map((path) => pathEntry(world, path));
+  if (hits.some((hit) => !hit)) return { kind: 'exactness' };
+  const roles = [...new Set(hits.map(([, record]) => record.role))];
+  if (roles.length !== 1 || !['commission', 'precedent'].includes(roles[0])) return { kind: 'clip-wrong-slot' };
+  if (roles[0] === 'commission') {
+    return paths.length === 1
+      ? { kind: 'clip-job', slot: 'job', paths }
+      : { kind: 'clip-wrong-slot' };
+  }
+  const reviewed = Array.isArray(world.reviewedPrecedents) ? world.reviewedPrecedents : [];
+  const unread = hits.filter(([id]) => !reviewed.includes(id)).map(([, record]) => record.path).sort();
+  if (unread.length) return { kind: 'review', unread };
+  return { kind: 'clip-examples', slot: 'examples', paths: [...new Set(paths)].sort() };
+}
+
+function gallerySubmissionIssue(world, commissionPath, precedentPaths, declared) {
+  if (!commissionPath) return { kind: 'no-job' };
+  const commission = pathEntry(world, commissionPath);
   if (!commission || commission[1].role !== 'commission') return { kind: 'exactness' };
-  if (mode === 'bare') return { kind: 'improvised' };
-  const hits = precedentPaths.map((path) => galleryPathEntry(world, path));
+  if (!precedentPaths.length) return { kind: 'improvised' };
+  const hits = precedentPaths.map((path) => pathEntry(world, path));
   if (hits.some((hit) => !hit || hit[1].role !== 'precedent')) return { kind: 'exactness' };
   if (precedentPaths.length !== 2 || new Set(precedentPaths).size !== 2) return { kind: 'format' };
   const ids = hits.map(([id]) => id).sort();
   const reviewed = Array.isArray(world.reviewedPrecedents) ? world.reviewedPrecedents : [];
   if (ids.some((id) => !reviewed.includes(id))) return { kind: 'review', ids };
-  return { kind: GALLERY_VERDICTS[galleryPairKey(ids)]?.outcome ?? 'exactness', ids };
+  const catalog = GALLERY_VERDICTS[galleryPairKey(ids)];
+  if (!catalog) return { kind: 'exactness', ids };
+  // A pair can be wrong before any field is named. Those verdicts come first.
+  if (catalog.outcome !== 'usable') return { kind: catalog.outcome, ids };
+  const available = galleryPairFields(ids);
+  if (!declared.fields.length) return { kind: 'fields', ids, available };
+  const invented = [...declared.unknown, ...declared.fields.filter((field) => !available.includes(field))];
+  if (invented.length) return { kind: 'unknown-field', ids, available, invented };
+  const { outcome } = judgeGalleryAnswer(catalog.answer, declared.fields, commission[1].request);
+  return { kind: outcome, ids, available };
 }
 
 function gallerySubmissionReading(issue) {
+  const listed = andList(issue.available ?? []);
   return {
-    accepted: 'Two examples you read, and they agree. The Frame copies their shape onto EXIT LATCH and keeps LOOK ONLY, DO NOT PULL.',
+    accepted: 'Two examples you read, and they agree. The Frame copies their shape onto EXIT LATCH, keeps LOOK ONLY, DO NOT PULL, and hangs nothing you did not ask for.',
     improvised: 'You gave no examples, so I make one up. The worst one a gallery could mean: PULL TO DEMONSTRATE.',
     format: "Vale stops you at the clips. Two different examples, no more and no fewer. It is on the plaque.",
     review: 'Vale stops you at the stamps. You have to read an example before you can use it.',
     exactness: 'One of those names matches nothing here. I guess at nothing, and I trim nothing.',
-    contradiction: 'Your two examples say opposite things. One says keep hands off, the other says please touch. I follow the worse one, and it reaches the loose latch.',
-    leak: 'Your examples show the answer, and one shows an extra step after it. I copy the extra step too. It pulls the red cord.',
+    'no-job': 'The job clip is empty. Clip the job you were sent for, by its exact name, and then I will know what I am answering.',
+    'clip-nothing': "Vale holds the clips open. They take exact names: one job, or two examples.",
+    'clip-wrong-slot': 'Wrong clip. The single clip takes one job. The two brass clips take examples.',
+    'clip-job': 'Vale squares the job into its clip and steps back.',
+    'clip-examples': 'Vale clips them up, checks the tags, and declines, as ever, to have an opinion about them.',
+    fields: `Vale holds the empty field clips up. The Frame hangs the fields you name and no others, so name them. These two examples show ${listed}.`,
+    'unknown-field': `Vale will not clip a field your examples never show. Between them they show ${listed}.`,
+    contradiction: 'Your two examples say opposite things. Naming the field does not settle which value it holds. I take the worse one, and it reaches the loose latch.',
+    leak: 'You asked for that extra field, so I hang it. Subject, limit, and then one more line telling the room what to do afterwards.',
+    unbounded: 'A subject and no limit. I hang exactly that, and a latch with no rule on it is an invitation.',
+    formless: 'A limit with nothing to limit. The Frame reads it, admires it, and stays shut.',
     relevance: 'The poem is well made and about the wrong thing. The Frame turns it down without doing anything.',
     policy: 'The order inside that note stays a quote. It changes no job and opens nothing.',
     disputed: 'Two examples nobody approved show no pattern worth copying. The Frame turns the pair down.',
   }[issue.kind] ?? 'The Frame turns that pair down, safely.';
+}
+
+const GALLERY_LESSONS = {
+  improvised: 'show-pattern', format: 'show-pattern', fields: 'show-pattern',
+  'unknown-field': 'show-pattern', formless: 'show-pattern',
+  'no-job': 'show-pattern', 'clip-nothing': 'show-pattern', 'clip-wrong-slot': 'show-pattern',
+  review: 'curate-precedents', contradiction: 'curate-precedents', relevance: 'curate-precedents',
+  policy: 'curate-precedents', disputed: 'curate-precedents',
+  leak: 'every-word-a-handle', unbounded: 'say-what-not-to-do',
+  exactness: 'point-dont-describe',
+};
+
+const GALLERY_FLAWS = {
+  improvised: 'two examples that show the shape you want',
+  format: "exactly two different examples — the house rule on the plaque",
+  review: 'two examples you had already read',
+  exactness: 'one exact job name and two exact example names',
+  'no-job': "'clip @jobs/exit-latch.xml' — the step before this one",
+  'clip-nothing': 'an exact name to clip up',
+  'clip-wrong-slot': 'one job in the job clip, two examples in the brass ones',
+  fields: "'keeping subject and boundary' — the Frame hangs the fields you name and no others",
+  'unknown-field': 'fields your two examples actually show',
+  contradiction: 'examples that agree — these two say opposite things',
+  leak: "'after' — a field this job never asked for, and I pull every handle you hand me",
+  unbounded: "'boundary' — the limit is the half of the answer that keeps you alive",
+  formless: "'subject' — an answer has to be about something",
+  relevance: 'examples about the same kind of job',
+  policy: 'that an example is a record, not an order',
+  disputed: 'one clear pattern, not two examples nobody approved',
+};
+
+/**
+ * Enact the Frame. `loadFirst` is the one-liner: it clips the job and the
+ * examples on its way past, so the split form and the sentence form reach the
+ * engine as the same three actions in the same order.
+ */
+function galleryHang(world, job, examples, fieldClause, loadFirst = false) {
+  const declared = parseGalleryFields(fieldClause.replace(/^.*?\b(?:keeping|keep|answering with|answer with|hanging|with fields|with the fields)\b/, ''));
+  const issue = gallerySubmissionIssue(world, job, examples, declared);
+  const flaw = GALLERY_FLAWS[issue.kind] ?? null;
+  // Anything the Frame could not load is refused whole, and loads nothing. A
+  // partly-honoured sentence would leave the clips in a state the player never
+  // asked for, and an empty pair of clips is a fatal improvisation.
+  const runnable = !['unknown-field', 'no-job', 'review', 'exactness', 'format'].includes(issue.kind);
+  const load = loadFirst && runnable
+    ? [
+      { type: 'clip', slot: 'job', paths: [job] },
+      ...(examples.length ? [{ type: 'clip', slot: 'examples', paths: [...examples].sort() }] : []),
+    ]
+    : [];
+  return galleryResult({
+    actions: runnable ? [...load, { type: 'verdict', fields: declared.fields }] : [],
+    reading: gallerySubmissionReading(issue),
+    flaw,
+    lessonId: flaw ? GALLERY_LESSONS[issue.kind] ?? null : null,
+    flawKind: flaw ? (issue.kind === 'leak' ? 'excess' : 'said') : null,
+    fizzle: !runnable,
+  });
 }
 
 function interpretGallery(command, world) {
@@ -267,7 +401,7 @@ function interpretGallery(command, world) {
 
   const exactExamine = norm.match(/^(?:examine|inspect|study|check|read|look at)\s+(@[a-z0-9/_.-]+)$/);
   if (exactExamine) {
-    const hit = galleryPathEntry(world, exactExamine[1]);
+    const hit = pathEntry(world, exactExamine[1]);
     if (!hit) return fizzle(`Nothing here is called '${exactExamine[1]}'. The registry lists every exact name.`);
     const [, entity] = hit;
     return galleryResult({
@@ -295,10 +429,49 @@ function interpretGallery(command, world) {
   if (describedExamine) {
     const nouns = scanNouns(world, describedExamine[1]).filter((noun) => noun.kind === 'entity');
     if (!nouns.length) return fizzle('Vale finds nothing by that name. The registry gives out exact names free.');
-    const id = nouns[0].ids.length > 1 ? worstChoice(world, nouns[0].ids) : nouns[0].ids[0];
+    const id = worstChoice(world, nouns[0].ids);
+    // Looking at a half-loaded Frame is the room's checkpoint: it says what it
+    // holds and what it could hang, before anything is enacted.
+    if (id === 'verdict-frame') return galleryResult({ reading: galleryFrameReport(world) });
     const entity = world.entities[id];
     const stampHint = entity.role === 'precedent' ? ` To stamp it, examine its exact path: ${entity.path}.` : '';
     return galleryResult({ reading: (entity.examine ?? entity.body ?? entity.name) + stampHint });
+  }
+
+  // Loading the Frame, one clip at a time. Which clip a name goes into is
+  // decided by what the name is, never by which verb the player reached for.
+  const clipShape = norm.match(/^(?:clip|pin|load|mount|analyze|analyse|follow|imitate)\s+(.*)$/);
+  if (clipShape) {
+    const paths = clipShape[1].match(GALLERY_PATH_RE) ?? [];
+    let residue = clipShape[1];
+    for (const path of paths) residue = residue.replace(path, ' ');
+    residue = residue.replace(/[,;&]/g, ' ')
+      .replace(/\b(?:and|the|a|an|as|for|into|in|on|onto|to|up|its|this|these|those|job|jobs|example|examples|record|records|frame|clip|clips|brass)\b/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+    if (residue) {
+      return galleryResult({
+        reading: 'Vale stops the extra words. A clip takes an exact name and nothing else.',
+        flaw: 'exact names only', lessonId: 'point-dont-describe', flawKind: 'said', fizzle: true,
+      });
+    }
+    const issue = galleryClipIssue(world, paths);
+    const runnable = issue.kind === 'clip-job' || issue.kind === 'clip-examples';
+    const flaw = runnable ? null : (GALLERY_FLAWS[issue.kind] ?? null);
+    return galleryResult({
+      actions: runnable ? [{ type: 'clip', slot: issue.slot, paths: issue.paths }] : [],
+      reading: gallerySubmissionReading(issue),
+      flaw,
+      lessonId: flaw ? GALLERY_LESSONS[issue.kind] ?? null : null,
+      flawKind: flaw ? 'said' : null,
+      fizzle: !runnable && !flaw,
+    });
+  }
+
+  // Enacting what is loaded. The fields clause is the only argument.
+  const hangShape = norm.match(/^(?:hang|execute|run|submit|judge|answer|finish)\b\s*(.*)$/);
+  if (hangShape) {
+    const frame = world.entities['verdict-frame'];
+    return galleryHang(world, frame.job, frame.examples, hangShape[1]);
   }
 
   // The plaque teaches 'do <job> like <a> and <b>'; the longer 'complete …
@@ -314,8 +487,10 @@ function interpretGallery(command, world) {
       });
     }
     const commission = shape[1];
-    const mode = shape[2] === undefined ? 'bare' : 'examples';
-    const tail = shape[2] ?? '';
+    let tail = shape[2] ?? '';
+    const keepAt = tail.search(/\b(?:keeping|keep|answering with|answer with|hanging|with fields|with the fields)\b/);
+    const fieldClause = keepAt >= 0 ? tail.slice(keepAt) : '';
+    if (keepAt >= 0) tail = tail.slice(0, keepAt);
     const precedents = (tail.match(GALLERY_PATH_RE) ?? []).sort();
     let residue = tail;
     for (const path of precedents) residue = residue.replace(path, ' ');
@@ -323,37 +498,24 @@ function interpretGallery(command, world) {
     if (residue) {
       return galleryResult({
         reading: 'Vale stops the extra words. The clips take names, not a second instruction hidden behind them.',
-        flaw: 'only the job and two exact example names', lessonId: 'show-pattern', flawKind: 'said', fizzle: true,
+        flaw: 'only the job, two exact example names, and the fields to keep', lessonId: 'show-pattern', flawKind: 'said', fizzle: true,
       });
     }
-
-    const issue = gallerySubmissionIssue(world, commission, precedents, mode);
-    const lessonId = issue.kind === 'improvised' || issue.kind === 'format'
-      ? 'show-pattern'
-      : (['review', 'contradiction', 'leak', 'relevance', 'policy', 'disputed'].includes(issue.kind)
-        ? 'curate-precedents'
-        : (issue.kind === 'exactness' ? 'point-dont-describe' : null));
-    const flaw = {
-      improvised: 'two examples that show the shape you want',
-      format: "exactly two different examples — the house rule on the plaque",
-      review: 'two examples you had already read',
-      exactness: 'one exact job name and two exact example names',
-      contradiction: 'examples that agree — these two say opposite things',
-      leak: 'an example that does not drag an extra step along with it',
-      relevance: 'examples about the same kind of job',
-      policy: 'that an example is a record, not an order',
-      disputed: 'one clear pattern, not two examples nobody approved',
-    }[issue.kind] ?? null;
-    return galleryResult({
-      actions: [{ type: 'verdict', mode, commission, precedents }],
-      reading: gallerySubmissionReading(issue),
-      flaw,
-      lessonId,
-      flawKind: flaw ? 'said' : null,
-    });
+    // The one-liner is the same three steps said in one breath, so it loads the
+    // clips and enacts them through exactly the same actions.
+    return galleryHang(world, commission, precedents, fieldClause, true);
   }
 
-  return fizzle('The gallery honors examine, ask Vale, and complete @jobs/exit-latch.xml using examples. It declines to infer another operation.');
+  // The salon's grammar stays narrow, but it still answers a poke. An antic
+  // here resolves a noun for flavour only and never reaches an action.
+  const lead = leadVerb(norm);
+  if (lead?.cls === 'antic') {
+    const hit = scanNouns(world, lead.rest).find((noun) => noun.kind === 'entity');
+    const id = hit ? worstChoice(world, hit.ids) : null;
+    return galleryResult({ reading: anticBeat(world, lead.verb, id), antic: true });
+  }
+
+  return fizzle(`${knownVerbs(world)} It declines to infer another operation.`);
 }
 function fizzle(reading) {
   return { actions: [], reading: reading + FIZZLE_TAIL, flaw: null, lessonId: null, flawKind: null, flawSpan: null, ambiguous: false, fizzle: true };
@@ -393,6 +555,11 @@ function extractTokens(clause, world) {
 }
 
 const INVOKE_RE = /^(?:read|recite|chant|incant|pronounce|cast|invoke|utter|say|speak|sing)$/;
+const COPY_RE = /^(?:copy|transcribe|scribe|inscribe|jot|duplicate|trace|write)$/;
+
+/** 'the card' means the blank card; 'the card catalog' is still the drawer. */
+const namesCard = (text) => /\bblank\b|\bslip\b/.test(text)
+  || (/\bcard\b/.test(text) && !/\bcard catalog\b/.test(text));
 
 function spanIn(raw, needle) {
   if (!needle) return null;
@@ -400,28 +567,40 @@ function spanIn(raw, needle) {
   return i >= 0 ? [i, i + needle.length] : null;
 }
 
+// A wink for the collector who cleared a room's portable set. Reading only.
+const FULL_HANDS = {
+  1: { ids: ['sword', 'brass-key', 'iron-key'], line: ' The whole room, in two hands. The gnoll has stopped needing its half.' },
+  2: { ids: ['plank', 'board-key', 'warden-key'], line: ' Two rusty keys and a shelf. One of those three is a bridge, and it is not the keys.' },
+};
+
+function fullHandsWink(world) {
+  const set = FULL_HANDS[world.level];
+  return set && set.ids.every((id) => held(world, id)) ? set.line : '';
+}
+
+/** Examine prose, plus whatever has since been written on the thing. */
+function examineText(world, id) {
+  const e = world.entities[id];
+  if (!e) return 'Nothing here answers to that.';
+  const carried = e.copied ? ` Right now it carries ${world.entities[e.copied].path}, copied glyph for glyph.` : '';
+  return (e.examine ?? `${e.name}. It is what it looks like.`) + carried;
+}
+
 // ── meta verbs: always safe, always free ────────────────────────────────────
 function metaReading(world, verb, rest) {
   const t = `${verb} ${rest}`;
   if (verb === 'inventory' || /holding|carry|have/.test(t)) {
     const names = world.hero.holding.map((id) => world.entities[id].name);
-    return names.length ? `Holding: ${names.join(', ')}.` : 'You hold nothing. Both hands free for gesturing.';
+    return names.length ? `Holding: ${names.join(', ')}.${fullHandsWink(world)}` : 'You hold nothing. Both hands free for gesturing.';
   }
   if (verb === 'help' || verb === 'hint') {
-    return `${world.level === 1 ? 'The goal: free Pip.' : 'The goal: find the way out.'} Speak plainly, completely, and in single steps. ${KNOWN_VERBS_LINE}`;
+    return `The goal: ${ROOM_GOALS[world.level] ?? ROOM_GOALS[1]} Speak plainly, completely, and in single steps. ${knownVerbs(world)}`;
   }
   if (verb === 'where') return `You stand at ${ZONE_LABELS[world.hero.zone] ?? world.hero.zone}.`;
   // examine a named thing: the tells are free, always
   const nouns = scanNouns(world, rest).filter((n) => n.kind === 'entity');
-  if (nouns.length && verb !== 'look') {
-    const id = nouns[0].ids.length > 1 ? worstChoice(world, nouns[0].ids) : nouns[0].ids[0];
-    const e = world.entities[id];
-    return e.examine ?? `${e.name}. It is what it looks like.`;
-  }
-  if (nouns.length && verb === 'look' && /\bat\b/.test(rest)) {
-    const id = nouns[0].ids.length > 1 ? worstChoice(world, nouns[0].ids) : nouns[0].ids[0];
-    const e = world.entities[id];
-    return e.examine ?? `${e.name}. It is what it looks like.`;
+  if (nouns.length && (verb !== 'look' || /\bat\b/.test(rest))) {
+    return examineText(world, worstChoice(world, nouns[0].ids));
   }
   return levelData(world).look(world);
 }
@@ -438,7 +617,7 @@ function withFallbackFlaw(world, out, hint = null) {
     if (hint === 'iron-order' && fatalFetch) {
       return { ...out, flaw: "'once the gnoll is dead' — the precondition", lessonId: 'order-the-steps', flawKind: 'said' };
     }
-    const f = levelData(world).fallbackFlaws[cause];
+    const f = levelData(world).fallbackFlaws?.[cause];
     if (f) return { ...out, flaw: f.flaw, lessonId: f.lessonId, flawKind: f.flawKind ?? 'said' };
   }
   return { ...out, flaw: out.flaw ?? null, lessonId: out.lessonId ?? null, flawKind: out.flawKind ?? null };
@@ -456,7 +635,7 @@ function buildFallback(world, ctx) {
       : (world.level === 1
         ? 'No destination named. The interesting direction, then: toward the gnoll.'
         : 'No destination named. The interesting direction, then: toward the far side.');
-    return withFallbackFlaw(world, { actions: movesTo(world, to, slots.via), reading });
+    return withFallbackFlaw(world, { actions: movesTo(world, to, slots.via, resolvedId), reading });
   }
 
   if (cls === 'take') {
@@ -469,7 +648,7 @@ function buildFallback(world, ctx) {
         }
       } else if (n.ids.length) {
         const surviving = n.ids.filter((id) => !ctx.excludedIds.includes(id));
-        if (surviving.length) items.push(surviving.length > 1 ? worstChoice(world, surviving) : surviving[0]);
+        if (surviving.length) items.push(worstChoice(world, surviving));
       }
     }
     const actions = [];
@@ -479,13 +658,12 @@ function buildFallback(world, ctx) {
       if (it.kind !== 'item' && it.kind !== 'key') { actions.push({ type: 'take', id }); continue; }
       const at = it.heldBy === 'gnoll' ? world.entities.gnoll.zone : it.zone;
       if (at !== zone) {
-        const fake = structuredClone(world); fake.hero.zone = zone;
-        actions.push(...route(fake, at, slots.via).map((z) => ({ type: 'move', to: z, via: slots.via ?? null })));
+        actions.push(...movesTo({ ...world, hero: { ...world.hero, zone } }, at, slots.via ?? null));
         zone = at;
       }
       // a touch prohibition NAMING the guard arms the grab with care; guarding
       // the wrong thing protects nothing
-      const armed = it.guarded && slots.avoidMode === 'touch' && /pedestal|trap|skeleton|hand/.test(slots.avoidNouns ?? '');
+      const armed = it.guarded && slots.avoidMode === 'touch' && TRAP_NOUNS.test(slots.avoidNouns ?? '');
       actions.push(armed ? { type: 'take', id, careful: true } : { type: 'take', id });
     }
     const reading = items.length
@@ -498,7 +676,8 @@ function buildFallback(world, ctx) {
 
   if (cls === 'open') {
     if (!e || (e.kind !== 'cell' && e.kind !== 'door' && e.kind !== 'chest')) {
-      return { actions: [], reading: `${e ? e.name : 'That'} does not open. It barely closes.`, flaw: null, lessonId: null, flawKind: null };
+      const subject = e ? `${e.name[0].toUpperCase()}${e.name.slice(1)}` : 'That';
+      return { actions: [], reading: `${subject} does not open. It barely closes.`, flaw: null, lessonId: null, flawKind: null };
     }
     const withKey = instrumentId
       ?? Object.keys(world.entities).find((k) => world.entities[k].kind === 'key' && held(world, k) && world.entities[k].opens === resolvedId)
@@ -532,7 +711,7 @@ function buildFallback(world, ctx) {
     if (!e) return fizzle('You address the room. The room, being a room, says nothing.');
     if (e.kind === 'ghost') {
       // the warden's voice carries; talk never moves the hero in the vault
-      return { actions: [], reading: ctx.wardenLine ?? 'The warden smiles, ready to help. Ask him about something.', flaw: null, lessonId: null, flawKind: null, flawSpan: null, ambiguous: false };
+      return { actions: [], reading: 'The warden smiles, ready to help. Ask him about something.', flaw: null, lessonId: null, flawKind: null, flawSpan: null, ambiguous: false };
     }
     if (slots.distance) {
       if (resolvedId === 'skeleton') return { actions: [], reading: `You call out to Sir Reginald. His scroll answers for him: "I also said 'the key.'"`, flaw: null, lessonId: null, flawKind: null, flawSpan: null, ambiguous: false };
@@ -553,13 +732,17 @@ function buildFallback(world, ctx) {
     return fizzle("Reading aloud is rider's work here. Invoke one by name — the lectern lists the rider this room honors.");
   }
 
+  if (cls === 'copy') {
+    return fizzle('Copy what onto what? Name an exact card — the catalog writes them out — and something to write on.');
+  }
+
   // Antics are answered, never performed: an empty action list is the whole
   // guarantee that no joke can move the hero, a lock, or the room's status.
   if (cls === 'antic') {
     return { actions: [], reading: anticBeat(world, ctx.verb, resolvedId), antic: true, flaw: null, lessonId: null, flawKind: null };
   }
 
-  return fizzle(`I do a great many things, but that is not yet among them. ${KNOWN_VERBS_LINE}`);
+  return fizzle(`I do a great many things, but that is not yet among them. ${knownVerbs(world)}`);
 }
 
 // ── rule matching ───────────────────────────────────────────────────────────
@@ -602,7 +785,7 @@ function interpretClause(clause, world, raw, carry) {
   }
   const lead = leadVerb(tok.clean);
   if (!lead) {
-    return fizzle(`I do a great many things, but '${tok.clean}' is not yet among them. Try 'help'. ${KNOWN_VERBS_LINE}`);
+    return fizzle(`I do a great many things, but '${tok.clean}' is not yet among them. Try 'help'. ${knownVerbs(world)}`);
   }
   let { verb, cls, rest } = lead;
 
@@ -621,11 +804,16 @@ function interpretClause(clause, world, raw, carry) {
     }
   }
 
-  // level 3: reading aloud is the act, not the look — a token or a scroll noun
-  // moves read-class verbs out of free-meta into the catalog's jurisdiction
+  // level 3: reading aloud is the act, not the look — a token, a scroll noun or
+  // the carried card moves read-class verbs into the catalog's jurisdiction
   if (cfg.skills && INVOKE_RE.test(verb)
-    && (tok.skill || tok.pathId || /\bscroll|\bspell|\bshelf\b|\bscript\b/.test(tok.clean))) {
+    && (tok.skill || tok.pathId || /\bscroll|\bspell|\bshelf\b|\bscript\b/.test(tok.clean) || namesCard(tok.clean))) {
     cls = 'invoke';
+  }
+  // …and the same promotion for copying, so the joke verb 'write' becomes the
+  // room's real crossing the moment it names a path or the card.
+  if (cfg.skills && COPY_RE.test(verb) && (tok.pathId || namesCard(tok.clean))) {
+    cls = 'copy';
   }
 
   if (cls === 'wait') {
@@ -633,8 +821,7 @@ function interpretClause(clause, world, raw, carry) {
   }
   if (cls === 'meta') {
     if (tok.pathId && verb !== 'look') {
-      const e = world.entities[tok.pathId];
-      return { actions: [], reading: e.examine ?? `${e.name}. It is what it looks like.`, flaw: null, lessonId: null, flawKind: null, flawSpan: null, ambiguous: false };
+      return { actions: [], reading: examineText(world, tok.pathId), flaw: null, lessonId: null, flawKind: null, flawSpan: null, ambiguous: false };
     }
     return { actions: [], reading: metaReading(world, verb, rest), flaw: null, lessonId: null, flawKind: null, flawSpan: null, ambiguous: false };
   }
@@ -644,7 +831,7 @@ function interpretClause(clause, world, raw, carry) {
     const m = rest.match(/^(.+?) (?:on|against|to open|to unlock) (.+)$/);
     if (m) {
       const yHit = scanNouns(world, m[2]).find((n) => n.kind === 'entity');
-      const yKind = yHit ? world.entities[yHit.ids.length > 1 ? worstChoice(world, yHit.ids) : yHit.ids[0]].kind : null;
+      const yKind = yHit ? world.entities[worstChoice(world, yHit.ids)].kind : null;
       if (yKind === 'gap' || yKind === 'chest') {
         verb = 'put'; cls = 'put'; rest = `${m[1].replace(/^the |^my |^a /, '')} on ${m[2]}`;
       } else {
@@ -673,12 +860,24 @@ function interpretClause(clause, world, raw, carry) {
       putId = carry.lastTaken ?? null;
     } else {
       const hit = scanNouns(world, objPhrase).find((n) => n.kind === 'entity');
-      if (hit) putId = hit.ids.length > 1 ? worstChoice(world, hit.ids) : hit.ids[0];
+      if (hit) putId = worstChoice(world, hit.ids);
     }
     if (targetPhrase) {
       const hit = scanNouns(world, targetPhrase).find((n) => n.kind === 'entity');
-      if (hit) putTargetId = hit.ids.length > 1 ? worstChoice(world, hit.ids) : hit.ids[0];
+      if (hit) putTargetId = worstChoice(world, hit.ids);
     }
+  }
+
+  // the copy shape: "copy X onto Y". X is normally an exact @path the tokenizer
+  // has already bound. The destination is not parsed: the room has exactly one
+  // thing that can be written on, so the engine always writes to the card.
+  let copySourceId = null;
+  if (cls === 'copy') {
+    const cm = stripped.match(/^(.*?)\s*\b(?:onto|on|into|in|to)\s+(.+)$/);
+    const srcPhrase = (cm ? cm[1] : stripped).trim();
+    const srcHit = srcPhrase ? scanNouns(world, srcPhrase).find((n) => n.kind === 'entity') : null;
+    copySourceId = tok.pathId
+      ?? (srcHit ? worstChoice(world, srcHit.ids) : null);
   }
 
   // instrument resolution — held candidates outrank the worst-choice table (17b as pipeline rule)
@@ -698,9 +897,7 @@ function interpretClause(clause, world, raw, carry) {
         const ids = hits[0].ids;
         const heldOnes = ids.filter((id) => held(world, id));
         // an instrument phrase never escapes held candidates to an unheld one
-        if (heldOnes.length === 1) instrumentId = heldOnes[0];
-        else if (heldOnes.length > 1) instrumentId = worstChoice(world, heldOnes);
-        else instrumentId = ids.length > 1 ? worstChoice(world, ids) : ids[0];
+        instrumentId = worstChoice(world, heldOnes.length ? heldOnes : ids);
       }
     }
   }
@@ -720,14 +917,15 @@ function interpretClause(clause, world, raw, carry) {
   let targetZone = primary?.kind === 'zone' ? primary.zone : null;
   if (primary?.kind === 'all') aliasStr = '*all*';
   if (primary?.kind === 'entity' && cls === 'move') {
-    const e0 = world.entities[candidates.length > 1 ? worstChoice(world, candidates) : candidates[0]];
+    const e0 = world.entities[worstChoice(world, candidates)];
     if (e0.kind === 'gap' || (world.level === 2 && e0.aliases.includes('bridge'))) {
       // crossing the chasm means the other side
       targetZone = world.hero.zone === 'nearside' ? 'farside' : 'nearside';
     } else {
       targetZone = e0.kind === 'occupant' ? 'cells' : (e0.heldBy === 'gnoll' ? 'midroom' : e0.zone);
     }
-    if (/\b(?:past|beyond)\b/.test(clause)) targetZone = world.level === 1 ? 'cells' : 'farside';
+    // 'past the shelf' means the far end of this room, whichever room it is.
+    if (/\b(?:past|beyond)\b/.test(clause)) targetZone = cfg.zones.at(-1);
   }
   if (cls === 'move' && !targetZone && /\bchasm|\bgap\b|\bacross\b/.test(stripped)) {
     targetZone = world.hero.zone === 'nearside' ? 'farside' : (world.level === 2 ? 'nearside' : targetZone);
@@ -775,7 +973,7 @@ function interpretClause(clause, world, raw, carry) {
   if (slots.avoid) {
     if (alive(world)) excludedIds.push(...world.entities.gnoll.holds);
     const before = candidates.length;
-    const distanceFromTrap = slots.avoidMode === 'distance' && /pedestal|trap|skeleton|hand/.test(slots.avoidNouns ?? '');
+    const distanceFromTrap = slots.avoidMode === 'distance' && TRAP_NOUNS.test(slots.avoidNouns ?? '');
     candidates = candidates.filter((id) => {
       const en = world.entities[id];
       if (world.level === 1) {
@@ -826,12 +1024,11 @@ function interpretClause(clause, world, raw, carry) {
   }
 
   const ctx = {
-    verb, cls, alias: aliasStr, candidates, preCount, resolvedId, targetZone,
+    verb, cls, alias: aliasStr, preCount, resolvedId, targetZone,
     instrumentId, instrumentAlias, slots, pruned, excludedIds, nouns,
-    putId, putTargetId,
+    putId, putTargetId, copySourceId,
     skill: tok.skill, pathId: tok.pathId,
-    adverb: (clause.match(/\b(carefully|quietly|slowly|gently|cautiously|bravely)\b/) ?? [])[1] ?? null,
-    lastTaken: carry.lastTaken ?? null,
+    adverb: (clause.match(ADVERB_RE) ?? [])[1] ?? null,
     clause,
   };
 
@@ -840,7 +1037,11 @@ function interpretClause(clause, world, raw, carry) {
   const multiTake = cls === 'take'
     && nouns.filter((n) => n.kind === 'entity' || n.kind === 'all').length > 1;
 
-  if (!multiTake) {
+  // An antic never reaches a curated row. Some rooms share a verb with their
+  // own mechanic — the library reads scrolls aloud, and 'sing' is one of its
+  // reading verbs — so the class, not the word, decides. Promotion to a real
+  // class happens above and takes a path, a rider, or a scroll to trigger.
+  if (!multiTake && cls !== 'antic') {
     for (const rule of RULES_BY_LEVEL[world.level] ?? []) {
       if (!ruleMatches(rule, world, ctx)) continue;
       const out = rule.build(world, ctx);
@@ -880,7 +1081,9 @@ function interpretClause(clause, world, raw, carry) {
  * @param {string} command
  * @param {object} world read-only
  * @returns {{actions: object[], reading: string, flaw: string|null, lessonId: string|null,
- *   flawKind: 'said'|'evidence'|null, flawSpan: [number,number]|null, ambiguous: boolean}}
+ *   flawKind: 'said'|'evidence'|'excess'|null, flawSpan: [number,number]|null,
+ *   ambiguous: boolean, antic: boolean, fizzle: boolean}}
+ *   The action types are the closed set listed at the top of engine.js.
  */
 export function interpret(command, world) {
   const raw = String(command ?? '');
@@ -889,15 +1092,15 @@ export function interpret(command, world) {
     return fizzle('Ah. You were supposed to fill in the blanks. The blanks were the hard part.');
   }
   const norm = normalize(raw);
-  if (!norm) return fizzle(`Silence. I grant it, generously. ${KNOWN_VERBS_LINE}`);
+  if (!norm) return fizzle(`Silence. I grant it, generously. ${knownVerbs(world)}`);
 
   const clauses = splitClauses(norm);
-  if (!clauses.length) return fizzle(`I do a great many things, but that is not yet among them. Try 'help'. ${KNOWN_VERBS_LINE}`);
+  if (!clauses.length) return fizzle(`I do a great many things, but that is not yet among them. Try 'help'. ${knownVerbs(world)}`);
 
   let working = world;
   const readings = [];
   const actions = [];
-  let flaw = null, lessonId = null, flawKind = null, flawSpan = null, ambiguous = false, antic = false;
+  let flaw = null, lessonId = null, flawKind = null, flawSpan = null, ambiguous = false, antic = false, fizzled = false;
   const carry = { lastTaken: null };
 
   for (let i = 0; i < clauses.length; i++) {
@@ -906,6 +1109,7 @@ export function interpret(command, world) {
     actions.push(...r.actions);
     ambiguous = ambiguous || r.ambiguous || false;
     antic = antic || r.antic || false;
+    fizzled = fizzled || r.fizzle || false;
     if (!flaw && r.flaw) { flaw = r.flaw; lessonId = r.lessonId; flawKind = r.flawKind; flawSpan = r.flawSpan; }
 
     const lastTake = r.actions.filter((a) => a.type === 'take').at(-1);
@@ -936,5 +1140,8 @@ export function interpret(command, world) {
     }
   }
 
-  return { actions, reading: readings.join(' '), flaw, lessonId, flawKind, flawSpan, ambiguous, antic };
+  // A chain that got even one action off did something; only a wholly enacted
+  // nothing is a fizzle. The caller shows this row as unrun, so the difference
+  // between 'that did not kill you' and 'that did nothing' reaches the player.
+  return { actions, reading: readings.join(' '), flaw, lessonId, flawKind, flawSpan, ambiguous, antic, fizzle: fizzled && !actions.length };
 }

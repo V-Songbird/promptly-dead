@@ -162,6 +162,11 @@
       color: var(--safe); background: #191411; padding: 0 3px; font-size: 9px;
       letter-spacing: 0.5px; text-transform: uppercase;
     }
+    /* Row state must never be colour alone. The glyph carries the shape, and
+       the offscreen word inside it carries the same fact to a screen reader. */
+    #plan-steps li .mark { flex: none; width: 12px; text-align: center; font-size: 12px; }
+    #plan-steps li.done .mark::after { content: '✓'; color: var(--safe); }
+    #plan-steps li.fatal .mark::after { content: '✗'; color: var(--danger); }
     #plan-steps li button {
       flex: none; background: none; border: 1px solid var(--line); border-radius: 4px;
       color: var(--dim); cursor: pointer; padding: 2px 7px; font-size: 12px;
@@ -357,11 +362,13 @@
       </div>
 
       <div id="interstitial" class="overlay" role="dialog" aria-modal="true" aria-labelledby="i-title" hidden>
+        <!-- showInterstitial fills all four before the overlay is un-hidden,
+             so any text typed here is never seen and only drifts. -->
         <div class="card">
-          <h2 id="i-title">Pip is free.</h2>
-          <p class="said" id="i-said">(The floor beneath you has opinions.)</p>
-          <p id="i-body">It opens. You fall — past Pip's thanks, into the vault below.</p>
-          <p class="heard" id="i-heard">The fall keeps your pockets honest.</p>
+          <h2 id="i-title"></h2>
+          <p class="said" id="i-said"></p>
+          <p id="i-body"></p>
+          <p class="heard" id="i-heard"></p>
           <footer><button id="deeper-button" class="continue" type="button">go deeper</button>or any key.</footer>
         </div>
       </div>
@@ -390,17 +397,23 @@
     <aside id="side">
       <section id="help" aria-label="Command reference">
         <h2>how to speak</h2>
+        <!-- data-rooms lists the rooms a form can actually work in; main.js
+             hides the rest. Without it the Cell Block advertises five forms it
+             cannot parse, next to the only command that prints the room. -->
         <ul>
+          <li><code>look</code> — the room, said back to you</li>
           <li><code>examine <i>thing</i></code> — free, honest, never hurts</li>
-          <li><code>take <i>thing</i></code></li>
-          <li><code>open <i>thing</i> with <i>key</i></code></li>
-          <li><code>kill <i>thing</i> with <i>weapon</i></code></li>
-          <li><code>go to <i>place</i> along <i>route</i></code></li>
-          <li><code>lay <i>thing</i> across <i>gap</i></code></li>
+          <li data-rooms="1 2 3"><code>take <i>thing</i></code></li>
+          <li data-rooms="1 2"><code>open <i>thing</i> with <i>key</i></code></li>
+          <li data-rooms="1"><code>kill <i>thing</i> with <i>weapon</i></code></li>
+          <li data-rooms="1 2 3"><code>go to <i>place</i> along <i>route</i></code></li>
+          <li data-rooms="2"><code>lay <i>thing</i> across <i>gap</i></code></li>
           <li><code>ask <i>someone</i> about <i>thing</i></code></li>
-          <li><code>@place/name.md</code> — name an exact thing</li>
-          <li><code>do <i>job</i> like <i>example</i> and <i>example</i></code></li>
-          <li><code>/rider <i>task</i></code> — call a helper by name</li>
+          <li data-rooms="3 4"><code>@place/name.md</code> — name an exact thing</li>
+          <li data-rooms="3"><code>copy <i>@name</i> onto <i>thing</i></code></li>
+          <li data-rooms="3"><code>/rider <i>task</i></code> — call a helper by name</li>
+          <li data-rooms="4"><code>clip <i>@name</i></code> — load one clip at a time</li>
+          <li data-rooms="4"><code>hang the answer keeping <i>fields</i></code></li>
           <li><code>wait</code></li>
         </ul>
         <p>Click anything in the room to examine it.</p>
@@ -408,14 +421,17 @@
 
       <section id="plan" aria-label="Your plan">
         <h2>the plan <span>— survives death, resets each room</span></h2>
+        <!-- Filled at boot from plan.js SYSTEM_LINE. In a game about the exact
+             wording of a prompt, this sentence gets one home. -->
         <div id="system-line" aria-label="Locked system instruction">
           <span class="role">SYSTEM</span>
-          <span>You are a professional dungeon hero. Do this room’s steps in order. Respect any limits they set. Stop when the goal is done, or when a step fails.</span>
+          <span id="system-text"></span>
         </div>
         <p id="plan-status" aria-live="polite">Write this room’s plan, then run it.</p>
         <ol id="plan-steps"></ol>
         <div id="plan-btns">
           <button id="plan-add" type="button">+ step</button>
+          <button id="plan-fresh" type="button">start over</button>
           <button id="plan-run" type="button">run the plan</button>
         </div>
         <ul id="completions" role="listbox" aria-label="Exact handles" hidden></ul>
