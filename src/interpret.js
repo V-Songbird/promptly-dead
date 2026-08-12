@@ -364,6 +364,7 @@ function interpretClause(clause, world, raw, carry) {
   // noun resolution
   const nouns = scanNouns(world, stripped);
   const primary = nouns[0] ?? null;
+  const displayAlias = primary?.alias ?? null; // as typed, for flawSpan underlining
   let aliasStr = primary?.alias ?? null;
   let candidates = primary?.kind === 'entity' ? [...primary.ids] : [];
   let targetZone = primary?.kind === 'zone' ? primary.zone : null;
@@ -440,7 +441,7 @@ function interpretClause(clause, world, raw, carry) {
       reading: out.reading,
       flaw: rule.flaw,
       lessonId: rule.lessonId,
-      flawSpan: spanIn(raw, rule.flawSpanNoun ?? aliasStr ?? verb),
+      flawSpan: spanIn(raw, rule.flawSpanNoun ?? displayAlias ?? verb),
       ambiguous,
     };
   }
@@ -451,7 +452,7 @@ function interpretClause(clause, world, raw, carry) {
     reading: fb.reading,
     flaw: fb.flaw ?? null,
     lessonId: fb.lessonId ?? null,
-    flawSpan: fb.flaw ? spanIn(raw, aliasStr ?? verb) : null,
+    flawSpan: fb.flaw ? spanIn(raw, displayAlias ?? verb) : null,
     ambiguous,
     fizzle: fb.fizzle ?? false,
   };

@@ -1,0 +1,236 @@
+// main.js — wiring and the retry loop. Owns the session object (deaths, history,
+// hint tiers, ledger) outside WorldState. No exports.
+
+import { newWorld } from './world.js';
+import { interpret } from './interpret.js';
+import { run } from './engine.js';
+import { render, log } from './render.js';
+import { LESSONS } from './rules.js';
+
+const $ = (id) => document.getElementById(id);
+const input = $('command');
+const form = $('cmd');
+
+let world = newWorld();
+const session = {
+  deaths: 0, commands: 0, lessons: new Set(), ledger: [],
+  history: [], histIdx: 0, worstAnnounced: false, attempt: 1,
+  lastFatal: '', lastIt: null,
+};
+let awaitingKey = null; // 'death' | 'victory' | null
+
+const INTRO = 'I am the genie in the walls, and your hero does exactly what you type — to the letter, and not a letter more. Where your words leave a choice, I make it, and I have terrible taste. Everything you need is already in view: two cells, two keys, one sword, and one large disagreement in the middle of the room. The key you need is on its belt. Speak plainly, speak completely, and Pip walks free.';
+
+function stats() {
+  $('stats').textContent = `Deaths ${session.deaths} · Commands ${session.commands} · Lessons ${session.lessons.size} of 7`;
+}
+
+// ── death card and the any-key retry ────────────────────────────────────────
+
+function showDeathCard(cmd, it) {
+  const lines = $('dc-lines');
+  lines.replaceChildren();
+  const p = (cls) => { const el = document.createElement('p'); el.className = cls; lines.appendChild(el); return el; };
+  p('said').textContent = `You said: “${cmd}”`;
+  p('heard').textContent = `I heard: ${it.reading}`;
+  if (it.lessonId) {
+    const el = p('lesson-line');
+    const b = document.createElement('b');
+    b.textContent = LESSONS[it.lessonId].title;
+    el.append('The lesson: ', b, ` ${LESSONS[it.lessonId].tip}`);
+  }
+  renderHints(cmd, it);
+  $('deathcard').hidden = false;
+}
+
+function renderHints(cmd, it) {
+  const box = $('dc-hints');
+  box.replaceChildren();
+  const hint = () => { const el = document.createElement('p'); el.className = 'hint'; box.appendChild(el); return el; };
+  const L = it.lessonId ? LESSONS[it.lessonId] : null;
+
+  if (session.deaths >= 2) {
+    const el = hint();
+    el.append("Let's read that back together. The wiggle room is underlined: ");
+    if (it.flawSpan) {
+      const [s, e] = it.flawSpan;
+      const u = document.createElement('u');
+      u.textContent = cmd.slice(s, e);
+      el.append(cmd.slice(0, s), u, cmd.slice(e));
+    } else {
+      const u = document.createElement('u');
+      u.textContent = cmd;
+      el.append(u);
+    }
+  }
+  if (session.deaths >= 4 && L) {
+    const el = hint();
+    const tag = document.createElement('span');
+    tag.className = 'tag';
+    tag.textContent = L.card;
+    el.append(tag, ` — ${L.cardLine}`);
+  }
+  if (session.deaths >= 6 && L) {
+    hint().textContent = `Try a wish shaped like this: '${L.template}'. You supply the nouns. I supply the obedience.`;
+  }
+  if (session.deaths >= 9) {
+    hint().textContent = "You have paid enough tuition. Type 'genie, just tell me' and I will dictate this one step, word for word. The deaths still count. I'm keeping the deaths.";
+  }
+}
+
+function onDeath(cmd, it) {
+  session.deaths += 1;
+  session.ledger.push({ n: session.deaths, cmd, lessonId: it.lessonId });
+  if (it.lessonId) session.lessons.add(it.lessonId);
+  session.lastFatal = cmd;
+  session.lastIt = it;
+  stats();
+  showDeathCard(cmd, it);
+  awaitingKey = 'death';
+}
+
+function resetAfterDeath() {
+  world = newWorld(); // full reset, same frame
+  render(world);
+  $('deathcard').hidden = true;
+  awaitingKey = null;
+  session.attempt += 1;
+  log(`— attempt ${session.attempt} —`, 'divider');
+  input.value = session.lastFatal; // fatal command pre-filled and selected
+  input.focus();
+  input.select();
+}
+
+// ── victory ─────────────────────────────────────────────────────────────────
+
+function onVictory() {
+  awaitingKey = 'victory';
+  const body = $('v-body');
+  body.replaceChildren();
+  const p = (text, cls = '') => { const el = document.createElement('p'); el.className = cls; el.textContent = text; body.appendChild(el); return el; };
+
+  p('(Pip has opinions about your pace. He keeps them to himself.)', 'said');
+
+  if (session.deaths === 0) {
+    p('No deaths. Not one. I am furious, and impressed, and a little lonely.');
+  } else {
+    p(`You died ${session.deaths} ${session.deaths === 1 ? 'time' : 'times'}, and kept something from every one of them:`);
+    const ledger = document.createElement('div');
+    ledger.className = 'ledger';
+    body.appendChild(ledger);
+    const line = (text) => { const el = document.createElement('p'); el.textContent = text; ledger.appendChild(el); };
+    const firstByLesson = new Map();
+    const repeats = [];
+    for (const en of session.ledger) {
+      if (en.lessonId && !firstByLesson.has(en.lessonId)) firstByLesson.set(en.lessonId, en);
+      else repeats.push(en.n);
+    }
+    for (const [lid, en] of firstByLesson) line(`— Death ${en.n} · “${en.cmd}” → ${LESSONS[lid].title}`);
+    if (repeats.length) line(`— Death${repeats.length > 1 ? 's' : ''} ${repeats.join(', ')} · tuition, repeated`);
+  }
+
+  p(`Deaths: ${session.deaths} · Commands: ${session.commands} · Lessons: ${session.lessons.size} of 7`, 'said');
+  if (session.commands === 1) {
+    p('One wish. One perfect, paranoid, fully qualified wish. You have understood everything I stand against.');
+  }
+  p('Somewhere out there, a language model is reading your prompts exactly this generously. Choose your words.');
+  $('victory').hidden = false;
+}
+
+function freshRun() {
+  world = newWorld();
+  session.deaths = 0; session.commands = 0; session.lessons.clear();
+  session.ledger.length = 0; session.history.length = 0; session.histIdx = 0;
+  session.worstAnnounced = false; session.attempt = 1;
+  session.lastFatal = ''; session.lastIt = null;
+  $('victory').hidden = true;
+  awaitingKey = null;
+  log('— a fresh run —', 'divider');
+  render(world);
+  stats();
+  input.value = '';
+  input.focus();
+}
+
+// ── the mercy rung ──────────────────────────────────────────────────────────
+
+function nextStep(w) {
+  if (w.entities.gnoll.alive && !w.hero.holding.includes('sword')) return 'take the sword';
+  if (w.entities.gnoll.alive) return 'kill the gnoll with the sword';
+  if (!w.hero.holding.includes('iron-key')) return 'take the iron key';
+  return 'open the left cell';
+}
+
+// ── input wiring ────────────────────────────────────────────────────────────
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (awaitingKey || world.status !== 'playing') return;
+  const cmd = input.value.trim();
+  if (!cmd) return;
+
+  session.commands += 1;
+  session.history.push(cmd);
+  session.histIdx = session.history.length;
+  log(cmd, 'you');
+  input.value = '';
+
+  if (/^genie,?\s*just tell me\W*$/i.test(cmd)) {
+    if (session.deaths >= 9) {
+      const step = nextStep(world);
+      log(`Fine. Type this, exactly: '${step}'. The deaths still count. I'm keeping the deaths.`, 'genie');
+      input.value = step;
+      input.select();
+    } else {
+      log('Tuition insufficient. Die a little more and ask again.', 'genie');
+    }
+    stats();
+    return;
+  }
+
+  const it = await interpret(cmd, world); // the seam: sync today, ready for async
+  if (it.ambiguous && !session.worstAnnounced) {
+    session.worstAnnounced = true;
+    log("House rule, said once: where your words leave a choice, I take the worst one they still allow. It's in my contract.", 'meta');
+  }
+  log(it.reading, 'genie');
+
+  const res = run(world, it.actions);
+  world = res.world;
+  render(world);
+  for (const ev of res.events) log(ev.text, 'event');
+
+  if (it.flaw && world.status !== 'won') {
+    log(`You never said ${it.flaw}. — Lesson: ${LESSONS[it.lessonId].title}`, 'lesson');
+    if (it.lessonId) session.lessons.add(it.lessonId);
+  }
+  stats();
+
+  if (world.status === 'dead') onDeath(cmd, it);
+  else if (world.status === 'won') onVictory();
+});
+
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowUp') {
+    if (session.histIdx > 0) { session.histIdx -= 1; input.value = session.history[session.histIdx] ?? ''; }
+    e.preventDefault();
+  } else if (e.key === 'ArrowDown') {
+    if (session.histIdx < session.history.length) { session.histIdx += 1; input.value = session.history[session.histIdx] ?? ''; }
+    e.preventDefault();
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (!awaitingKey) return;
+  if (e.key === 'Enter' || e.key === 'Escape' || e.key === 'Tab') e.preventDefault();
+  if (awaitingKey === 'death') resetAfterDeath(); // same-frame; a typed character replaces the selection
+  else freshRun();
+});
+
+// ── boot ────────────────────────────────────────────────────────────────────
+
+render(world);
+log(INTRO, 'genie');
+log('Free Pip.', 'meta');
+stats();
+input.focus();
