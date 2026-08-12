@@ -80,7 +80,12 @@ function entities1() {
     skeleton: {
       kind: 'occupant', name: 'Sir Reginald', zone: 'cells', in: 'right-cell',
       aliases: ['skeleton', 'sir reginald', 'reginald', 'bones'],
-      examine: `Party hat, patient posture, a readable scroll: "I also said 'the key.'"`,
+      examine: 'Party hat, patient posture. His scroll lies on the floor outside the bars, where he could still reach.',
+    },
+    scroll: {
+      kind: 'item', name: 'the scroll', zone: 'cells', heldBy: null,
+      aliases: ['scroll', 'parchment', 'note', 'letter', 'paper'],
+      examine: `Sir Reginald's hand, steady to the end: "I also said 'the key.'" Dated some decades back.`,
     },
   };
 }

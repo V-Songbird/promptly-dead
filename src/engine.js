@@ -162,6 +162,11 @@ function doAttack(w, a, events) {
     events.push({ type: 'blocked', text: 'You strike the chest. It absorbs the blow and breathes slightly faster.' });
     return;
   }
+  if (a.target === 'skeleton') {
+    // Sir Reginald outranks violence: already dead, decades senior, festively dressed
+    events.push({ type: 'blocked', text: 'You square up to Sir Reginald. He has been dead for decades; chivalry declines the rematch. The party hat does not move.' });
+    return;
+  }
   if (a.target !== 'gnoll') {
     events.push({ type: 'blocked', text: `You menace ${t.name}. It bears this bravely.` });
     return;

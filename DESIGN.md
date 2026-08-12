@@ -138,7 +138,7 @@ The genie never picks an entity the words could not mean.
 | Iron key's lethal placement | key glints on the living gnoll's belt; opening log mentions it; Pip, if shouted at, yells "The iron key! The gnoll has it!" |
 | Monster reach + the safe gap | shaded circle drawn on the floor; abandoned boots inside it; west-wall strip drawn as a visibly clear walkway |
 | The weapon exists | sword on a lit rack beside the entrance |
-| Key-ambiguity is fair | Reginald's readable scroll: *"I also said 'the key.'"* (flavor only — he is never a "prisoner" referent) |
+| Key-ambiguity is fair | Reginald's scroll on the floor by his cell, labeled; a free examine reads it: *"I also said 'the key.'"* (flavor only — he is never a "prisoner" referent) |
 | The goal | opening log: "Free Pip." |
 | Inventory | a persistent "Holding: …" line under the scene |
 

@@ -10,16 +10,22 @@ import { RULES_BY_LEVEL } from './rules.js';
 
 // ── verb data ───────────────────────────────────────────────────────────────
 const VERB_CLASSES = {
-  attack: ['attack', 'kill', 'hit', 'fight', 'strike', 'stab', 'slay', 'punch', 'smite', 'slash', 'murder'],
-  take: ['take', 'grab', 'get', 'pick up', 'steal', 'loot', 'fetch', 'collect', 'snatch', 'pry', 'remove', 'detach', 'unhook', 'unmount'],
-  open: ['open', 'unlock', 'use'],
-  move: ['go', 'walk', 'head', 'approach', 'enter', 'move', 'stroll', 'march', 'cross', 'run', 'flee', 'sneak', 'tiptoe', 'creep', 'jump', 'leap', 'vault', 'hop', 'climb'],
-  talk: ['talk', 'say', 'ask', 'tell', 'greet', 'speak', 'shout', 'yell', 'chat', 'call'],
-  meta: ['look', 'examine', 'help', 'hint', 'inventory', 'where', 'what', 'read', 'inspect', 'check'],
-  wait: ['wait', 'rest', 'stand', 'stay', 'do nothing'],
+  attack: ['attack', 'kill', 'hit', 'fight', 'strike', 'stab', 'slay', 'punch', 'smite', 'slash', 'murder',
+    'swing', 'swing at', 'chop', 'smash', 'bash', 'whack', 'cut', 'behead', 'skewer', 'clobber', 'wallop'],
+  take: ['take', 'grab', 'get', 'pick up', 'steal', 'loot', 'fetch', 'collect', 'snatch', 'pry', 'remove', 'detach', 'unhook', 'unmount',
+    'acquire', 'obtain', 'retrieve', 'pocket', 'seize', 'swipe', 'nab', 'claim', 'yank', 'pluck', 'gather', 'lift'],
+  open: ['open', 'unlock', 'use', 'unlatch', 'unbolt', 'unseal', 'unfasten', 'crack', 'force'],
+  move: ['go', 'walk', 'head', 'approach', 'enter', 'move', 'stroll', 'march', 'cross', 'run', 'flee', 'sneak', 'tiptoe', 'creep', 'jump', 'leap', 'vault', 'hop', 'climb',
+    'travel', 'proceed', 'advance', 'step', 'stride', 'dash', 'wander', 'scurry', 'slip', 'return', 'retreat', 'amble', 'saunter'],
+  talk: ['talk', 'say', 'ask', 'tell', 'greet', 'speak', 'shout', 'yell', 'chat', 'call',
+    'question', 'query', 'whisper', 'address', 'converse'],
+  meta: ['look', 'examine', 'help', 'hint', 'inventory', 'where', 'what', 'read', 'inspect', 'check',
+    'study', 'observe', 'view', 'peek', 'peer', 'search', 'scan', 'investigate', 'survey'],
+  wait: ['wait', 'rest', 'stand', 'stay', 'do nothing', 'pause', 'linger', 'idle', 'loiter'],
   goal: ['free', 'rescue', 'save', 'liberate', 'release', 'handle', 'find', 'escape', 'leave', 'exit', 'get out'],
-  hide: ['hide', 'crouch', 'duck', 'cower'],
-  put: ['put', 'lay', 'place', 'set', 'feed', 'give', 'drop', 'insert', 'lean', 'throw'],
+  hide: ['hide', 'crouch', 'duck', 'cower', 'take cover'],
+  put: ['put', 'lay', 'place', 'set', 'feed', 'give', 'drop', 'insert', 'lean', 'throw',
+    'position', 'deposit', 'balance', 'span', 'toss', 'shove', 'wedge', 'prop'],
 };
 const SHOUT_VERBS = ['shout', 'yell', 'call'];
 const CLASS_OF = {};
@@ -178,7 +184,6 @@ function spanIn(raw, needle) {
 // ── meta verbs: always safe, always free ────────────────────────────────────
 function metaReading(world, verb, rest) {
   const t = `${verb} ${rest}`;
-  if (world.level === 1 && /scroll/.test(t)) return `Sir Reginald's scroll, legible through the bars: "I also said 'the key.'"`;
   if (verb === 'inventory' || /holding|carry|have/.test(t)) {
     const names = world.hero.holding.map((id) => world.entities[id].name);
     return names.length ? `Holding: ${names.join(', ')}.` : 'You hold nothing. Both hands free for gesturing.';

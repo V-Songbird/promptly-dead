@@ -16,7 +16,7 @@ const sz = (y) => (y - 225) / 50;
 
 // Hero anchor per zone, per level (data beside its only consumer).
 const ZONE_XY = {
-  1: { entrance: [400, 382], westwall: [39, 260], midroom: [452, 300], cells: [400, 190] },
+  1: { entrance: [400, 382], westwall: [39, 260], midroom: [452, 300], cells: [400, 168] },
   2: { nearside: [430, 330], farside: [660, 350] },
 };
 
@@ -26,7 +26,7 @@ const CAM = {
 };
 
 const ARIA = {
-  1: 'The cell block: two cells with Pip and a skeleton, a gnoll mid-room with the iron key on its belt, a sword and brass key by the entrance, a clear west-wall strip.',
+  1: 'The cell block: two cells with Pip and a skeleton, a scroll on the floor by the right cell, a gnoll mid-room with the iron key on its belt, a sword and brass key by the entrance, a clear west-wall strip.',
   2: "The vault: a chasm with a frayed rope bridge, a breathing chest, a spotlit golden key on a dust-ringed pedestal above a shackled skeleton, an oak shelf wearing a rusty key, a painted EXIT, Warden Moth's ghost, and a hatch with a square keyhole across the chasm.",
 };
 
@@ -45,6 +45,8 @@ const pointer = { x: 0, y: 0, on: false };
 let hero, hoverRing, hovered = null;
 let raycaster;
 let needSnap = true;
+let prevRegOpen = false;
+let confetti = null;
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -175,6 +177,25 @@ function keyMesh(color, bow) {
 function shackle(parent, x, y, z) {
   const m = mat(0x8a8074);
   add(parent, new THREE.TorusGeometry(0.09, 0.03, 5, 8), m, x, y, z).rotation.x = Math.PI / 2;
+}
+
+// One burst per rescue; Sir Reginald has earned it
+function burstConfetti(x, y, z) {
+  if (confetti) scene.remove(confetti.g);
+  const g = new THREE.Group();
+  const colors = [0xc74a76, 0xe8d75a, 0x7da87b, 0xe0b13e, 0xbcd4d8];
+  const parts = [];
+  for (let i = 0; i < 44; i++) {
+    const m = add(g, new THREE.BoxGeometry(0.07, 0.02, 0.05), mat(colors[i % colors.length]),
+      x + (Math.random() - 0.5) * 0.5, y + Math.random() * 0.4, z + (Math.random() - 0.5) * 0.5);
+    parts.push({
+      m,
+      v: new THREE.Vector3((Math.random() - 0.5) * 2.4, 1.6 + Math.random() * 2.2, (Math.random() - 0.5) * 2.4),
+      rs: (Math.random() - 0.5) * 10,
+    });
+  }
+  (L[1] ?? scene).add(g); // lives with level 1, so a quick level drop never carries it along
+  confetti = { g, parts, t: 0 };
 }
 
 // ── characters ──────────────────────────────────────────────────────────────
@@ -344,7 +365,6 @@ function buildLevel1() {
   const rcL = label('right cell — brass lock', 1, g, sx(620), 2.15, sz(150), true);
   pickable(E['left-cell'].g, 'left cell', 1, lcL);
   pickable(E['right-cell'].g, 'right cell', 1, rcL);
-  label(`scroll: “I also said 'the key.'”`, 1, g, sx(620), 0.3, sz(168));
 
   // occupants
   const pip = buildPip(g);
@@ -355,6 +375,17 @@ function buildLevel1() {
   reg.position.set(sx(612), 0, sz(84));
   E.skeleton = { g: reg };
   pickable(reg, 'skeleton', 1, label('Sir Reginald (party hat)', 1, reg, 0, 1.15, 0, true));
+
+  // the scroll, on the floor outside the bars, where he could still reach
+  const scroll = new THREE.Group();
+  scroll.position.set(sx(600), 0, sz(170));
+  const parch = new THREE.MeshLambertMaterial({ color: 0xd9c99a, emissive: 0x4a4232, emissiveIntensity: 0.5, flatShading: true });
+  const roll = add(scroll, new THREE.CylinderGeometry(0.06, 0.06, 0.36, 7), parch, 0, 0.06, 0);
+  roll.rotation.z = Math.PI / 2;
+  add(scroll, new THREE.CylinderGeometry(0.045, 0.045, 0.12, 7), parch, 0.21, 0.05, 0.04).rotation.z = Math.PI / 2;
+  g.add(scroll);
+  E.scroll = { g: scroll };
+  pickable(scroll, 'scroll', 1, label('scroll', 1, scroll, 0, 0.32, 0));
 
   // the gnoll, iron key beside its belt
   const gnoll = buildGnoll(g);
@@ -642,9 +673,14 @@ export function render(world) {
     tgt(E.gnoll.g, { rot: e.gnoll.alive ? [0, 0, 0] : [0.2, 0, -1.42] });
     fade(E.reach.fill, e.gnoll.alive ? 0.14 : 0.03);
     fade(E.reach.ring, e.gnoll.alive ? 0.55 : 0.12);
-    for (const id of ['sword', 'brass-key', 'iron-key']) {
+    for (const id of ['sword', 'brass-key', 'iron-key', 'scroll']) {
       E[id].g.visible = e[id].heldBy !== 'hero';
     }
+    if (e['right-cell'].open && !prevRegOpen) {
+      burstConfetti(sx(592), 1.2, sz(178));
+      setTimeout(() => log('Sir Reginald pumps a bony fist. He has waited decades for this specific exit.', 'event'), 450);
+    }
+    prevRegOpen = e['right-cell'].open;
     hero.sword.visible = world.hero.holding.includes('sword');
     tgt(E['left-cell'].door, { rot: [0, e['left-cell'].open ? -1.15 : 0, 0] });
     tgt(E['right-cell'].door, { rot: [0, e['right-cell'].open ? -1.15 : 0, 0] });
@@ -673,6 +709,16 @@ export function render(world) {
 
   const names = world.hero.holding.map((id) => world.entities[id].name);
   $('hands').textContent = `Holding: ${names.length ? names.join(', ') : 'nothing'}`;
+  const inv = $('inv');
+  inv.replaceChildren();
+  for (const id of world.hero.holding) {
+    const s = document.createElement('span');
+    s.className = 'it';
+    s.title = world.entities[id].name;
+    s.innerHTML = INV_ICONS[id] ?? INV_ICONS._;
+    inv.appendChild(s);
+  }
+  inv.hidden = !world.hero.holding.length;
 
   if (built || needSnap) {
     needSnap = false;
@@ -686,13 +732,13 @@ function init() {
   if (renderer) return false;
   canvas = $('scene');
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
-  renderer.setSize(480, 270, false);
+  renderer.setSize(640, 360, false);
   camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 60);
   scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0x14100e, 11, 30);
   scene.background = scene.fog.color;
-  scene.add(new THREE.AmbientLight(0x594a3c, 1.15));
-  scene.add(new THREE.HemisphereLight(0x4a4036, 0x191008, 0.7));
+  scene.add(new THREE.AmbientLight(0x594a3c, 1.25));
+  scene.add(new THREE.HemisphereLight(0x4a4036, 0x191008, 0.8));
   raycaster = new THREE.Raycaster();
   buildHero();
 
@@ -836,6 +882,21 @@ function frame(ts) {
     f.light.intensity = f.base * (0.9 + 0.16 * n);
     f.flame.scale.setScalar(0.92 + 0.14 * n);
   }
+  if (confetti) {
+    confetti.t += dt;
+    for (const p of confetti.parts) {
+      p.v.y -= 6 * dt;
+      p.m.position.addScaledVector(p.v, dt);
+      p.m.rotation.x += p.rs * dt;
+      p.m.rotation.z += p.rs * 0.7 * dt;
+      if (p.m.position.y < 0.02) { p.m.position.y = 0.02; p.v.set(0, 0, 0); p.rs = 0; }
+    }
+    if (confetti.t > 3.5) {
+      confetti.g.traverse((o) => o.geometry?.dispose());
+      confetti.g.removeFromParent();
+      confetti = null;
+    }
+  }
 
   // camera: parallax sway, a dutch drop when dead
   const c = CAM[cur.level];
@@ -851,6 +912,32 @@ function frame(ts) {
   updateLabels();
   renderer.render(scene, camera);
 }
+
+// ── inventory icons: same color and bow-shape coding as the scene ───────────
+
+function keyIcon(color, bow) {
+  const bowSvg = bow === 'round'
+    ? `<circle cx="7" cy="12" r="4.5" fill="none" stroke="${color}" stroke-width="2.6"/>`
+    : `<rect x="2.5" y="7.5" width="9" height="9" fill="none" stroke="${color}" stroke-width="2.6"/>`;
+  return `<svg viewBox="0 0 24 24">${bowSvg}
+    <line x1="11.5" y1="12" x2="21" y2="12" stroke="${color}" stroke-width="2.6"/>
+    <line x1="17" y1="12" x2="17" y2="16.5" stroke="${color}" stroke-width="2.6"/>
+    <line x1="21" y1="12" x2="21" y2="16.5" stroke="${color}" stroke-width="2.6"/></svg>`;
+}
+
+const INV_ICONS = {
+  sword: `<svg viewBox="0 0 24 24"><line x1="2" y1="12" x2="15" y2="12" stroke="#c8cdd4" stroke-width="3"/>
+    <line x1="15" y1="7.5" x2="15" y2="16.5" stroke="#8a6a1c" stroke-width="2.6"/>
+    <line x1="15" y1="12" x2="22" y2="12" stroke="#8a6a1c" stroke-width="4"/></svg>`,
+  'brass-key': keyIcon('#e0b13e', 'round'),
+  'iron-key': keyIcon('#9aa3b2', 'square'),
+  'warden-key': keyIcon('#9c5a2d', 'square'),
+  'board-key': keyIcon('#9c5a2d', 'round'),
+  plank: `<svg viewBox="0 0 24 24"><rect x="2" y="9" width="20" height="6" rx="1.5" fill="#8a7048" stroke="#5f4c30" stroke-width="1.5"/></svg>`,
+  scroll: `<svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="10" rx="4" fill="#d9c99a"/>
+    <circle cx="5.5" cy="12" r="2.6" fill="#b3a274"/><circle cx="18.5" cy="12" r="2.6" fill="#b3a274"/></svg>`,
+  _: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="#a4937c"/></svg>`,
+};
 
 // ── log ─────────────────────────────────────────────────────────────────────
 
