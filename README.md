@@ -9,9 +9,9 @@ commands — the same skill that makes prompts work on a real AI.
 
 ## Status
 
-Design complete, build in progress. The full game design — level, misreading
-catalog, win path, architecture — lives in [DESIGN.md](DESIGN.md). Build
-order lives in `ROADMAP.jsonl`.
+Built and playable. The full game design — level, misreading catalog, win
+path, architecture — lives in [DESIGN.md](DESIGN.md). Build order lives in
+`ROADMAP.jsonl` (all eight tasks done).
 
 ## Stack
 
