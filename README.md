@@ -19,16 +19,19 @@ path, architecture — lives in [DESIGN.md](DESIGN.md). Build order lives in
 
 ## Stack
 
-Vanilla JavaScript ES modules. No framework, no build step, zero npm
-dependencies. The v1 genie is a curated rule engine; the architecture keeps
-one clean seam (`interpret(command, world)`) so a live-LLM genie can become
-an opt-in later.
+Vanilla JavaScript ES modules. No framework, no build step, one runtime
+dependency: [three](https://threejs.org/) renders the scene — low-poly
+PS1-era 3D on a fixed camera, import-mapped straight from `node_modules`.
+The v1 genie is a curated rule engine; the architecture keeps one clean
+seam (`interpret(command, world)`) so a live-LLM genie can become an
+opt-in later.
 
 ## Run
 
-ES modules need a static server (not `file://`):
+Install once, then serve statically (ES modules need a server, not `file://`):
 
 ```bash
+npm install
 python -m http.server
 ```
 

@@ -6,6 +6,12 @@
       "runtimeExecutable": "python",
       "runtimeArgs": ["-m", "http.server", "8321"],
       "port": 8321
+    },
+    {
+      "name": "promptly-dead-alt",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "8322"],
+      "port": 8322
     }
   ]
 }

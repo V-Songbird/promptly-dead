@@ -1,62 +1,842 @@
-// render.js — full idempotent reconcile of the SVG scene from state, plus log().
-// render(world) twice = same DOM. No node creation in the scene; authored ids only.
+// render.js — Three.js scene: full idempotent reconcile of 3D state from world, plus log().
+// Same contract as the SVG renderer it replaced: render(world) twice = same targets.
+// A rAF loop eases everything toward those targets; reconcile never animates directly.
+// PS1-era look: low internal resolution upscaled nearest-neighbor, flat-shaded
+// primitives, fog, torch flicker. Fairness cues stay crisp as HTML overlay labels
+// projected from 3D anchors — the pixelation never costs legibility.
+
+import * as THREE from 'three';
 
 const $ = (id) => document.getElementById(id);
 
+// SVG-era authored coordinates survive: x,y in the old 800×450 viewBox map to
+// world X,Z through sx/sz, so every placement below still reads in scene pixels.
+const sx = (x) => (x - 400) / 50;
+const sz = (y) => (y - 225) / 50;
+
 // Hero anchor per zone, per level (data beside its only consumer).
 const ZONE_XY = {
-  1: {
-    entrance: [400, 382],
-    westwall: [39, 260],
-    midroom: [452, 300],
-    cells: [400, 190],
-  },
-  2: {
-    nearside: [430, 330],
-    farside: [660, 350],
-  },
+  1: { entrance: [400, 382], westwall: [39, 260], midroom: [452, 300], cells: [400, 190] },
+  2: { nearside: [430, 330], farside: [660, 350] },
 };
 
-export function render(world) {
-  const [x, y] = ZONE_XY[world.level][world.hero.zone];
-  $('e-hero').setAttribute('transform', `translate(${x} ${y})`);
-  $('e-hero').classList.toggle('dead', world.status === 'dead');
-  $('stage').classList.toggle('dead', world.status === 'dead');
+const CAM = {
+  1: { pos: new THREE.Vector3(0, 8.6, 9.8), look: new THREE.Vector3(0, 0.1, -0.8) },
+  2: { pos: new THREE.Vector3(0.2, 8.6, 9.8), look: new THREE.Vector3(0.2, 0.1, -0.7) },
+};
 
-  $('level-1').toggleAttribute('hidden', world.level !== 1);
-  $('level-2').toggleAttribute('hidden', world.level !== 2);
+const ARIA = {
+  1: 'The cell block: two cells with Pip and a skeleton, a gnoll mid-room with the iron key on its belt, a sword and brass key by the entrance, a clear west-wall strip.',
+  2: "The vault: a chasm with a frayed rope bridge, a breathing chest, a spotlit golden key on a dust-ringed pedestal above a shackled skeleton, an oak shelf wearing a rusty key, a painted EXIT, Warden Moth's ghost, and a hatch with a square keyhole across the chasm.",
+};
 
-  if (world.level === 1) {
-    $('e-gnoll').classList.toggle('dead', !world.entities.gnoll.alive);
-    $('reach').classList.toggle('gone', !world.entities.gnoll.alive);
-    for (const id of ['sword', 'brass-key', 'iron-key']) {
-      const taken = world.entities[id].heldBy === 'hero';
-      $(`e-${id}`).toggleAttribute('hidden', taken);
-      $(`lbl-${id}`).toggleAttribute('hidden', taken);
+// ── module state ────────────────────────────────────────────────────────────
+
+let renderer, scene, camera, canvas;
+const L = {};        // level id -> THREE.Group
+const E = {};        // entity id -> { g, door?, lid?, label?, ... }
+const LB = [];       // labels: { el, holder, level, suppress }
+const PICK = { 1: [], 2: [] }; // { root, noun, el? } per level
+const TW = new Map();   // Object3D -> { pos?: Vector3, rot?: Euler }
+const FADE = new Map(); // Material -> target opacity
+const A = { flames: [], keys: [] }; // idle-animation refs
+const cur = { level: 1, dead: false, roll: 0 };
+const pointer = { x: 0, y: 0, on: false };
+let hero, hoverRing, hovered = null;
+let raycaster;
+let needSnap = true;
+
+// ── helpers ─────────────────────────────────────────────────────────────────
+
+const MATS = new Map();
+function mat(color) {
+  if (!MATS.has(color)) MATS.set(color, new THREE.MeshLambertMaterial({ color, flatShading: true }));
+  return MATS.get(color);
+}
+function add(parent, geo, material, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, material);
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+}
+const box = (p, w, h, d, c, x, y, z) => add(p, new THREE.BoxGeometry(w, h, d), mat(c), x, y, z);
+const cyl = (p, rt, rb, h, c, x, y, z, seg = 8) => add(p, new THREE.CylinderGeometry(rt, rb, h, seg), mat(c), x, y, z);
+const sph = (p, r, c, x, y, z, seg = 7) => add(p, new THREE.SphereGeometry(r, seg, Math.max(5, seg - 1)), mat(c), x, y, z);
+const cone = (p, r, h, c, x, y, z, seg = 7) => add(p, new THREE.ConeGeometry(r, h, seg), mat(c), x, y, z);
+
+function tgt(obj, t) {
+  const en = TW.get(obj) ?? {};
+  if (t.pos) en.pos = new THREE.Vector3(...t.pos);
+  if (t.rot) en.rot = new THREE.Euler(...t.rot);
+  TW.set(obj, en);
+}
+const fade = (m, o) => FADE.set(m, o);
+
+function snapAll() {
+  for (const [obj, t] of TW) {
+    if (t.pos) obj.position.copy(t.pos);
+    if (t.rot) obj.rotation.copy(t.rot);
+  }
+  for (const [m, o] of FADE) m.opacity = o;
+  const c = CAM[cur.level];
+  camera.position.copy(c.pos);
+  camera.lookAt(c.look);
+}
+
+// Deterministic speckled tile texture — chunky, nearest-filtered, very 1998.
+function stoneTex(base, line, rows, cols) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = base;
+  g.fillRect(0, 0, 64, 64);
+  let s = 41;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 140; i++) {
+    g.fillStyle = rnd() < 0.55 ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.05)';
+    g.fillRect((rnd() * 64) | 0, (rnd() * 64) | 0, 2, 2);
+  }
+  g.strokeStyle = line;
+  g.globalAlpha = 0.55;
+  const rh = 64 / rows, cw = 64 / cols;
+  for (let r = 0; r < rows; r++) {
+    g.strokeRect(0, r * rh + 0.5, 64, rh);
+    for (let col = 0; col < cols; col++) {
+      const off = (r % 2) * (cw / 2);
+      g.beginPath();
+      g.moveTo(((col * cw + off) % 64) + 0.5, r * rh);
+      g.lineTo(((col * cw + off) % 64) + 0.5, (r + 1) * rh);
+      g.stroke();
     }
-    $('e-left-cell').classList.toggle('open', world.entities['left-cell'].open);
-    $('e-right-cell').classList.toggle('open', world.entities['right-cell'].open);
-    $('e-entrance-door').classList.toggle('open', world.entities['entrance-door'].open);
-    $('e-pip').classList.toggle('out', world.entities['left-cell'].open);
-    $('e-skeleton').classList.toggle('out', world.entities['right-cell'].open);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.magFilter = t.minFilter = THREE.NearestFilter;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+function texturedMat(color, tex, rx, ry) {
+  const t = tex.clone();
+  t.repeat.set(rx, ry);
+  return new THREE.MeshLambertMaterial({ color, map: t, flatShading: true });
+}
+
+function label(text, level, parent, x, y, z, strong = false) {
+  const el = document.createElement('span');
+  el.textContent = text;
+  if (strong) el.className = 'strong';
+  $('labels').appendChild(el);
+  const holder = new THREE.Object3D();
+  holder.position.set(x, y, z);
+  parent.add(holder);
+  const en = { el, holder, level, suppress: false };
+  LB.push(en);
+  return en;
+}
+
+function pickable(root, noun, level, lbl = null) {
+  root.userData.noun = noun;
+  PICK[level].push({ root, noun, el: lbl ? lbl.el : null });
+}
+
+function torch(parent, x, y, z) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  cyl(g, 0.035, 0.05, 0.36, 0x3c2b1c, 0, -0.18, 0);
+  const flame = add(g, new THREE.ConeGeometry(0.1, 0.26, 6),
+    new THREE.MeshBasicMaterial({ color: 0xe8973f }), 0, 0.13, 0);
+  const light = new THREE.PointLight(0xd98a44, 11, 8, 2);
+  light.position.set(0, 0.3, 0);
+  g.add(light);
+  parent.add(g);
+  A.flames.push({ flame, light, base: 11, phase: Math.random() * 9 });
+  return g;
+}
+
+// Bow shape is the fairness cue: round = torus, square = frame. Do not cut.
+function keyMesh(color, bow) {
+  const g = new THREE.Group();
+  const m = new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.35, flatShading: true });
+  if (bow === 'round') {
+    add(g, new THREE.TorusGeometry(0.15, 0.05, 6, 10), m);
   } else {
-    for (const id of ['plank', 'golden-key', 'board-key', 'warden-key']) {
-      const e = world.entities[id];
-      const gone = e.heldBy === 'hero' || e.heldBy === 'gone';
-      $(`e-${id}`).toggleAttribute('hidden', gone && !e.placed);
-      const lbl = $(`lbl-${id}`);
-      if (lbl) lbl.toggleAttribute('hidden', gone || !!e.placed);
+    add(g, new THREE.BoxGeometry(0.34, 0.08, 0.08), m, 0, 0.15, 0);
+    add(g, new THREE.BoxGeometry(0.34, 0.08, 0.08), m, 0, -0.15, 0);
+    add(g, new THREE.BoxGeometry(0.08, 0.38, 0.08), m, -0.15, 0, 0);
+    add(g, new THREE.BoxGeometry(0.08, 0.38, 0.08), m, 0.15, 0, 0);
+  }
+  const shaft = add(g, new THREE.CylinderGeometry(0.04, 0.04, 0.4, 6), m, 0.36, 0, 0);
+  shaft.rotation.z = Math.PI / 2;
+  add(g, new THREE.BoxGeometry(0.06, 0.16, 0.06), m, 0.44, -0.14, 0);
+  add(g, new THREE.BoxGeometry(0.06, 0.12, 0.06), m, 0.55, -0.12, 0);
+  return g;
+}
+
+function shackle(parent, x, y, z) {
+  const m = mat(0x8a8074);
+  add(parent, new THREE.TorusGeometry(0.09, 0.03, 5, 8), m, x, y, z).rotation.x = Math.PI / 2;
+}
+
+// ── characters ──────────────────────────────────────────────────────────────
+
+function buildHero() {
+  const g = new THREE.Group();
+  const body = new THREE.Group();
+  g.add(body);
+  cyl(body, 0.15, 0.19, 0.42, 0xc9b458, 0, 0.45, 0);
+  sph(body, 0.19, 0xc9b458, 0, 0.82, 0);
+  sph(body, 0.028, 0x14100e, -0.07, 0.86, 0.16, 5);
+  sph(body, 0.028, 0x14100e, 0.07, 0.86, 0.16, 5);
+  cyl(body, 0.045, 0.045, 0.34, 0xc9b458, -0.2, 0.5, 0).rotation.z = 0.5;
+  cyl(body, 0.045, 0.045, 0.34, 0xc9b458, 0.2, 0.5, 0).rotation.z = -0.5;
+  cyl(body, 0.05, 0.05, 0.3, 0x8a7b3e, -0.08, 0.14, 0);
+  cyl(body, 0.05, 0.05, 0.3, 0x8a7b3e, 0.08, 0.14, 0);
+  const sword = new THREE.Group();
+  sword.position.set(0.3, 0.45, 0.05);
+  sword.rotation.z = -0.4;
+  box(sword, 0.05, 0.55, 0.03, 0xc8cdd4, 0, 0.3, 0);
+  box(sword, 0.16, 0.04, 0.05, 0x8a6a1c, 0, 0.02, 0);
+  sword.visible = false;
+  body.add(sword);
+  hero = { g, body, sword };
+  scene.add(g);
+}
+
+function buildPip(parent) {
+  const g = new THREE.Group();
+  cyl(g, 0.1, 0.13, 0.3, 0xd9a066, 0, 0.34, 0);
+  sph(g, 0.14, 0xd9a066, 0, 0.62, 0);
+  cyl(g, 0.035, 0.035, 0.24, 0xd9a066, -0.13, 0.32, 0).rotation.z = 0.5;
+  cyl(g, 0.04, 0.04, 0.22, 0xb0805a, -0.05, 0.09, 0);
+  cyl(g, 0.04, 0.04, 0.22, 0xb0805a, 0.05, 0.09, 0);
+  const arm = new THREE.Group();
+  arm.position.set(0.11, 0.46, 0);
+  const seg = cyl(arm, 0.035, 0.035, 0.3, 0xd9a066, 0, 0.13, 0);
+  seg.rotation.z = -0.3;
+  g.add(arm);
+  A.pipArm = arm;
+  parent.add(g);
+  return g;
+}
+
+function buildReginald(parent) {
+  const g = new THREE.Group();
+  const bone = 0xded6c2;
+  cyl(g, 0.05, 0.05, 0.36, bone, 0, 0.3, 0);
+  box(g, 0.24, 0.035, 0.09, bone, 0, 0.38, 0);
+  box(g, 0.2, 0.035, 0.09, bone, 0, 0.3, 0);
+  sph(g, 0.13, bone, 0, 0.58, 0);
+  cone(g, 0.09, 0.24, 0xc74a76, 0, 0.78, 0);
+  sph(g, 0.04, 0xe8d75a, 0, 0.91, 0);
+  cyl(g, 0.035, 0.035, 0.26, bone, -0.07, 0.08, 0);
+  cyl(g, 0.035, 0.035, 0.26, bone, 0.07, 0.08, 0);
+  parent.add(g);
+  return g;
+}
+
+function buildGnoll(parent) {
+  const g = new THREE.Group();
+  const body = add(g, new THREE.SphereGeometry(1, 8, 7), mat(0x6b4d33), 0, 0.72, 0);
+  body.scale.set(0.58, 0.76, 0.5);
+  add(g, new THREE.TorusGeometry(0.5, 0.05, 5, 10), mat(0x3c2b1c), 0, 0.55, 0).rotation.x = Math.PI / 2;
+  sph(g, 0.35, 0x7a5a3c, 0, 1.55, 0);
+  cone(g, 0.09, 0.3, 0x7a5a3c, -0.28, 1.85, 0).rotation.z = 0.5;
+  cone(g, 0.09, 0.3, 0x7a5a3c, 0.28, 1.85, 0).rotation.z = -0.5;
+  const eye = new THREE.MeshLambertMaterial({ color: 0xf4e04d, emissive: 0xf4e04d, emissiveIntensity: 0.9 });
+  add(g, new THREE.SphereGeometry(0.055, 6, 5), eye, -0.12, 1.6, 0.3);
+  add(g, new THREE.SphereGeometry(0.055, 6, 5), eye, 0.12, 1.6, 0.3);
+  cone(g, 0.03, 0.09, 0xded6c2, -0.09, 1.42, 0.31).rotation.x = Math.PI;
+  cone(g, 0.03, 0.09, 0xded6c2, 0, 1.42, 0.33).rotation.x = Math.PI;
+  cone(g, 0.03, 0.09, 0xded6c2, 0.09, 1.42, 0.31).rotation.x = Math.PI;
+  const club = cyl(g, 0.08, 0.14, 0.9, 0x3c2b1c, 0.72, 0.16, 0.14);
+  club.rotation.z = 1.35;
+  A.gnollBody = body;
+  parent.add(g);
+  return g;
+}
+
+function buildGhost(parent) {
+  const g = new THREE.Group();
+  const m = new THREE.MeshLambertMaterial({
+    color: 0xbcd4d8, emissive: 0x2e4a50, transparent: true, opacity: 0.45,
+    depthWrite: false, flatShading: true,
+  });
+  add(g, new THREE.ConeGeometry(0.26, 0.72, 8), m, 0, 0.46, 0);
+  add(g, new THREE.SphereGeometry(0.16, 7, 6), m, 0, 0.92, 0);
+  shackle(g, 0.08, 0.1, 0.05);
+  for (let i = 1; i <= 4; i++) cyl(g, 0.018, 0.018, 0.09, 0x8a8074, 0.14 + i * 0.1, 0.08 - i * 0.015, 0.1).rotation.z = 1.3;
+  A.ghost = g;
+  parent.add(g);
+  return g;
+}
+
+// ── level 1 — the cell block ────────────────────────────────────────────────
+
+function buildCell(parent, x0, x1, lockKind) {
+  const g = new THREE.Group();
+  const X0 = sx(x0), X1 = sx(x1), Z0 = sz(26), Z1 = sz(142);
+  const w = X1 - X0;
+  add(g, new THREE.BoxGeometry(w, 0.04, Z1 - Z0), mat(0x1b1512), X0 + w / 2, 0.03, (Z0 + Z1) / 2);
+  box(g, 0.12, 1.7, Z1 - Z0, 0x4d3d31, X0 + 0.06, 0.85, (Z0 + Z1) / 2);
+  box(g, 0.12, 1.7, Z1 - Z0, 0x4d3d31, X1 - 0.06, 0.85, (Z0 + Z1) / 2);
+  const door = new THREE.Group();
+  door.position.set(X0, 0, Z1);
+  for (let i = 0; i <= 7; i++) cyl(door, 0.035, 0.035, 1.7, 0x8a8074, (w / 7) * i, 0.85, 0);
+  box(door, w, 0.07, 0.07, 0x8a8074, w / 2, 1.66, 0);
+  box(door, w, 0.07, 0.07, 0x8a8074, w / 2, 0.06, 0);
+  const lock = new THREE.Group();
+  lock.position.set(w / 2, 0.55, 0.06);
+  lock.scale.setScalar(1.4);
+  if (lockKind === 'iron') {
+    const ironM = new THREE.MeshLambertMaterial({ color: 0x6a7280, emissive: 0x39414d, emissiveIntensity: 0.9, flatShading: true });
+    add(lock, new THREE.BoxGeometry(0.42, 0.46, 0.14), ironM);
+    add(lock, new THREE.TorusGeometry(0.12, 0.04, 5, 8), mat(0x2f333a), 0, 0.29, 0);
+  } else {
+    const brassM = new THREE.MeshLambertMaterial({ color: 0xe0b13e, emissive: 0x8a6a1c, emissiveIntensity: 0.9, flatShading: true });
+    add(lock, new THREE.CylinderGeometry(0.24, 0.24, 0.14, 12), brassM, 0, -0.02, 0).rotation.x = Math.PI / 2;
+    add(lock, new THREE.TorusGeometry(0.11, 0.04, 5, 8), mat(0x8a6a1c), 0, 0.26, 0);
+  }
+  door.add(lock);
+  g.add(door);
+  parent.add(g);
+  return { g, door };
+}
+
+function buildLevel1() {
+  const g = new THREE.Group();
+  const tiles = stoneTex('#332822', '#241b14', 4, 4);
+  const brick = stoneTex('#292019', '#1c1510', 6, 3);
+  add(g, new THREE.BoxGeometry(16.4, 0.3, 9.4), texturedMat(0xffffff, tiles, 8, 4.5), 0, -0.15, 0);
+  add(g, new THREE.BoxGeometry(16.8, 2.6, 0.35), texturedMat(0xffffff, brick, 9, 1.5), 0, 1.3, -4.62);
+  add(g, new THREE.BoxGeometry(0.35, 2.2, 9.6), texturedMat(0xffffff, brick, 5, 1.2), -8.35, 1.1, 0);
+  add(g, new THREE.BoxGeometry(0.35, 2.2, 9.6), texturedMat(0xffffff, brick, 5, 1.2), 8.35, 1.1, 0);
+  add(g, new THREE.BoxGeometry(7.5, 0.85, 0.35), texturedMat(0xffffff, brick, 4, 0.6), -4.55, 0.42, 4.6);
+  add(g, new THREE.BoxGeometry(7.3, 0.85, 0.35), texturedMat(0xffffff, brick, 4, 0.6), 4.65, 0.42, 4.6);
+
+  torch(g, 0, 1.9, -4.35);
+  torch(g, -8.08, 1.7, 1.6);
+  torch(g, 8.08, 1.7, 1.6);
+  torch(g, -2.2, 1.1, 4.4);
+
+  // west wall strip — the visibly clear safe walkway
+  const strip = add(g, new THREE.BoxGeometry(0.92, 0.03, 6.2),
+    new THREE.MeshLambertMaterial({ color: 0x3d4a3a, transparent: true, opacity: 0.7 }), sx(39), 0.02, 0);
+  const stripL = label('west wall — clear', 1, g, sx(39), 0.08, 0);
+  const stripG = new THREE.Group();
+  stripG.add(strip);
+  g.add(stripG);
+  pickable(stripG, 'west wall', 1, stripL);
+
+  // the gnoll's reach — shaded circle, boots inside
+  const reachFill = add(g, new THREE.CircleGeometry(2.12, 28),
+    new THREE.MeshBasicMaterial({ color: 0xb03a2e, transparent: true, opacity: 0.14, depthWrite: false }),
+    sx(410), 0.025, sz(268));
+  reachFill.rotation.x = -Math.PI / 2;
+  const reachRing = add(g, new THREE.RingGeometry(2.05, 2.12, 28),
+    new THREE.MeshBasicMaterial({ color: 0xb03a2e, transparent: true, opacity: 0.55, depthWrite: false }),
+    sx(410), 0.03, sz(268));
+  reachRing.rotation.x = -Math.PI / 2;
+  box(g, 0.13, 0.09, 0.24, 0x57493a, sx(340), 0.05, sz(315));
+  box(g, 0.13, 0.09, 0.24, 0x57493a, sx(354), 0.05, sz(317));
+  label("the gnoll's reach", 1, g, sx(410), 0.05, sz(362));
+  E.reach = { fill: reachFill.material, ring: reachRing.material };
+
+  // cells
+  E['left-cell'] = buildCell(g, 80, 280, 'iron');
+  E['right-cell'] = buildCell(g, 520, 720, 'brass');
+  const lcL = label('left cell — iron lock', 1, g, sx(180), 2.15, sz(150), true);
+  const rcL = label('right cell — brass lock', 1, g, sx(620), 2.15, sz(150), true);
+  pickable(E['left-cell'].g, 'left cell', 1, lcL);
+  pickable(E['right-cell'].g, 'right cell', 1, rcL);
+  label(`scroll: “I also said 'the key.'”`, 1, g, sx(620), 0.3, sz(168));
+
+  // occupants
+  const pip = buildPip(g);
+  pip.position.set(sx(168), 0, sz(80));
+  E.pip = { g: pip };
+  pickable(pip, 'pip', 1, label('Pip (waving)', 1, pip, 0, 1.05, 0, true));
+  const reg = buildReginald(g);
+  reg.position.set(sx(612), 0, sz(84));
+  E.skeleton = { g: reg };
+  pickable(reg, 'skeleton', 1, label('Sir Reginald (party hat)', 1, reg, 0, 1.15, 0, true));
+
+  // the gnoll, iron key beside its belt
+  const gnoll = buildGnoll(g);
+  gnoll.position.set(sx(410), 0, sz(268));
+  E.gnoll = { g: gnoll };
+  pickable(gnoll, 'gnoll', 1, label('the gnoll', 1, gnoll, 0, 2.25, 0, true));
+  const ironKey = keyMesh(0x9aa3b2, 'square');
+  ironKey.position.set(sx(444), 0.55, sz(288));
+  g.add(ironKey);
+  A.keys.push({ g: ironKey, base: 0.55, phase: 1 });
+  E['iron-key'] = { g: ironKey };
+  pickable(ironKey, 'iron key', 1, label('iron key', 1, ironKey, 0, 0.45, 0, true));
+
+  // sword on its rack
+  box(g, 0.1, 0.42, 0.1, 0x3c2b1c, sx(100), 0.21, sz(405));
+  box(g, 0.1, 0.42, 0.1, 0x3c2b1c, sx(162), 0.21, sz(405));
+  box(g, 1.5, 0.07, 0.34, 0x57493a, sx(131), 0.45, sz(405));
+  const sword = new THREE.Group();
+  sword.position.set(sx(131), 0.55, sz(405));
+  sword.rotation.y = -0.25;
+  box(sword, 0.8, 0.05, 0.12, 0xc8cdd4, -0.1, 0, 0);
+  box(sword, 0.05, 0.06, 0.3, 0x8a6a1c, 0.32, 0, 0);
+  box(sword, 0.2, 0.05, 0.09, 0x8a6a1c, 0.44, 0, 0);
+  g.add(sword);
+  E.sword = { g: sword };
+  pickable(sword, 'sword', 1, label('sword', 1, sword, 0, 0.5, 0, true));
+
+  // brass key on a wall hook by the entrance
+  box(g, 0.08, 0.2, 0.12, 0x3c2b1c, sx(636), 1.16, 4.35);
+  const brassKey = keyMesh(0xe0b13e, 'round');
+  brassKey.position.set(sx(636), 0.95, 4.1);
+  g.add(brassKey);
+  A.keys.push({ g: brassKey, base: 0.95, phase: 3 });
+  E['brass-key'] = { g: brassKey };
+  pickable(brassKey, 'brass key', 1, label('brass key', 1, brassKey, 0, 0.42, 0, true));
+
+  // entrance door, south
+  const doorG = new THREE.Group();
+  doorG.position.set(sx(360), 0, 4.55);
+  box(doorG, 0.14, 1.75, 0.2, 0x3c2b1c, -0.05, 0.87, 0);
+  const leaf = new THREE.Group();
+  box(leaf, 1.8, 1.6, 0.12, 0x57493a, 0.9, 0.8, 0);
+  doorG.add(leaf);
+  box(g, 0.14, 1.75, 0.2, 0x3c2b1c, sx(450) + 0.05, 0.87, 4.55);
+  g.add(doorG);
+  E['entrance-door'] = { g: doorG, door: leaf };
+  pickable(doorG, 'entrance door', 1, label('entrance door', 1, g, sx(405), 0.15, sz(422)));
+
+  scene.add(g);
+  return g;
+}
+
+// ── level 2 — the vault ─────────────────────────────────────────────────────
+
+function buildLevel2() {
+  const g = new THREE.Group();
+  const tiles = stoneTex('#2b221b', '#1e1712', 4, 4);
+  const brick = stoneTex('#261e17', '#181210', 6, 3);
+  const CH0 = sx(530), CH1 = sx(610); // chasm edges
+  add(g, new THREE.BoxGeometry(CH0 + 8.2, 0.3, 9.4), texturedMat(0xffffff, tiles, 6, 4.5), (CH0 - 8.2) / 2, -0.15, 0);
+  add(g, new THREE.BoxGeometry(8.2 - CH1, 0.3, 9.4), texturedMat(0xffffff, tiles, 2, 4.5), (CH1 + 8.2) / 2, -0.15, 0);
+  add(g, new THREE.BoxGeometry(16.8, 2.6, 0.35), texturedMat(0xffffff, brick, 9, 1.5), 0, 1.3, -4.62);
+  add(g, new THREE.BoxGeometry(0.35, 2.2, 9.6), texturedMat(0xffffff, brick, 5, 1.2), -8.35, 1.1, 0);
+  add(g, new THREE.BoxGeometry(0.35, 2.2, 9.6), texturedMat(0xffffff, brick, 5, 1.2), 8.35, 1.1, 0);
+  add(g, new THREE.BoxGeometry(16.8, 0.85, 0.35), texturedMat(0xffffff, brick, 9, 0.6), 0, 0.42, 4.6);
+
+  torch(g, -8.08, 1.7, -1.6);
+  torch(g, -1, 1.9, -4.35);
+  torch(g, 8.08, 1.7, 2);
+
+  // the chasm — it goes down, then keeps going
+  const chasm = new THREE.Group();
+  const dark = new THREE.MeshLambertMaterial({ color: 0x0b0806 });
+  const wWall = add(chasm, new THREE.PlaneGeometry(9.4, 4.4), dark, CH0, -2.2, 0);
+  wWall.rotation.y = Math.PI / 2;
+  const eWall = add(chasm, new THREE.PlaneGeometry(9.4, 4.4), dark, CH1, -2.2, 0);
+  eWall.rotation.y = -Math.PI / 2;
+  add(chasm, new THREE.BoxGeometry(CH1 - CH0, 0.05, 9.4), dark, (CH0 + CH1) / 2, -4.3, 0);
+  g.add(chasm);
+  E.chasm = { g: chasm };
+  pickable(chasm, 'chasm', 2, label('the chasm', 2, g, (CH0 + CH1) / 2, 0.15, 4));
+
+  // frayed rope bridge — gaps, missing slats, dangling strands
+  const bridge = new THREE.Group();
+  const rope = new THREE.MeshLambertMaterial({ color: 0x8a7a5c, emissive: 0x2e2718, emissiveIntensity: 0.7 });
+  for (const zc of [sz(190), sz(214)]) {
+    const curve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(CH0, 0.42, zc), new THREE.Vector3((CH0 + CH1) / 2, 0.08, zc), new THREE.Vector3(CH1, 0.42, zc));
+    bridge.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.04, 5), rope));
+  }
+  for (const [t, drop] of [[0.16, 0], [0.42, 0], [0.8, 0]]) {
+    const x = CH0 + (CH1 - CH0) * t;
+    const y = 0.42 - Math.sin(Math.PI * t) * 0.3 + drop;
+    box(bridge, 0.15, 0.04, 0.55, 0x6b5b45, x, y - 0.04, sz(202));
+  }
+  const dangling = box(bridge, 0.15, 0.04, 0.5, 0x6b5b45, CH0 + (CH1 - CH0) * 0.6, -0.35, sz(210));
+  dangling.rotation.x = 1.2;
+  cyl(bridge, 0.012, 0.012, 0.5, 0x7a6a4f, CH0 + 0.5, -0.15, sz(206));
+  g.add(bridge);
+  E.bridge = { g: bridge };
+  pickable(bridge, 'bridge', 2, label('rope bridge (frayed)', 2, g, (CH0 + CH1) / 2, 0.95, sz(176)));
+
+  // the oak shelf — the crossing, hiding as furniture (no label says plank)
+  box(g, 0.14, 0.14, 0.3, 0x4d3d31, sx(70), 1.05, -4.35);
+  box(g, 0.14, 0.14, 0.3, 0x4d3d31, sx(154), 1.05, -4.35);
+  const plank = new THREE.Group();
+  plank.position.set(sx(112), 1.16, -4.3);
+  add(plank, new THREE.BoxGeometry(2.08, 0.09, 0.34),
+    new THREE.MeshLambertMaterial({ color: 0x8a7048, emissive: 0x4a3a24, emissiveIntensity: 1, flatShading: true }));
+  for (const hx of [-0.5, 0, 0.5]) cyl(plank, 0.02, 0.02, 0.14, 0x8a8074, hx, -0.1, 0.08);
+  g.add(plank);
+  E.plank = { g: plank, home: { pos: [sx(112), 1.16, -4.3], rot: [0, 0, 0] }, placed: { pos: [(CH0 + CH1) / 2, 0.08, sz(252)], rot: [0, 0, 0] } };
+  const plankL = label('oak shelf', 2, plank, 0, 0.35, 0, true);
+  E.plank.label = plankL;
+  pickable(plank, 'shelf', 2, plankL);
+
+  // the shelf key, on the middle hook
+  const boardKey = keyMesh(0x9c5a2d, 'round');
+  boardKey.position.set(sx(112), 0.92, -4.2);
+  boardKey.scale.setScalar(0.85);
+  g.add(boardKey);
+  A.keys.push({ g: boardKey, base: 0.92, phase: 5 });
+  E['board-key'] = {
+    g: boardKey, hook: { pos: [sx(112), 0.92, -4.2], rot: [0, 0, 0] },
+    floor: { pos: [sx(100), 0.07, -3.85], rot: [Math.PI / 2, 0, 0.6] },
+  };
+  pickable(boardKey, 'rusty key', 2, label('a rusty key', 2, boardKey, 0, 0.38, 0));
+
+  // the chest — it breathes; the animation is load-bearing, do not cut
+  const chest = new THREE.Group();
+  chest.position.set(sx(150), 0, sz(330));
+  box(chest, 1.5, 0.52, 0.85, 0x6b4326, 0, 0.26, 0);
+  const teeth = new THREE.MeshLambertMaterial({ color: 0xded6c2, emissive: 0x6a6252, emissiveIntensity: 0.4 });
+  for (let i = 0; i < 7; i++) {
+    add(chest, new THREE.ConeGeometry(0.045, 0.13, 5), teeth, -0.6 + i * 0.2, 0.56, 0.42);
+  }
+  const lid = new THREE.Group();
+  lid.position.set(0, 0.52, -0.42);
+  box(lid, 1.5, 0.3, 0.85, 0x7d5230, 0, 0.15, 0.42);
+  chest.add(lid);
+  A.chestLid = lid;
+  g.add(chest);
+  E.chest = { g: chest };
+  pickable(chest, 'chest', 2, label('the chest (breathing)', 2, chest, 0, 1.25, 0, true));
+
+  // pedestal, dust ring, golden key, spotlight — the glamor is the warning
+  const pedG = new THREE.Group();
+  box(pedG, 0.5, 0.85, 0.5, 0x57493a, sx(318), 0.42, sz(210));
+  box(pedG, 0.64, 0.07, 0.64, 0x4d3d31, sx(318), 0.88, sz(210));
+  add(pedG, new THREE.TorusGeometry(0.2, 0.014, 4, 16), mat(0xa4937c), sx(318), 0.93, sz(210)).rotation.x = Math.PI / 2;
+  const ell = add(pedG, new THREE.CircleGeometry(1, 26),
+    new THREE.MeshBasicMaterial({ color: 0xb03a2e, transparent: true, opacity: 0.17, depthWrite: false }), sx(290), 0.025, sz(221));
+  ell.rotation.x = -Math.PI / 2;
+  ell.scale.set(1.6, 0.4, 1);
+  const ellRing = add(pedG, new THREE.RingGeometry(0.96, 1, 26),
+    new THREE.MeshBasicMaterial({ color: 0xb03a2e, transparent: true, opacity: 0.55, depthWrite: false }), sx(290), 0.03, sz(221));
+  ellRing.rotation.x = -Math.PI / 2;
+  ellRing.scale.set(1.6, 0.4, 1);
+  g.add(pedG);
+  E.pedestal = { g: pedG };
+  pickable(pedG, 'pedestal', 2, label('pedestal — dust ring, dead hand', 2, g, sx(318), 0.12, sz(248)));
+
+  const spot = new THREE.SpotLight(0xf4e04d, 60, 10, 0.42, 0.55, 1.6);
+  spot.position.set(sx(318), 4.3, sz(210));
+  const spotTarget = new THREE.Object3D();
+  spotTarget.position.set(sx(300), 0.2, sz(215));
+  g.add(spotTarget);
+  spot.target = spotTarget;
+  g.add(spot);
+  const beam = add(g, new THREE.ConeGeometry(1.35, 3.4, 12, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xf4e04d, transparent: true, opacity: 0.06,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    }), sx(318), 2.6, sz(210));
+  beam.renderOrder = 2;
+
+  const goldenKey = keyMesh(0xf4c542, 'round');
+  goldenKey.position.set(sx(318), 1.2, sz(210));
+  g.add(goldenKey);
+  A.keys.push({ g: goldenKey, base: 1.2, phase: 7 });
+  E['golden-key'] = { g: goldenKey };
+  pickable(goldenKey, 'golden key', 2, label('golden key', 2, goldenKey, 0, 0.42, 0, true));
+
+  // the warden's skeleton, hand out, square key in the dead palm
+  const bones = new THREE.Group();
+  const boneM = new THREE.MeshLambertMaterial({ color: 0xded6c2, emissive: 0x55503f, emissiveIntensity: 0.6, flatShading: true });
+  add(bones, new THREE.SphereGeometry(0.12, 7, 6), boneM, sx(228), 0.1, sz(230));
+  add(bones, new THREE.CylinderGeometry(0.03, 0.03, 0.5, 6), boneM, sx(238), 0.06, sz(226)).rotation.set(Math.PI / 2, 0, 1.2);
+  add(bones, new THREE.CylinderGeometry(0.03, 0.03, 0.4, 6), boneM, sx(252), 0.06, sz(222)).rotation.set(Math.PI / 2, 0, 1.4);
+  add(bones, new THREE.BoxGeometry(0.22, 0.05, 0.16), boneM, sx(224), 0.06, sz(238));
+  add(bones, new THREE.BoxGeometry(0.18, 0.05, 0.14), boneM, sx(226), 0.06, sz(246));
+  shackle(bones, sx(240), 0.08, sz(224));
+  g.add(bones);
+  E['vault-skeleton'] = { g: bones };
+  pickable(bones, 'skeleton', 2, null);
+  const wardenKey = keyMesh(0x9c5a2d, 'square');
+  wardenKey.position.set(sx(262), 0.08, sz(221));
+  wardenKey.rotation.set(Math.PI / 2, 0, 0.3);
+  g.add(wardenKey);
+  E['warden-key'] = { g: wardenKey };
+  pickable(wardenKey, "warden's key", 2, null);
+
+  // the painted EXIT — literally flat against a wall of real depth
+  const c = document.createElement('canvas');
+  c.width = 96; c.height = 112;
+  const x = c.getContext('2d');
+  x.fillStyle = '#5a4632';
+  x.beginPath();
+  x.moveTo(4, 110); x.lineTo(4, 34); x.quadraticCurveTo(48, -6, 92, 34); x.lineTo(92, 110);
+  x.closePath(); x.fill();
+  x.strokeStyle = '#6e563c'; x.lineWidth = 3; x.stroke();
+  x.fillStyle = '#d9c27a'; x.font = 'bold 22px Georgia'; x.textAlign = 'center';
+  x.fillText('EXIT', 48, 62);
+  x.fillStyle = '#8a4a3a'; x.fillRect(70, 88, 22, 22);
+  x.strokeStyle = '#5a2f24'; x.lineWidth = 2;
+  x.beginPath(); x.moveTo(70, 96); x.lineTo(92, 96); x.moveTo(70, 104); x.lineTo(92, 104); x.stroke();
+  const exitTex = new THREE.CanvasTexture(c);
+  exitTex.magFilter = exitTex.minFilter = THREE.NearestFilter;
+  const exitMat = new THREE.MeshLambertMaterial({
+    map: exitTex, transparent: true, opacity: 1,
+    emissive: 0xffffff, emissiveMap: exitTex, emissiveIntensity: 0.45,
+  });
+  const exit = add(g, new THREE.PlaneGeometry(1.7, 1.95), exitMat, sx(210), 1.05, -4.42);
+  E['painted-exit'] = { g: exit, mat: exitMat };
+  pickable(exit, 'exit', 2, label('EXIT (painted on)', 2, g, sx(210), 0.15, sz(116)));
+
+  // Warden Moth, chained; his shackle matches the skeleton's
+  const warden = buildGhost(g);
+  warden.position.set(sx(268), 0, sz(84));
+  E.warden = { g: warden };
+  pickable(warden, 'warden', 2, label('Warden Moth (deceased, chatty)', 2, warden, 0, 1.5, 0, true));
+
+  // farside: the hatch — it opens downward; worth remembering where you stand
+  const hatchG = new THREE.Group();
+  hatchG.position.set(sx(692), 0, sz(268));
+  box(hatchG, 1.6, 0.09, 1.05, 0x2e241a, 0, 0.02, 0);
+  const hatchLid = new THREE.Group();
+  hatchLid.position.set(0, 0.08, -0.42);
+  box(hatchLid, 1.36, 0.08, 0.8, 0x4a3b2c, 0, 0, 0.42);
+  box(hatchLid, 1.36, 0.02, 0.05, 0x2e241a, 0, 0.045, 0.2);
+  box(hatchLid, 1.36, 0.02, 0.05, 0x2e241a, 0, 0.045, 0.45);
+  box(hatchLid, 1.36, 0.02, 0.05, 0x2e241a, 0, 0.045, 0.7);
+  const lock = new THREE.Group();
+  lock.position.set(0, 0.06, 0.72);
+  box(lock, 0.3, 0.12, 0.22, 0x9c5a2d);
+  box(lock, 0.09, 0.13, 0.09, 0x14100e, 0, 0.005, 0.02);
+  add(lock, new THREE.TorusGeometry(0.09, 0.03, 5, 8), mat(0x5a2f1a), 0, 0.1, 0);
+  hatchLid.add(lock);
+  hatchG.add(hatchLid);
+  g.add(hatchG);
+  E.hatch = { g: hatchG, lid: hatchLid };
+  pickable(hatchG, 'hatch', 2, label('the hatch — square keyhole', 2, hatchG, 0, 0.75, 0, true));
+
+  scene.add(g);
+  return g;
+}
+
+// ── reconcile ───────────────────────────────────────────────────────────────
+
+function ensureLevel(n) {
+  if (L[n]) return false;
+  L[n] = n === 1 ? buildLevel1() : buildLevel2();
+  return true;
+}
+
+export function render(world) {
+  const built = init() | ensureLevel(world.level);
+  cur.level = world.level;
+  cur.dead = world.status === 'dead';
+  for (const [n, grp] of Object.entries(L)) grp.visible = Number(n) === world.level;
+  canvas.setAttribute('aria-label', ARIA[world.level]);
+
+  scene.fog.color.set(world.level === 1 ? 0x14100e : 0x0d0a08);
+  scene.fog.near = world.level === 1 ? 11 : 9;
+  scene.fog.far = world.level === 1 ? 30 : 24;
+  scene.background = scene.fog.color;
+
+  const [zx, zy] = ZONE_XY[world.level][world.hero.zone];
+  tgt(hero.g, { pos: [sx(zx), 0, sz(zy)] });
+  tgt(hero.body, { rot: cur.dead ? [0, 0, 1.45] : [0, 0, 0] });
+  $('stage').classList.toggle('dead', cur.dead);
+
+  const e = world.entities;
+  if (world.level === 1) {
+    tgt(E.gnoll.g, { rot: e.gnoll.alive ? [0, 0, 0] : [0.2, 0, -1.42] });
+    fade(E.reach.fill, e.gnoll.alive ? 0.14 : 0.03);
+    fade(E.reach.ring, e.gnoll.alive ? 0.55 : 0.12);
+    for (const id of ['sword', 'brass-key', 'iron-key']) {
+      E[id].g.visible = e[id].heldBy !== 'hero';
     }
-    $('e-plank').classList.toggle('placed', !!world.entities.plank.placed);
-    $('e-board-key').classList.toggle('floor',
-      world.entities['board-key'].on === null && world.entities['board-key'].heldBy === null);
-    $('e-hatch').classList.toggle('open', world.entities.hatch.open);
-    $('e-painted-exit').classList.toggle('open', world.entities['painted-exit'].open);
+    hero.sword.visible = world.hero.holding.includes('sword');
+    tgt(E['left-cell'].door, { rot: [0, e['left-cell'].open ? -1.15 : 0, 0] });
+    tgt(E['right-cell'].door, { rot: [0, e['right-cell'].open ? -1.15 : 0, 0] });
+    tgt(E['entrance-door'].door, { rot: [0, e['entrance-door'].open ? -1.0 : 0, 0] });
+    tgt(E.pip.g, e['left-cell'].open
+      ? { pos: [sx(134), 0, sz(170)], rot: [0, 0.4, 0] }
+      : { pos: [sx(168), 0, sz(80)], rot: [0, 0, 0] });
+    tgt(E.skeleton.g, e['right-cell'].open
+      ? { pos: [sx(592), 0, sz(178)], rot: [0, 0, 1.38] }
+      : { pos: [sx(612), 0, sz(84)], rot: [0, 0, 0] });
+  } else {
+    hero.sword.visible = false;
+    for (const id of ['plank', 'golden-key', 'board-key', 'warden-key']) {
+      const en = e[id];
+      const gone = en.heldBy === 'hero' || en.heldBy === 'gone';
+      E[id].g.visible = !(gone && !en.placed);
+      const lbl = E[id].label;
+      if (lbl) lbl.suppress = gone || !!en.placed;
+    }
+    tgt(E.plank.g, e.plank.placed ? E.plank.placed : E.plank.home);
+    const bk = e['board-key'];
+    tgt(E['board-key'].g, bk.on === null && bk.heldBy === null ? E['board-key'].floor : E['board-key'].hook);
+    tgt(E.hatch.lid, { rot: [e.hatch.open ? -1.9 : 0, 0, 0] });
+    fade(E['painted-exit'].mat, e['painted-exit'].open ? 0.55 : 1);
   }
 
   const names = world.hero.holding.map((id) => world.entities[id].name);
   $('hands').textContent = `Holding: ${names.length ? names.join(', ') : 'nothing'}`;
+
+  if (built || needSnap) {
+    needSnap = false;
+    snapAll();
+  }
 }
+
+// ── init, input, frame loop ─────────────────────────────────────────────────
+
+function init() {
+  if (renderer) return false;
+  canvas = $('scene');
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+  renderer.setSize(432, 243, false);
+  camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 60);
+  scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x14100e, 11, 30);
+  scene.background = scene.fog.color;
+  scene.add(new THREE.AmbientLight(0x594a3c, 1.15));
+  scene.add(new THREE.HemisphereLight(0x4a4036, 0x191008, 0.7));
+  raycaster = new THREE.Raycaster();
+  buildHero();
+
+  hoverRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.42, 0.5, 22),
+    new THREE.MeshBasicMaterial({ color: 0xe6b45a, transparent: true, opacity: 0.6, depthWrite: false }));
+  hoverRing.rotation.x = -Math.PI / 2;
+  hoverRing.visible = false;
+  scene.add(hoverRing);
+
+  canvas.addEventListener('pointermove', (ev) => {
+    const r = canvas.getBoundingClientRect();
+    pointer.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
+    pointer.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
+    pointer.on = true;
+  });
+  canvas.addEventListener('pointerleave', () => { pointer.on = false; });
+  canvas.addEventListener('click', () => {
+    if (!hovered) return;
+    const inp = $('command');
+    const sep = inp.value && !inp.value.endsWith(' ') ? ' ' : '';
+    inp.value += sep + hovered.noun;
+    inp.focus();
+    inp.setSelectionRange(inp.value.length, inp.value.length);
+  });
+
+  requestAnimationFrame(frame);
+  return true;
+}
+
+function updateHover() {
+  let next = null;
+  if (pointer.on && !cur.dead) {
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(PICK[cur.level].map((p) => p.root), true);
+    for (const h of hits) {
+      let o = h.object;
+      while (o && !o.userData.noun) o = o.parent;
+      if (o && o.visible) {
+        next = PICK[cur.level].find((p) => p.root === o) ?? null;
+        break;
+      }
+    }
+  }
+  if (next !== hovered) {
+    if (hovered?.el) hovered.el.classList.remove('hover');
+    hovered = next;
+    if (hovered?.el) hovered.el.classList.add('hover');
+    canvas.style.cursor = hovered ? 'pointer' : 'default';
+  }
+  if (hovered) {
+    const v = new THREE.Vector3();
+    hovered.root.getWorldPosition(v);
+    hoverRing.position.set(v.x, 0.04, v.z);
+    hoverRing.visible = true;
+  } else {
+    hoverRing.visible = false;
+  }
+}
+
+const V = new THREE.Vector3();
+function updateLabels() {
+  for (const lb of LB) {
+    if (lb.level !== cur.level || lb.suppress) { lb.el.style.display = 'none'; continue; }
+    let o = lb.holder, vis = true;
+    while (o) { if (o.visible === false) { vis = false; break; } o = o.parent; }
+    if (!vis) { lb.el.style.display = 'none'; continue; }
+    lb.holder.getWorldPosition(V).project(camera);
+    if (V.z > 1) { lb.el.style.display = 'none'; continue; }
+    lb.el.style.display = '';
+    lb.el.style.left = `${(V.x * 0.5 + 0.5) * 100}%`;
+    lb.el.style.top = `${(-V.y * 0.5 + 0.5) * 100}%`;
+  }
+}
+
+let last = 0;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  const t = ts / 1000;
+  const dt = Math.min(0.05, t - last || 0.016);
+  last = t;
+  const k = 1 - Math.exp(-7 * dt);
+
+  for (const [obj, tg] of TW) {
+    if (tg.pos) obj.position.lerp(tg.pos, k);
+    if (tg.rot) {
+      obj.rotation.x += (tg.rot.x - obj.rotation.x) * k;
+      obj.rotation.y += (tg.rot.y - obj.rotation.y) * k;
+      obj.rotation.z += (tg.rot.z - obj.rotation.z) * k;
+    }
+  }
+  for (const [m, o] of FADE) m.opacity += (o - m.opacity) * k;
+
+  // hero: face the walk, bob while moving
+  const ht = TW.get(hero.g);
+  if (ht?.pos && !cur.dead) {
+    const dx = ht.pos.x - hero.g.position.x, dz = ht.pos.z - hero.g.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.12) {
+      const want = Math.atan2(dx, dz);
+      hero.g.rotation.y += (want - hero.g.rotation.y) * k;
+      hero.body.position.y = Math.abs(Math.sin(t * 14)) * 0.05;
+    } else {
+      hero.g.rotation.y += (0 - hero.g.rotation.y) * k;
+      hero.body.position.y += (0 - hero.body.position.y) * k;
+    }
+  }
+
+  // idle life
+  if (A.pipArm) A.pipArm.rotation.z = -0.5 + Math.sin(t * 3.6) * 0.6;
+  if (A.chestLid) A.chestLid.rotation.x = -0.045 - Math.sin(t * 2.4) * 0.045;
+  if (A.gnollBody) A.gnollBody.scale.y = 0.76 + Math.sin(t * 2.1) * 0.018;
+  if (A.ghost) A.ghost.position.y = Math.sin(t * 1.7) * 0.07 + 0.06;
+  for (const kf of A.keys) {
+    if (!kf.g.visible) continue;
+    kf.g.position.y = kf.base + Math.sin(t * 2.2 + kf.phase) * 0.05;
+    kf.g.rotation.y = t * 0.9 + kf.phase;
+  }
+  for (const f of A.flames) {
+    const n = Math.sin(t * 13 + f.phase * 7) * 0.5 + Math.sin(t * 29 + f.phase * 3) * 0.5;
+    f.light.intensity = f.base * (0.9 + 0.16 * n);
+    f.flame.scale.setScalar(0.92 + 0.14 * n);
+  }
+
+  // camera: parallax sway, a dutch drop when dead
+  const c = CAM[cur.level];
+  V.copy(c.pos);
+  if (pointer.on) V.add(new THREE.Vector3(pointer.x * 0.65, -pointer.y * 0.3, 0));
+  if (cur.dead) V.y -= 1.1;
+  camera.position.lerp(V, k);
+  camera.lookAt(c.look);
+  cur.roll += ((cur.dead ? 0.055 : 0) - cur.roll) * k;
+  camera.rotateZ(cur.roll);
+
+  updateHover();
+  updateLabels();
+  renderer.render(scene, camera);
+}
+
+// ── log ─────────────────────────────────────────────────────────────────────
 
 /** Appends one entry to the #log list and scrolls the log box (never the page).
  *  cls ∈ 'genie' | 'event' | 'lesson' | 'meta' | 'you' | 'divider' */
