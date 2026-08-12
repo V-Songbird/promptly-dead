@@ -63,20 +63,20 @@
       position: absolute; left: 2px; right: 2px; top: 2px; aspect-ratio: 640 / 360;
     }
     #labels { pointer-events: none; overflow: hidden; }
-    #labels span {
+    #labels > span {
       position: absolute; transform: translate(-50%, -50%); white-space: nowrap;
       font: 12px 'Segoe UI', system-ui, sans-serif; color: var(--dim);
       text-shadow: 0 1px 3px #000, 0 0 6px #000;
     }
-    #labels span.strong { color: var(--ink); }
-    #labels span.hover { color: #fff; text-shadow: 0 0 6px var(--genie); }
+    #labels > span.strong { color: var(--ink); }
+    #labels > span.hover { color: #fff; text-shadow: 0 0 6px var(--genie); }
     [hidden] { display: none; }
 
     /* Narrow-viewport labels. Fifteen wrapped Gallery plaques cannot share a
        360px-wide scene, so each one shrinks to a numbered pin and its full
        text — exact paths included — moves to the legend under the canvas.
        !important is what overrides the per-label wrap styles set inline. */
-    #labels span.pin {
+    #labels > span.pin {
       width: auto !important; max-width: none !important; white-space: nowrap !important;
       min-width: 15px; padding: 0 3px; text-align: center; line-height: 1.4;
       border: 1px solid var(--line); border-radius: 8px; color: var(--genie);
@@ -84,7 +84,7 @@
       /* The pin is the finger target for props too small to hit on the canvas. */
       pointer-events: auto; cursor: pointer;
     }
-    #labels span.pin.strong { border-color: var(--genie); color: var(--ink); }
+    #labels > span.pin.strong { border-color: var(--genie); color: var(--ink); }
     #label-legend {
       display: block; list-style: none; margin: 6px 0 0; padding: 7px 9px;
       border: 1px solid var(--line); border-radius: 5px; background: #191411;
@@ -96,6 +96,8 @@
     #label-legend li.strong { color: var(--ink); }
     #label-legend b { color: var(--genie); font-weight: 600; }
 
+    /* Lives inside #labels so it hangs off the canvas box, not the taller
+       stage, whose bottom edge is the keyboard-examine bar. */
     #inv {
       position: absolute; left: 10px; bottom: 10px; display: flex; gap: 6px;
       background: rgba(10, 6, 4, 0.65); border: 1px solid var(--line);
@@ -213,7 +215,7 @@
       .overlay { padding: 10px; }
       /* The 640-wide scene is drawn at roughly half size here, so hold labels
          to a legible floor instead of letting them dwarf what they name. */
-      #labels span { font-size: 10px; }
+      #labels > span { font-size: 10px; }
     }
     /* Touch sizing keys off the pointer, not the width: a tablet in landscape
        is over 600px and still has no hover and no mouse precision. A 16px
@@ -227,7 +229,7 @@
       #completions button { padding: 11px 8px; }
       /* Pins grow toward a finger without swelling into their neighbours; the
          declutter pass measures them, so spacing follows automatically. */
-      #labels span.pin { min-width: 22px; padding: 3px 5px; }
+      #labels > span.pin { min-width: 22px; padding: 3px 5px; }
     }
 
     #hands { color: var(--dim); margin: 0 2px; font-style: italic; }
@@ -269,6 +271,10 @@
     .overlay p { margin: 7px 0; }
     .overlay .said { color: var(--dim); }
     .overlay .heard { color: var(--genie); font-style: italic; }
+    .overlay .happened {
+      color: var(--ink); border-left: 2px solid var(--danger);
+      padding: 2px 0 2px 11px; margin: 10px auto; max-width: 520px; text-align: left;
+    }
     .overlay .hint u { text-decoration: underline wavy var(--danger); }
     .overlay .lesson-line b { color: var(--genie); }
     .overlay .hint {
@@ -332,8 +338,9 @@
     <div id="stage">
       <canvas id="scene" role="img"
         aria-label="The cell block: two cells with Pip and a skeleton, a scroll on the floor by the right cell, a gnoll mid-room with the iron key on its belt, a sword and brass key by the entrance, a clear west-wall strip."></canvas>
-      <div id="labels" aria-hidden="true"></div>
-      <div id="inv" hidden></div>
+      <div id="labels" aria-hidden="true">
+        <div id="inv" hidden></div>
+      </div>
       <ol id="label-legend" aria-label="Room labels" hidden></ol>
       <details id="scene-actions">
         <summary>examine room objects by keyboard</summary>

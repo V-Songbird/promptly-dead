@@ -3,7 +3,7 @@
 import { newWorld } from './world.js';
 import { interpret } from './interpret.js';
 import { run } from './engine.js';
-import { render as renderScene, log } from './render.js';
+import { render as renderScene, log, sceneSettled } from './render.js';
 import { LESSONS } from './rules.js';
 import { AudioEngine } from './audio.js';
 import {
@@ -197,6 +197,30 @@ function setPlanStatus(text) {
   $('plan-status').textContent = text;
 }
 
+const beat = (ms) => new Promise((resolve) => {
+  setTimeout(resolve, prefersReducedMotion.matches ? 0 : ms);
+});
+
+/**
+ * Hold a plan between steps until its consequence has finished playing. A step
+ * can take a moment to land — the hero walks the room, the gnoll topples and
+ * sinks — and firing the next one on a fixed short timer made a whole plan
+ * appear to happen at once. The cap keeps a stuck tween from stalling the run.
+ */
+async function settleScene(capMs = 3200) {
+  // A hidden tab paints nothing, so there is no animation to wait for and every
+  // step would otherwise burn the whole cap watching a frozen scene.
+  if (prefersReducedMotion.matches || document.hidden) return;
+  const deadline = performance.now() + capMs;
+  await beat(240);
+  // Poll on a timer, never on requestAnimationFrame: a backgrounded tab stops
+  // painting, and an rAF wait there would never resolve to re-check the cap.
+  while (!sceneSettled() && !document.hidden && performance.now() < deadline) {
+    await new Promise((resolve) => { setTimeout(resolve, 80); });
+  }
+  await beat(260);
+}
+
 function focusRow(li, select = false) {
   const input = li?.querySelector('input');
   if (!input) return;
@@ -238,7 +262,7 @@ function setRowStatus(li, status = 'idle', level = null, checkpoint = false) {
 
 // ── death card and retry ───────────────────────────────────────────────────
 
-function showDeathCard(cmd, it) {
+function showDeathCard(cmd, it, events = []) {
   const lines = $('dc-lines');
   lines.replaceChildren();
   const p = (cls) => {
@@ -249,6 +273,11 @@ function showDeathCard(cmd, it) {
   };
   p('said').textContent = `You said: “${cmd}”`;
   p('heard').textContent = `I heard: ${it.reading}`;
+  // What actually happened in the room. Without it the card explains a death
+  // the player never saw, because the card covers the scene that showed it.
+  for (const event of events) {
+    if (event.text) p('happened').textContent = event.text;
+  }
   if (it.lessonId) {
     const el = p('lesson-line');
     const b = document.createElement('b');
@@ -299,7 +328,7 @@ function renderHints(cmd, it) {
   }
 }
 
-function onDeath(cmd, it, sourceRow) {
+function onDeath(cmd, it, sourceRow, events = []) {
   session.deaths += 1;
   session.ledger.push({ n: session.deaths, cmd, lessonId: it.lessonId ?? null });
   if (it.lessonId) session.lessons.add(it.lessonId);
@@ -307,7 +336,7 @@ function onDeath(cmd, it, sourceRow) {
   session.lastIt = it;
   lastFatalRow = sourceRow ?? null;
   stats();
-  showDeathCard(cmd, it);
+  showDeathCard(cmd, it, events);
   awaitingKey = 'death';
   document.activeElement?.blur?.();
   setPlanStatus('The red step failed. Dismiss the card, revise it, and resume.');
@@ -645,7 +674,7 @@ async function runCommand(raw, { fromPlan = false, sourceRow = null, transient =
 
     const status = world.status;
     const levelWon = status === 'won';
-    if (status === 'dead') onDeath(cmd, interpretation, sourceRow);
+    if (status === 'dead') onDeath(cmd, interpretation, sourceRow, result.events);
     else if (!levelWon) {
       saveState();
     }
@@ -918,6 +947,9 @@ async function runPlan() {
       if (!cmd) continue;
       li.classList.add('active');
       li.scrollIntoView({ block: 'nearest' });
+      // A beat on the glow before the step speaks, so the reader can see which
+      // row is about to run rather than watching the whole plan blur past.
+      await beat(260);
       const result = await runCommand(cmd, { fromPlan: true, sourceRow: li });
       li.classList.remove('active');
       if (!result) break;
@@ -950,7 +982,7 @@ async function runPlan() {
         else onVictory();
         break;
       }
-      if (!prefersReducedMotion.matches) await new Promise((resolve) => setTimeout(resolve, 420));
+      await settleScene();
     }
   } finally {
     planInFlight = false;

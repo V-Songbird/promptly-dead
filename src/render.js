@@ -674,7 +674,7 @@ function buildLevel1() {
   pickable(pip, 'pip', 1, label('Pip (waving)', 1, pip, 0, 1.05, 0, true));
   const { g: reg, fallback: regFallback } = buildReginald(g);
   reg.position.set(sx(612), 0, sz(84));
-  E.skeleton = { g: reg, fallback: regFallback };
+  E.skeleton = { g: reg, fallback: regFallback, freedAt: null };
   pickable(reg, 'skeleton', 1, label('Sir Reginald (party hat)', 1, reg, 0, 1.15, 0, true));
 
   // the scroll, on the floor outside the bars, where he could still reach
@@ -1706,6 +1706,11 @@ export function render(world) {
     if (e['right-cell'].open && !prevRegOpen) {
       burstConfetti(sx(592), 1.2, sz(178));
       setTimeout(() => log('Sir Reginald pumps a bony fist. He has waited decades for this specific exit.', 'event'), 450);
+      E.skeleton.freedAt = performance.now() / 1000;
+    }
+    if (!e['right-cell'].open && E.skeleton.freedAt !== null) {
+      E.skeleton.freedAt = null;
+      E.skeleton.g.visible = true;
     }
     prevRegOpen = e['right-cell'].open;
     hero.sword.visible = world.hero.holding.includes('sword');
@@ -1715,8 +1720,9 @@ export function render(world) {
     tgt(E.pip.g, e['left-cell'].open
       ? { pos: [sx(134), 0, sz(170)], rot: [0, 0.4, 0] }
       : { pos: [sx(168), 0, sz(80)], rot: [0, 0, 0] });
+    // Freed, he walks out and keeps walking. Where he goes is his business.
     tgt(E.skeleton.g, e['right-cell'].open
-      ? { pos: [sx(592), 0, sz(178)], rot: [0, 0, 1.38] }
+      ? { pos: [sx(760), 0, sz(300)], rot: [0, -0.9, 0] }
       : { pos: [sx(612), 0, sz(84)], rot: [0, 0, 0] });
   } else if (world.level === 2) {
     hero.sword.visible = false;
@@ -1888,6 +1894,28 @@ function init() {
   });
 
   requestAnimationFrame(frame);
+  return true;
+}
+
+/**
+ * False while the scene is still visibly moving: a tween has not converged, the
+ * hero is mid-swing, or the corpse is still sinking. The plan runner waits on
+ * this so one step's consequences land before the next step speaks. Reduced
+ * motion has nothing to wait for, so it always reports settled.
+ */
+export function sceneSettled() {
+  if (reducedMotion || !camera) return true;
+  const now = performance.now() / 1000;
+  if (now < heroAttackUntil) return false;
+  const gnoll = E.gnoll;
+  if (gnoll && gnoll.aliveVisual === false && gnoll.deathStartedAt !== null
+      && now - gnoll.deathStartedAt < 2.4) return false;
+  for (const [obj, tg] of TW) {
+    if (tg.pos && obj.position.distanceTo(tg.pos) > 0.06) return false;
+    if (tg.rot && (Math.abs(tg.rot.x - obj.rotation.x) > 0.04
+      || Math.abs(tg.rot.y - obj.rotation.y) > 0.04
+      || Math.abs(tg.rot.z - obj.rotation.z) > 0.04)) return false;
+  }
   return true;
 }
 
@@ -2074,6 +2102,12 @@ function frame(ts) {
       hero.g.rotation.y += (0 - hero.g.rotation.y) * k;
       hero.body.position.y += (0 - hero.body.position.y) * k;
     }
+  }
+
+  // Sir Reginald's exit. He gets a moment of visible freedom, then he is simply
+  // not there any more, and the game never mentions it again.
+  if (E.skeleton?.freedAt != null) {
+    E.skeleton.g.visible = t - E.skeleton.freedAt < (reducedMotion ? 0.6 : 1.9);
   }
 
   // idle life

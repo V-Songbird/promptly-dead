@@ -46,6 +46,10 @@ function normalize(cmd) {
   s = s.replace(/[!?:"“”]+/g, ' ');
   s = s.replace(/\.(?![a-z0-9])/g, ' '); // sentence dots go; dots inside @paths (unlock-door.md) stay
   s = s.replace(/\b(?:please|kindly|would you|could you|can you|will you|i want you to|i'd like you to|i would like you to|go ahead and|go and|just|now|i want to|i'd like to|i would like to|i wish to|let's|lets|let me|we should|you should|try to|attempt to)\b/g, ' ');
+  // 'talk with the warden' names who you are addressing. Everywhere else `with`
+  // introduces an instrument, so leaving this alone read the warden as a tool
+  // and left the command with no one to talk to.
+  s = s.replace(/\b(talk|speak|chat|converse|gossip)\s+with\b/g, '$1 to');
   return s.replace(/\s+/g, ' ').trim();
 }
 

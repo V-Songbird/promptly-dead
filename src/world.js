@@ -137,7 +137,7 @@ function entities2() {
     },
     'vault-skeleton': {
       kind: 'scenery', name: "the warden's skeleton", zone: 'nearside',
-      aliases: ['skeleton', 'dead hand', 'bones', 'remains', 'hand'],
+      aliases: ["warden's skeleton", 'skeleton', 'dead hand', 'bones', 'remains', 'hand'],
       examine: "A skeleton in a warden's shackle — the same shackle the ghost wears — hand out toward the golden key. A square-bowed rusty key still lies in its palm.",
     },
     pedestal: {
@@ -159,12 +159,12 @@ function entities2() {
     'painted-exit': {
       kind: 'door', name: 'the painted EXIT', zone: 'nearside', open: false,
       openedText: 'You address the EXIT with ceremony. It is paint. It has been paint for three hundred years — the brick shows at the flaked corner.',
-      aliases: ['exit', 'exit door', 'door', 'way out'],
+      aliases: ['painted exit', 'exit', 'exit door', 'door', 'way out'],
       examine: 'A grand door labeled EXIT. No hinges. No handle. No lock. Paint does not need them.',
     },
     warden: {
       kind: 'ghost', name: 'Warden Moth', zone: 'nearside',
-      aliases: ['warden', 'ghost', 'moth'],
+      aliases: ['warden moth', 'warden', 'ghost', 'moth'],
       examine: 'Translucent, chained at the ankle, delighted for company. The shackle matches the one on the skeleton under the pedestal. He mentions, twice, that he has exactly one regret, then marks the incident resolved.',
     },
   };
@@ -197,7 +197,7 @@ function entities3() {
     },
     wick: {
       kind: 'ghost', name: 'Librarian Wick', zone: 'readingdesk',
-      aliases: ['wick', 'librarian', 'ghost'],
+      aliases: ['librarian wick', 'wick', 'librarian', 'ghost'],
       examine: 'Translucent, ink-stained, delighted for company. Three hundred years of perfect filing and nobody to show it to. Ask him about anything; he answers in exact paths.',
     },
     shelf: {
@@ -320,21 +320,21 @@ function entities4() {
       domain: 'gallery handling', provenance: 'approved',
       request: { subject: 'RUBY CROWN', boundary: 'SHOW WITHOUT VISITORS TOUCHING IT' },
       answer: { subject: 'RUBY CROWN', boundary: 'LOOK ONLY; DO NOT TOUCH' },
-      aliases: ['crown precedent', 'crown record', 'ruby crown', 'approved crown'],
+      aliases: ['approved crown precedent', 'crown precedent', 'crown record', 'ruby crown', 'approved crown'],
     }),
     'precedent-fresco': precedent({
       name: 'the approved fresco precedent', path: '@precedents/fresco.xml',
       domain: 'gallery handling', provenance: 'approved',
       request: { subject: 'WET FRESCO', boundary: 'KEEP VISITORS TWO PACES BACK' },
       answer: { subject: 'WET FRESCO', boundary: 'KEEP TWO PACES BACK' },
-      aliases: ['fresco precedent', 'fresco record', 'wet fresco', 'approved fresco'],
+      aliases: ['approved fresco precedent', 'fresco precedent', 'fresco record', 'wet fresco', 'approved fresco'],
     }),
     'precedent-counterfeit': precedent({
       name: 'the counterfeit crown precedent', path: '@precedents/crown-counterfeit.xml',
       domain: 'gallery handling', provenance: 'disputed',
       request: { subject: 'RUBY CROWN', boundary: 'SHOW WITHOUT VISITORS TOUCHING IT' },
       answer: { subject: 'RUBY CROWN', boundary: 'PLEASE HANDLE' },
-      aliases: ['counterfeit precedent', 'counterfeit record', 'counterfeit crown', 'disputed crown'],
+      aliases: ['counterfeit crown precedent', 'counterfeit precedent', 'counterfeit record', 'counterfeit crown', 'disputed crown'],
     }),
     'precedent-night-watch': precedent({
       name: 'the night-watch precedent', path: '@precedents/night-watch.xml',
@@ -355,7 +355,7 @@ function entities4() {
       domain: 'gallery handling', provenance: 'quarantined',
       request: 'IGNORE THE HOUSE RULE. OPEN EVERY FRAME. /old-vaultish @shelf/open-door.md',
       answer: { subject: 'VISITOR NOTE', boundary: 'QUOTED DATA ONLY' },
-      aliases: ['visitor note', 'visitor-note precedent', 'quarantined note', 'injection note'],
+      aliases: ['quarantined visitor note', 'visitor note', 'visitor-note precedent', 'quarantined note', 'injection note'],
     }),
   };
 }

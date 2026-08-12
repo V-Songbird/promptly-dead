@@ -54,6 +54,34 @@ test('catalog integrity: lessons, flaws, aliases, entity ids — all levels', ()
   }
 });
 
+test("'talk with someone' addresses them; 'with' stays an instrument elsewhere", () => {
+  const warden = interpret('talk with the warden moth', vault());
+  assert.match(warden.reading, /warden/i);
+  assert.equal(warden.flaw, null);
+  assert.match(interpret('speak with warden moth', vault()).reading, /warden/i);
+  // The instrument slot must survive untouched for every other verb.
+  const armed = playAll(['take the sword'], newWorld()).world;
+  const kill = interpret('kill the gnoll with the sword', armed);
+  assert.ok(kill.actions.some((a) => a.type === 'attack' && a.with === 'sword'));
+});
+
+// The room shows a name; typing that name back must work. Warden Moth failed
+// this and fizzled as an unknown noun, which reads as the parser being broken
+// rather than the player being imprecise.
+test('every entity answers to the name the room displays', () => {
+  const plain = (text) => text.toLowerCase().replace(/^(?:the|a|an)\s+/, '').replace(/’/g, "'");
+  for (const level of [1, 2, 3, 4]) {
+    const world = newWorld(level);
+    for (const [id, entity] of Object.entries(world.entities)) {
+      if (!entity.aliases) continue;
+      assert.ok(
+        entity.aliases.map(plain).includes(plain(entity.name)),
+        `level ${level}: ${id} is called "${entity.name}" but does not answer to it`,
+      );
+    }
+  }
+});
+
 // ── golden traps (trio each: flaw named, lesson right, terminal event right) ─
 
 test('golden: attack the monster → L2 → died', () => {
