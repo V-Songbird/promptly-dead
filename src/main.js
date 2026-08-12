@@ -237,10 +237,10 @@ function nextStep(w) {
 
 // ── input wiring ────────────────────────────────────────────────────────────
 
-form.addEventListener('submit', async (e) => {
-  e.preventDefault();
+/** One command through the whole pipeline — typed or read off the plan. */
+async function runCommand(raw) {
   if (awaitingKey || world.status !== 'playing') return;
-  const cmd = input.value.trim();
+  const cmd = String(raw ?? '').trim();
   if (!cmd) return;
 
   // The songbird flies between floors; walls do not apply to it. Undocumented
@@ -264,7 +264,6 @@ form.addEventListener('submit', async (e) => {
   session.histIdx = session.history.length;
   session.draft = '';
   log(cmd, 'you');
-  input.value = '';
 
   if (/^genie,?\s*just tell me\W*$/i.test(cmd)) {
     if (session.deaths >= TIERS.mercy) {
@@ -308,7 +307,69 @@ form.addEventListener('submit', async (e) => {
     else if (world.level === 2) onVaultWin();
     else onVictory();
   }
+}
+
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const cmd = input.value;
+  if (!awaitingKey && world.status === 'playing') input.value = '';
+  runCommand(cmd);
 });
+
+// ── the plan: up to ten steps, run top to bottom, kept through deaths ──────
+
+const planList = $('plan-steps');
+const PLAN_MAX = 10;
+
+function updatePlanButtons() {
+  $('plan-add').disabled = planList.children.length >= PLAN_MAX;
+}
+
+function addStep(value = '') {
+  if (planList.children.length >= PLAN_MAX) return null;
+  const li = document.createElement('li');
+  const inp = document.createElement('input');
+  inp.type = 'text';
+  inp.placeholder = `step ${planList.children.length + 1}`;
+  inp.value = value;
+  inp.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const next = li.nextElementSibling?.querySelector('input') ?? addStep()?.querySelector('input');
+    next?.focus();
+  });
+  const del = document.createElement('button');
+  del.type = 'button';
+  del.textContent = '✕';
+  del.title = 'remove this step';
+  del.addEventListener('click', () => { li.remove(); updatePlanButtons(); });
+  li.append(inp, del);
+  planList.appendChild(li);
+  updatePlanButtons();
+  return li;
+}
+
+async function runPlan() {
+  if (awaitingKey || world.status !== 'playing') return;
+  const rows = [...planList.children].filter((li) => li.querySelector('input').value.trim());
+  if (!rows.length) return;
+  for (const li of planList.children) li.classList.remove('active', 'done', 'fatal');
+  log('— the plan, as written —', 'divider');
+  for (const li of rows) {
+    if (awaitingKey || world.status !== 'playing') break;
+    li.classList.add('active');
+    li.scrollIntoView({ block: 'nearest' });
+    await runCommand(li.querySelector('input').value);
+    await new Promise((r) => setTimeout(r, 550));
+    li.classList.remove('active');
+    li.classList.add(world.status === 'dead' ? 'fatal' : 'done');
+  }
+}
+
+$('plan-add').addEventListener('click', () => addStep()?.querySelector('input').focus());
+$('plan-run').addEventListener('click', runPlan);
+addStep();
+addStep();
 
 input.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.repeat) { e.preventDefault(); return; } // a held Enter submits once

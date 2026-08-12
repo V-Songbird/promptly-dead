@@ -67,6 +67,45 @@
     #help code i { color: var(--genie); }
     #help p { margin: 6px 0 0; }
 
+    #plan {
+      border: 1px solid var(--line); border-radius: 6px; background: #191411;
+      padding: 10px 12px; font-size: 13px;
+    }
+    #plan h2 {
+      margin: 0 0 7px; font-variant: small-caps; letter-spacing: 2px;
+      color: var(--genie); font-size: 14px; font-weight: normal;
+    }
+    #plan h2 span { font-variant: normal; letter-spacing: 0; color: var(--dim); font-size: 12px; }
+    #plan-steps { list-style: none; margin: 0 0 8px; padding: 0; counter-reset: step; }
+    #plan-steps li { display: flex; gap: 6px; margin: 4px 0; align-items: center; }
+    #plan-steps li::before {
+      counter-increment: step; content: counter(step); color: var(--dim);
+      font-size: 11px; width: 14px; text-align: right; flex: none;
+    }
+    #plan-steps input {
+      flex: 1; min-width: 0; background: #0f0c0a; color: var(--ink);
+      border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px;
+      font: 13px 'Segoe UI', system-ui, sans-serif; transition: border-color 0.2s, opacity 0.2s;
+    }
+    #plan-steps input:focus { outline: 1px solid var(--genie); }
+    #plan-steps li.active input { border-color: var(--genie); box-shadow: 0 0 6px rgba(230, 180, 90, 0.5); }
+    #plan-steps li.done input { border-color: var(--safe); opacity: 0.65; }
+    #plan-steps li.fatal input { border-color: var(--danger); box-shadow: 0 0 6px rgba(192, 57, 43, 0.45); }
+    #plan-steps li button {
+      flex: none; background: none; border: 1px solid var(--line); border-radius: 4px;
+      color: var(--dim); cursor: pointer; padding: 2px 7px; font-size: 12px;
+    }
+    #plan-steps li button:hover { color: var(--danger); border-color: var(--danger); }
+    #plan-btns { display: flex; gap: 8px; }
+    #plan-btns button {
+      background: #221a10; border: 1px solid var(--line); border-radius: 4px;
+      color: var(--ink); cursor: pointer; padding: 5px 12px;
+      font: 13px 'Segoe UI', system-ui, sans-serif;
+    }
+    #plan-btns button:hover:not(:disabled) { border-color: var(--genie); color: var(--genie); }
+    #plan-btns button:disabled { opacity: 0.4; cursor: default; }
+    #plan-run { margin-left: auto; }
+
     @media (max-width: 1020px) {
       #game { grid-template-columns: minmax(0, 1fr); }
       #side { grid-column: 1; }
@@ -186,6 +225,15 @@
         <p>Click anything in the room to examine it.</p>
         <p>Every choice your words leave open goes to the worst option. Name the target, the tool, the route, the order.</p>
         <p><code>genie, just tell me</code> — dictation, sold for deaths.</p>
+      </section>
+
+      <section id="plan" aria-label="Your plan">
+        <h2>the plan <span>— runs top to bottom, survives death</span></h2>
+        <ol id="plan-steps"></ol>
+        <div id="plan-btns">
+          <button id="plan-add" type="button">+ step</button>
+          <button id="plan-run" type="button">run the plan</button>
+        </div>
       </section>
 
       <ol id="log" aria-live="polite"></ol>
