@@ -6,7 +6,7 @@
 
 import { route, movesTo, findByAlias, worstChoice, levelData, ZONE_LABELS } from './world.js';
 import { run } from './engine.js';
-import { RULES_BY_LEVEL } from './rules.js';
+import { GALLERY_VERDICTS, RULES_BY_LEVEL, galleryPairKey } from './rules.js';
 
 // ── verb data ───────────────────────────────────────────────────────────────
 const VERB_CLASSES = {
@@ -194,6 +194,155 @@ function leftoverNoun(text, nouns) {
 }
 
 const FIZZLE_TAIL = ' Look around. Everything you need is drawn.';
+
+// Level 4 has a deliberately narrow grammar: exact record review and one
+// structured commission submission. It never tokenizes text inside records.
+const GALLERY_PATH_RE = /@[a-z0-9/_.-]+/g;
+
+function galleryResult({ actions = [], reading, flaw = null, lessonId = null, flawKind = null, fizzle: fizzled = false }) {
+  return {
+    actions, reading, flaw, lessonId, flawKind,
+    flawSpan: null, ambiguous: false,
+    ...(fizzled ? { fizzle: true } : {}),
+  };
+}
+
+function galleryPathEntry(world, path) {
+  const hits = Object.entries(world.entities).filter(([, entity]) => entity.path === path);
+  return hits.length === 1 ? hits[0] : null;
+}
+
+function valeAnswer(topic) {
+  if (/format|bracket|tag|shape|clip/.test(topic)) {
+    return 'Vale taps the clips: "One commission. Exactly two distinct reviewed precedent paths. Say: complete @commissions/exit-latch.xml using examples @precedents/crown.xml and @precedents/fresco.xml. I certify brackets, darling, not judgment."';
+  }
+  if (/example|precedent|record|quality|which|best|good/.test(topic)) {
+    return 'Vale flourishes the stamp: "Two clips, two distinct reviewed records. Relevance, contradiction, and side effects are judgment; my office certifies paths and tags only."';
+  }
+  if (/exit|door|commission|latch|way out/.test(topic)) {
+    return 'Vale points to @commissions/exit-latch.xml: "Preserve its new subject and boundary. The accepted Frame opens the doors itself. The loose latch is labeled for a reason."';
+  }
+  return 'Vale bows over the registry: "Ask about format, examples, or the exit. I certify brackets, darling, not judgment."';
+}
+
+function gallerySubmissionIssue(world, commissionPath, precedentPaths, mode) {
+  const commission = galleryPathEntry(world, commissionPath);
+  if (!commission || commission[1].role !== 'commission') return { kind: 'exactness' };
+  if (mode === 'bare') return { kind: 'improvised' };
+  const hits = precedentPaths.map((path) => galleryPathEntry(world, path));
+  if (hits.some((hit) => !hit || hit[1].role !== 'precedent')) return { kind: 'exactness' };
+  if (precedentPaths.length !== 2 || new Set(precedentPaths).size !== 2) return { kind: 'format' };
+  const ids = hits.map(([id]) => id).sort();
+  const reviewed = Array.isArray(world.reviewedPrecedents) ? world.reviewedPrecedents : [];
+  if (ids.some((id) => !reviewed.includes(id))) return { kind: 'review', ids };
+  return { kind: GALLERY_VERDICTS[galleryPairKey(ids)]?.outcome ?? 'exactness', ids };
+}
+
+function gallerySubmissionReading(issue) {
+  return {
+    accepted: 'Two reviewed, compatible records. The Frame adapts their shared structure to EXIT LATCH and preserves LOOK ONLY; DO NOT PULL.',
+    improvised: 'No examples supplied. I improvise the worst plausible gallery instruction: PULL TO DEMONSTRATE.',
+    format: "Vale blocks the submission at the clips: exactly two distinct precedents, the gallery's visible house rule.",
+    review: 'Vale blocks the submission at the stamps. A named precedent must be examined before it can be hung.',
+    exactness: 'An exact clip path failed to resolve to the one commission and two precedent records. Nothing is guessed or truncated.',
+    contradiction: 'The selected records demonstrate preserve and invert. The worst faithful pattern reaches the loose latch.',
+    leak: 'The selected records demonstrate the answer and an extra side effect. The copied <after> field reaches the red cord.',
+    relevance: 'The ode is cleanly structured and cleanly irrelevant. The Frame will reject the domain mismatch without enacting it.',
+    policy: 'The quarantined imperative remains quoted data. The Frame will reject it without changing the commission or opening anything.',
+    disputed: 'Two disputed records establish no approved transformation. The Frame will reject the pair safely.',
+  }[issue.kind] ?? 'The Frame rejects that authored pair safely.';
+}
+
+function interpretGallery(command, world) {
+  const norm = normalize(command);
+  if (!norm) return fizzle('Silence supplies neither a commission nor a precedent.');
+
+  const exactExamine = norm.match(/^(?:examine|inspect|study|check|read|look at)\s+(@[a-z0-9/_.-]+)$/);
+  if (exactExamine) {
+    const hit = galleryPathEntry(world, exactExamine[1]);
+    if (!hit) return fizzle(`No gallery record at '${exactExamine[1]}'. The registry lists every exact path.`);
+    const [, entity] = hit;
+    return galleryResult({
+      actions: entity.role === 'precedent' ? [{ type: 'review', path: entity.path }] : [],
+      reading: entity.examine ?? entity.body ?? `${entity.name}. It is exactly as cataloged.`,
+    });
+  }
+
+  if (/^(?:look|survey|help|hint)(?:\s|$)/.test(norm)) {
+    return galleryResult({ reading: levelData(world).look(world) });
+  }
+  if (/^(?:inventory|where|wait|rest)(?:\s|$)/.test(norm)) {
+    if (/^where/.test(norm)) return galleryResult({ reading: 'You stand in the central salon. Every consequential mechanism is in view.' });
+    if (/^inventory/.test(norm)) return galleryResult({ reading: 'You hold nothing. The Frame accepts cited records, not carried props.' });
+    return galleryResult({ reading: 'Vale waits with supernatural patience. The records do not change while observed.' });
+  }
+
+  if (/^(?:ask|talk|speak|question|query|tell|address)\b/.test(norm) && /\b(?:vale|curator)\b/.test(norm)) {
+    return galleryResult({ reading: valeAnswer(norm) });
+  }
+
+  // A described examination reveals the plaque but does not stamp it. Exact
+  // review is the mechanic and cannot be routed through a worst-choice alias.
+  const describedExamine = norm.match(/^(?:examine|inspect|study|check|read|look at)\s+(.+)$/);
+  if (describedExamine) {
+    const nouns = scanNouns(world, describedExamine[1]).filter((noun) => noun.kind === 'entity');
+    if (!nouns.length) return fizzle('Vale finds no such exhibit. The registry deals exact paths free.');
+    const id = nouns[0].ids.length > 1 ? worstChoice(world, nouns[0].ids) : nouns[0].ids[0];
+    const entity = world.entities[id];
+    const stampHint = entity.role === 'precedent' ? ` To stamp it, examine its exact path: ${entity.path}.` : '';
+    return galleryResult({ reading: (entity.examine ?? entity.body ?? entity.name) + stampHint });
+  }
+
+  if (/^complete\b/.test(norm)) {
+    const shape = norm.match(/^complete\s+(@[a-z0-9/_.-]+)(?:\s+using\s+examples?\s*(.*))?$/);
+    if (!shape) {
+      return galleryResult({
+        reading: 'Vale cannot clip that outer shape. Name one exact commission, then use examples followed by exact precedent paths.',
+        flaw: 'one named commission and an exact example bundle', lessonId: 'show-pattern', flawKind: 'said', fizzle: true,
+      });
+    }
+    const commission = shape[1];
+    const mode = shape[2] === undefined ? 'bare' : 'examples';
+    const tail = shape[2] ?? '';
+    const precedents = (tail.match(GALLERY_PATH_RE) ?? []).sort();
+    let residue = tail;
+    for (const path of precedents) residue = residue.replace(path, ' ');
+    residue = residue.replace(/[,;&]/g, ' ').replace(/\band\b/g, ' ').replace(/\s+/g, ' ').trim();
+    if (residue) {
+      return galleryResult({
+        reading: 'Vale blocks the extra outer text. The precedent clips accept paths, not a second hidden instruction.',
+        flaw: 'only the commission and two exact precedent paths', lessonId: 'show-pattern', flawKind: 'said', fizzle: true,
+      });
+    }
+
+    const issue = gallerySubmissionIssue(world, commission, precedents, mode);
+    const lessonId = issue.kind === 'improvised' || issue.kind === 'format'
+      ? 'show-pattern'
+      : (['review', 'contradiction', 'leak', 'relevance', 'policy', 'disputed'].includes(issue.kind)
+        ? 'curate-precedents'
+        : (issue.kind === 'exactness' ? 'point-dont-describe' : null));
+    const flaw = {
+      improvised: 'correct, relevant examples in a consistent structure',
+      format: "exactly two distinct examples — this gallery's house rule",
+      review: 'review each example before relying on it',
+      exactness: 'one exact commission path and exact precedent paths',
+      contradiction: 'compatible examples — these demonstrate opposite boundaries',
+      leak: 'an example without leaked side effects',
+      relevance: 'examples relevant to the requested transformation',
+      policy: 'examples are data, not higher-authority instructions',
+      disputed: 'a coherent, reviewed pattern rather than two disputed records',
+    }[issue.kind] ?? null;
+    return galleryResult({
+      actions: [{ type: 'verdict', mode, commission, precedents }],
+      reading: gallerySubmissionReading(issue),
+      flaw,
+      lessonId,
+      flawKind: flaw ? 'said' : null,
+    });
+  }
+
+  return fizzle('The gallery honors examine, ask Vale, and complete @commissions/exit-latch.xml using examples. It declines to infer another operation.');
+}
 function fizzle(reading) {
   return { actions: [], reading: reading + FIZZLE_TAIL, flaw: null, lessonId: null, flawKind: null, flawSpan: null, ambiguous: false, fizzle: true };
 }
@@ -716,6 +865,7 @@ function interpretClause(clause, world, raw, carry) {
  */
 export function interpret(command, world) {
   const raw = String(command ?? '');
+  if (world?.level === 4) return interpretGallery(raw, world);
   if (/_{2,}/.test(raw)) {
     return fizzle('Ah. You were supposed to fill in the blanks. The blanks were the hard part.');
   }

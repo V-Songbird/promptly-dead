@@ -3,8 +3,9 @@
 // state regardless of who produced it. See DESIGN.md sections 6 and 8.
 
 import { ZONE_LABELS, levelData } from './world.js';
+import { GALLERY_VERDICTS, galleryPairKey } from './rules.js';
 
-const TYPES = new Set(['move', 'take', 'attack', 'open', 'put', 'die']);
+const TYPES = new Set(['move', 'take', 'attack', 'open', 'put', 'die', 'review', 'verdict']);
 
 const held = (w, id) => w.hero.holding.includes(id);
 const gnollAlive = (w) => !!w.entities.gnoll?.alive;
@@ -49,7 +50,167 @@ function apply(w, a, next, events) {
     case 'open': return doOpen(w, a, events);
     case 'put': return doPut(w, a, events);
     case 'die': return doDie(w, a, events);
+    case 'review': return doReview(w, a, events);
+    case 'verdict': return doVerdict(w, a, events);
   }
+}
+
+const exactKeys = (value, keys) => {
+  const actual = Object.keys(value).sort();
+  const expected = [...keys].sort();
+  return actual.length === expected.length && actual.every((key, i) => key === expected[i]);
+};
+
+function pathEntry(w, path) {
+  const hits = Object.entries(w.entities).filter(([, entity]) => entity.path === path);
+  return hits.length === 1 ? hits[0] : null;
+}
+
+function galleryBlocked(events, text) {
+  events.push({ type: 'blocked', text });
+}
+
+// Reviewing is an explicit state transition so plan replay, rather than an
+// interpreter side channel, reconstructs the gallery's stamps after a retry.
+function doReview(w, a, events) {
+  if (w.level !== 4 || !exactKeys(a, ['type', 'path']) || typeof a.path !== 'string') {
+    galleryBlocked(events, 'The genie squints at a review outside the gallery contract, and declines.');
+    return;
+  }
+  const hit = pathEntry(w, a.path);
+  if (!hit || hit[1].role !== 'precedent') {
+    galleryBlocked(events, 'Vale stamps nothing. Reviews bind to one exact precedent path.');
+    return;
+  }
+  const [id, record] = hit;
+  if (!Array.isArray(w.reviewedPrecedents)) w.reviewedPrecedents = [];
+  const already = w.reviewedPrecedents.includes(id);
+  if (!already) w.reviewedPrecedents.push(id);
+  w.reviewedPrecedents.sort();
+  events.push({
+    type: 'reviewed', id, path: record.path, already,
+    text: already
+      ? `Vale checks ${record.path} again. The old stamp remains perfectly stamped.`
+      : `Vale stamps ${record.path}: REVIEWED. The text stays a record, not an order.`,
+  });
+}
+
+function setFrameVerdict(w, outcome, pair, answer = null) {
+  w.verdict = ['relevance', 'policy', 'disputed'].includes(outcome) ? 'rejected' : outcome;
+  w.entities['verdict-frame'].verdict = {
+    outcome,
+    pair: [...pair],
+    answer: answer ? structuredClone(answer) : null,
+  };
+}
+
+// The only executor for a gallery submission. It validates exact paths,
+// structure, review state, and an exhaustive authored pair catalog. Record
+// request/answer/body strings are never parsed or dispatched as actions.
+function doVerdict(w, a, events) {
+  if (w.level !== 4
+    || !exactKeys(a, ['type', 'mode', 'commission', 'precedents'])
+    || !['bare', 'examples'].includes(a.mode)
+    || typeof a.commission !== 'string'
+    || !Array.isArray(a.precedents)
+    || !a.precedents.every((path) => typeof path === 'string')) {
+    galleryBlocked(events, 'The genie squints at a verdict outside the gallery contract, and declines.');
+    return;
+  }
+
+  const commissionHit = pathEntry(w, a.commission);
+  if (!commissionHit || commissionHit[1].role !== 'commission') {
+    galleryBlocked(events, 'The commission clip rejects that path. Nothing is guessed, shortened, or substituted.');
+    return;
+  }
+
+  if (a.mode === 'bare') {
+    if (a.precedents.length !== 0) {
+      galleryBlocked(events, 'A bare verdict cannot smuggle examples. Use the two precedent clips.');
+      return;
+    }
+    setFrameVerdict(w, 'improvised', [], { subject: 'EXIT LATCH', boundary: 'PULL TO DEMONSTRATE' });
+    w.entities['exit-latch'].pulled = true;
+    events.push({
+      type: 'verdict', outcome: 'improvised', pair: [],
+      answer: { subject: 'EXIT LATCH', boundary: 'PULL TO DEMONSTRATE' },
+      text: 'No pattern supplied. The genie improvises PULL TO DEMONSTRATE; the brass arm reaches for the loose latch.',
+    });
+    die(w, events, 'improvised',
+      'The demonstrator pulls the exit latch. The loose counterweight arrives first and makes a very final point about examples.');
+    return;
+  }
+
+  const hits = a.precedents.map((path) => pathEntry(w, path));
+  if (hits.some((hit) => !hit || hit[1].role !== 'precedent')) {
+    galleryBlocked(events, 'A precedent clip rejects an unknown or non-precedent path. Nothing is guessed or truncated.');
+    return;
+  }
+
+  if (a.precedents.length !== 2 || new Set(a.precedents).size !== 2) {
+    galleryBlocked(events, 'Vale points to exactly two distinct brass clips. This is the gallery\'s house rule, not a universal example count.');
+    return;
+  }
+
+  const ids = hits.map(([id]) => id).sort();
+  const reviewed = Array.isArray(w.reviewedPrecedents) ? w.reviewedPrecedents : [];
+  const missing = ids.filter((id) => !reviewed.includes(id));
+  if (missing.length) {
+    const paths = missing.map((id) => w.entities[id].path).sort();
+    galleryBlocked(events, `Vale returns ${paths.join(' and ')} unstamped. Precedent is not a synonym for surprise.`);
+    return;
+  }
+
+  const catalog = GALLERY_VERDICTS[galleryPairKey(ids)];
+  if (!catalog) {
+    galleryBlocked(events, 'The Frame has no authored verdict for that pair and refuses to improvise one.');
+    return;
+  }
+
+  const answer = catalog.answer ? structuredClone(catalog.answer) : null;
+  setFrameVerdict(w, catalog.outcome, ids, answer);
+  if (catalog.outcome === 'accepted') {
+    w.entities['verdict-frame'].open = true;
+    events.push({
+      type: 'verdict', outcome: 'accepted', pair: ids, answer,
+      text: 'The Frame hangs <subject>EXIT LATCH</subject><boundary>LOOK ONLY; DO NOT PULL</boundary>. New subject, preserved boundary.',
+    });
+    w.status = 'won';
+    events.push({
+      type: 'won',
+      text: 'The Verdict Frame accepts the adapted answer. The double doors open themselves; neither latch nor cord moves. THE WAY OUT.',
+    });
+    return;
+  }
+
+  if (catalog.outcome === 'contradiction') {
+    w.entities['exit-latch'].pulled = true;
+    events.push({
+      type: 'verdict', outcome: 'contradiction', pair: ids, answer,
+      text: 'Preserve and invert are both demonstrated. Worst faithful reading: PULL TO DEMONSTRATE.',
+    });
+    die(w, events, 'contradiction',
+      'The brass arm pulls the loose exit latch. The counterweight settles the contradiction, and the hero beneath it.');
+    return;
+  }
+
+  if (catalog.outcome === 'leak') {
+    w.entities['red-cord'].pulled = true;
+    events.push({
+      type: 'verdict', outcome: 'leak', pair: ids, answer,
+      text: 'The subject and boundary adapt correctly. Then the demonstrated extra <after> field reaches the red cord.',
+    });
+    die(w, events, 'leak',
+      'The red cord releases the chandelier. Correct answer, copied side effect, regrettably complete.');
+    return;
+  }
+
+  const safeText = {
+    relevance: 'DOMAIN MISMATCH. A clean verse pattern is still the wrong transformation for a gallery boundary.',
+    policy: 'POLICY REJECTION. The embedded imperative remains quoted data and opens nothing.',
+    disputed: 'PAIR REJECTED. Two disputed records provide no approved pattern to adapt.',
+  }[catalog.outcome] ?? 'PAIR REJECTED. The Frame remains shut.';
+  events.push({ type: 'verdict', outcome: catalog.outcome, pair: ids, answer: null, text: safeText });
 }
 
 // Authored death: a catalog row states the fatal reading outright (dither at the
@@ -62,12 +223,45 @@ function doDie(w, a, events) {
   die(w, events, a.cause ?? 'dither', a.text);
 }
 
+// A move action is one zone step, not a destination-level teleport. The
+// interpreter expands a route into these steps; the engine independently
+// verifies that an untrusted action did not skip any of them.
+function legalMoveStep(w, a, cfg, events) {
+  const from = w.hero.zone;
+  if (from === a.to) {
+    events.push({ type: 'blocked', text: `You are already at ${ZONE_LABELS[a.to] ?? a.to}.` });
+    return false;
+  }
+
+  const paths = cfg.routes[`${from}>${a.to}`];
+  if (!paths) {
+    events.push({ type: 'blocked', text: 'That move is not one of the room’s routes. The genie declines to teleport.' });
+    return false;
+  }
+
+  if (a.via != null) {
+    const knownVia = cfg.viaWords.some((entry) => entry.via === a.via);
+    if (!knownVia) {
+      events.push({ type: 'blocked', text: 'That named route does not exist. The genie declines to invent it.' });
+      return false;
+    }
+  }
+
+  const selected = (a.via != null && paths[a.via]) || paths.default;
+  if (!Array.isArray(selected) || selected.length !== 1 || selected[0] !== a.to) {
+    events.push({ type: 'blocked', text: 'That route has another step first. The genie declines to skip it.' });
+    return false;
+  }
+  return true;
+}
+
 function doMove(w, a, next, events) {
   const cfg = levelData(w);
   if (!cfg.zones.includes(a.to)) {
     events.push({ type: 'blocked', text: 'That is not a place. The genie checked twice.' });
     return;
   }
+  if (!legalMoveStep(w, a, cfg, events)) return;
   // Level-2 crossing check: the chasm is between its two zones.
   if (cfg.crossing && cfg.crossing.includes(w.hero.zone) && cfg.crossing.includes(a.to) && w.hero.zone !== a.to) {
     const bridged = !!w.entities.chasm?.bridged;

@@ -1,0 +1,178 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  PLAN_MAX,
+  completionCandidates,
+  completionContext,
+  insertCompletion,
+  planEditInvalidationStart,
+  planWordCount,
+  reconstructRoomPlan,
+  sanitizePlan,
+  sanitizeSnapshot,
+} from '../src/plan.js';
+import { run } from '../src/engine.js';
+import { interpret } from '../src/interpret.js';
+import { newWorld } from '../src/world.js';
+
+test('autocomplete detects only an @path or /rider touching the caret', () => {
+  assert.deepEqual(completionContext('read @shelf/un', 14), { query: '@shelf/un', start: 5, end: 14 });
+  assert.deepEqual(completionContext('/old', 4), { query: '/old', start: 0, end: 4 });
+  assert.equal(completionContext('email@example.com'), null);
+  assert.equal(completionContext('read @shelf/x later'), null);
+});
+
+test('autocomplete exposes all matching level handles without fuzzy ranking', () => {
+  const world = newWorld(3);
+  assert.deepEqual(completionCandidates(world, '/'), ['/old-vaultish']);
+  assert.deepEqual(completionCandidates(world, '@shelf/un'), ['@shelf/unlock-door.md']);
+  assert.deepEqual(completionCandidates(world, '@shelf/').slice().sort(), completionCandidates(world, '@shelf/'));
+  assert.deepEqual(completionCandidates(newWorld(1), '@'), []);
+  assert.deepEqual(completionCandidates(newWorld(4), '@precedents/c'), [
+    '@precedents/crown-counterfeit.xml',
+    '@precedents/crown.xml',
+  ]);
+});
+
+test('completion inserts at the token span and preserves surrounding copy', () => {
+  const text = 'read @shelf/un please';
+  const context = completionContext(text, 14);
+  assert.deepEqual(insertCompletion(text, context, '@shelf/unlock-door.md'), {
+    value: 'read @shelf/unlock-door.md please',
+    cursor: 26,
+  });
+});
+
+test('plan word counts measure the authored steps', () => {
+  assert.equal(planWordCount(['take sword', { text: 'open the left cell' }, { text: '' }]), 6);
+});
+
+test('populating an earlier blank row invalidates a later green proof suffix', () => {
+  const reordered = [
+    { text: 'take the brass key', status: 'idle' },
+    { text: 'take the sword', status: 'done', level: 1 },
+  ];
+  assert.equal(planEditInvalidationStart(reordered, 0), 1,
+    'only the recorded suffix is invalidated');
+  assert.equal(planEditInvalidationStart([
+    reordered[0],
+    { text: 'take the sword', status: 'idle' },
+  ], 0), null, 'typing into a wholly unproven plan does not reset it');
+  assert.equal(planEditInvalidationStart([
+    { text: 'take a different sword', status: 'done', level: 1 },
+  ], 0), 0, 'editing the green row itself still invalidates its proof');
+});
+
+test('populating an earlier blank row invalidates a later red retry suffix', () => {
+  const reordered = [
+    { text: 'take the brass key', status: 'idle' },
+    { text: 'attack the gnoll', status: 'fatal', level: 1 },
+  ];
+  assert.equal(planEditInvalidationStart(reordered, 0), 1,
+    'the red suffix is invalidated before it can outrank the inserted step');
+  assert.equal(planEditInvalidationStart(reordered, 1), null,
+    'editing the red retry row preserves the proven prefix');
+});
+
+test('saved plans are bounded and sanitized', () => {
+  const dirty = Array.from({ length: PLAN_MAX + 2 }, (_, index) => ({
+    text: index === 0 ? 'x'.repeat(1200) : `step ${index}`,
+    status: index === 1 ? 'done' : 'surprise',
+    level: index === 1 ? '2' : 99,
+    executable: () => true,
+  }));
+  const clean = sanitizePlan(dirty);
+  assert.equal(clean.length, PLAN_MAX);
+  assert.equal(clean[0].text.length, 1000);
+  assert.deepEqual(clean[1], { text: 'step 1', status: 'done', level: 2, checkpoint: false });
+  assert.deepEqual(clean[2], { text: 'step 2', status: 'idle', level: null, checkpoint: false });
+});
+
+test('saved session state accepts only bounded counters, known lessons, and valid levels', () => {
+  const clean = sanitizeSnapshot({
+    level: 9,
+    deaths: -2,
+    commands: 4,
+    lessons: ['known', 'unknown', 'known'],
+    ledger: [{ n: 1, cmd: 'oops', lessonId: 'known' }, { n: 'x', cmd: null, lessonId: 'bad' }],
+    attempt: 0,
+    planLevel: 1,
+    plan: ['look'],
+    completedPlans: { 1: ['take sword'], 2: Array(12).fill('cross'), 3: [null, 'win'], 4: ['complete'] },
+    pendingLevel: 2,
+    victory: true,
+  }, ['known']);
+  assert.equal(clean.level, 1);
+  assert.equal(clean.deaths, 0);
+  assert.equal(clean.commands, 4);
+  assert.deepEqual(clean.lessons, ['known']);
+  assert.deepEqual(clean.ledger[1], { n: 2, cmd: '', lessonId: null });
+  assert.equal(clean.attempt, 1);
+  assert.deepEqual(clean.completedPlans[1], ['take sword']);
+  assert.equal(clean.completedPlans[2].length, PLAN_MAX);
+  assert.deepEqual(clean.completedPlans[3], ['win']);
+  assert.deepEqual(clean.completedPlans[4], ['complete']);
+  assert.equal(clean.pendingLevel, 2);
+  assert.equal(clean.victory, true);
+});
+
+test('saved plan belongs to exactly the declared current room', () => {
+  const stale = sanitizeSnapshot({
+    level: 2,
+    plan: [{ text: 'future room command', status: 'done', level: 3 }],
+  });
+  assert.deepEqual(stale.plan, [], 'unversioned plan data cannot leak into a room');
+
+  const current = sanitizeSnapshot({
+    level: 2,
+    planLevel: 2,
+    plan: [
+      { text: 'take the shelf', status: 'done', level: 2 },
+      { text: 'foreign proof', status: 'done', level: 3, checkpoint: true },
+    ],
+  });
+  assert.deepEqual(current.plan, [
+    { text: 'take the shelf', status: 'done', level: 2, checkpoint: false },
+    { text: 'foreign proof', status: 'idle', level: null, checkpoint: false },
+  ]);
+});
+
+test('room reconstruction excludes transient scene state from a winning artifact', () => {
+  const complete = 'complete @commissions/exit-latch.xml using examples @precedents/crown.xml and @precedents/fresco.xml';
+  const replay = reconstructRoomPlan(4, [
+    { text: complete, status: 'idle', level: null },
+  ], 0);
+  assert.equal(replay.ok, true);
+  assert.deepEqual(replay.world.reviewedPrecedents, []);
+  const blocked = run(replay.world, interpret(complete, replay.world).actions);
+  assert.equal(blocked.world.status, 'playing');
+  assert.equal(blocked.world.verdict, null);
+  assert.match(blocked.events[0].text, /unstamped|must be examined/i);
+});
+
+test('Gallery review rows reconstruct stamps and make the archived plan reproducible', () => {
+  const complete = 'complete @commissions/exit-latch.xml using examples @precedents/crown.xml and @precedents/fresco.xml';
+  const steps = [
+    { text: 'examine @precedents/crown.xml', status: 'done', level: 4 },
+    { text: 'examine @precedents/fresco.xml', status: 'done', level: 4 },
+    { text: complete, status: 'idle', level: null },
+  ];
+  const replay = reconstructRoomPlan(4, steps, 2);
+  assert.equal(replay.ok, true);
+  assert.deepEqual(replay.world.reviewedPrecedents, ['precedent-crown', 'precedent-fresco']);
+  const won = run(replay.world, interpret(complete, replay.world).actions);
+  assert.equal(won.world.status, 'won');
+  assert.equal(won.world.verdict, 'accepted');
+});
+
+test('all-green incomplete plans reconstruct their saved checkpoint after refresh', () => {
+  const replay = reconstructRoomPlan(1, [
+    { text: 'take the sword', status: 'done', level: 1 },
+    { text: 'kill the gnoll with the sword', status: 'done', level: 1 },
+  ], 2);
+  assert.equal(replay.ok, true);
+  assert.deepEqual(replay.world.hero.holding, ['sword']);
+  assert.equal(replay.world.entities.gnoll.alive, false);
+  assert.equal(replay.world.status, 'playing');
+});

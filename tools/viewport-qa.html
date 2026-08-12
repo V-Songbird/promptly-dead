@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Promptly Dead viewport QA</title>
+    <style>
+      html, body { margin: 0; background: #222; color: #ddd; font: 12px system-ui; }
+      figure { margin: 0; display: inline-block; vertical-align: top; padding: 6px; }
+      figcaption { padding: 3px 0; }
+      iframe { display: block; border: 0; background: #111; }
+    </style>
+  </head>
+  <body>
+    <script>
+      // Dev-only harness. Media queries resolve against the iframe width, so a
+      // desktop Chrome window can drive every breakpoint with a live rAF loop.
+      const sizes = (new URLSearchParams(location.search).get('sizes') || '320x720,375x812,768x1024')
+        .split(',').map((pair) => pair.split('x').map(Number));
+      for (const [w, h] of sizes) {
+        const fig = document.createElement('figure');
+        const cap = document.createElement('figcaption');
+        cap.textContent = `${w}×${h}`;
+        const frame = document.createElement('iframe');
+        frame.title = `${w} by ${h} game viewport`;
+        frame.width = w;
+        frame.height = h;
+        frame.src = `/?qa-viewport=${w}`;
+        fig.append(cap, frame);
+        document.body.append(fig);
+      }
+    </script>
+  </body>
+</html>

@@ -1,33 +1,78 @@
 # Promptly Dead
 
-A two-level browser puzzle game that teaches prompt engineering through
-malicious compliance. You type commands to a hero in a dungeon; a genie
-executes the **worst interpretation that is still literally faithful** to
-your words. "Take the key" when two keys are visible? The genie picks the
-one on the living monster's belt. Winning requires genuinely precise
-commands — the same skill that makes prompts work on a real AI.
+A four-room browser puzzle game that teaches prompt engineering through
+malicious compliance. You write a plan for a dungeon hero; a genie executes
+the worst interpretation that is still literally faithful to each step.
+Winning means supplying a complete goal, useful context, real constraints,
+and exact references without leaving the dangerous choices to the genie.
 
-Level 1, the Cell Block, teaches the basics. Level 2, the Vault of the
-Helpful Dead, takes the training wheels off: trust traps, false
-affordances, and a one-use resource — with every tell drawn in the scene.
-Level 3, the Stacks, teaches exact reference: cite scrolls by
-`@shelf/name.md` path, invoke the `/old-vaultish` reading skill by name,
-and never ask a genie to guess which scroll you meant.
+- **The Cell Block** teaches unambiguous referents, tools, ordering, routes,
+  and complete success criteria.
+- **The Vault of the Helpful Dead** teaches evidence, boundaries, dependency
+  checks, and high-signal context.
+- **The Stacks** teaches exact `@path` references and a fictional manual
+  `/old-vaultish` capability selector. Real agent skills may be selected
+  automatically when their metadata clearly matches the task.
+- **The Gallery of Precedents** teaches relevant, diverse, consistently
+  structured examples; adaptation instead of copying; and review for
+  contradictions, leaked side effects, and untrusted embedded instructions.
+
+Each room gets its own plan of at most ten steps. Clearing a room archives
+that room's winning prompt and opens a fresh, blank plan for the next room;
+steps never leak across rooms. A death preserves the current room's plan and
+resumes at its first unproven step after silently reconstructing prior state.
 
 ## Status
 
-Built and playable. The full game design — level, misreading catalog, win
-path, architecture — lives in [DESIGN.md](DESIGN.md). Build order lives in
-`ROADMAP.jsonl` (all eight tasks done).
+The four-room campaign is built, playable, and audited. Level 4, **The Gallery
+of Precedents**, implements the owner's A/A/A decisions: exactly two fixed
+referenced records as a gallery house rule, graduated failures, and separate
+L13/L14 lessons. Its deterministic core, rendered room, progression, UI, and
+16-bit-style audio are live, and the cross-viewport release audit is complete.
+
+The game plays from a 320px phone to a wide desktop. On a narrow screen each
+room label becomes a numbered pin over a legend beneath the scene, so every
+exact path and hazard warning is still readable on the first frame, and the pin
+is the touch target for props too small to hit on the canvas.
+
+The hybrid 2.5D look is in: every character is a PixelLab pixel-art billboard
+facing a fixed camera, while the rooms, collision, lighting and every moving
+hazard stay 3D. [PIXEL_ART_PIPELINE.md](PIXEL_ART_PIPELINE.md) holds the visual
+contract, the provenance rules, and why the props stayed 3D. If a sprite fails
+to load the game silently falls back to its original geometry and plays
+exactly the same.
+
+The authoritative current implementation contract is in
+[DESIGN.md](DESIGN.md#12-authoritative-as-built-contract-2026-08-11). Official
+prompting guidance and the game's deliberate fictional abstractions are mapped
+in [PROMPTING_GUIDANCE.md](PROMPTING_GUIDANCE.md).
 
 ## Stack
 
-Vanilla JavaScript ES modules. No framework, no build step, one runtime
-dependency: [three](https://threejs.org/) renders the scene — low-poly
-PS1-era 3D on a fixed camera, import-mapped straight from `node_modules`.
-The v1 genie is a curated rule engine; the architecture keeps one clean
-seam (`interpret(command, world)`) so a live-LLM genie can become an
-opt-in later.
+Vanilla JavaScript ES modules, no framework and no build step. Three.js renders
+fixed-camera 3D rooms at a pixelated internal resolution, and every character
+is a camera-facing pixel-art plane over that geometry. The 3D room stays
+authoritative for staging and collision, and the original procedural figures
+remain as the fallback.
+
+The genie is a deterministic curated rule engine behind the
+`interpret(command, world)` seam. Music and effects are procedural Web Audio
+in a 16-bit-console style; playback begins only after a user gesture and can be
+muted from the header.
+
+## Art
+
+Sprites are generated with PixelLab and committed under `assets/pixel/`. To
+rebuild them, download each character bundle from PixelLab, extract one folder
+per character, then:
+
+```bash
+node tools/build-pixel-sheets.mjs <bundle-root>
+```
+
+That writes every sprite sheet and regenerates `assets/pixel/manifest.js`,
+provenance included. Do not edit the manifest by hand. The PixelLab bearer
+token belongs in your environment, never in this repository.
 
 ## Run
 
