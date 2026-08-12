@@ -1105,4 +1105,53 @@ and labeled from frame one:
 Roadmap 021 world+tokenizer, 022 catalog+lessons+Wick, 023 scene+render,
 024 progression+tuning. Each seed keeps the one-room-one-lesson discipline;
 the @path mechanic ships only when the catalog card that teaches it is
-drawn.
+drawn. Section 10.6 amends these seeds in place: the skill token joins
+021, the misspell rows and L12 join 022, the lectern joins 023.
+
+### 10.6 The skill rider — /skills (owner idea, planned with the library)
+
+**Lesson L12 — Name the capability.** A model never refuses work it lacks
+the skill for; it does the work badly, with confidence. Capabilities are
+explicit, they have names, and a complete prompt invokes the one the task
+needs. The library's lesson list grows to three: L10 point-don't-describe,
+L11 cite small, L12 name the capability.
+
+- **Fiction.** The genie's contract carries *riders* — named disciplines
+  it exercises only when invoked. The elder scrolls are written in Old
+  Vaultish, drawn as visibly foreign glyphs from the first frame. A
+  lectern by the stacks holds the reading discipline; its plaque reads:
+  `/old-vaultish — reads the elder script. Sound it out yourself and it
+  sounds you out.` Wick answers `ask wick about the script` with the
+  exact rider name, free.
+- **Syntax.** A skill token is `/` plus a name, honored anywhere in the
+  wish: `/old-vaultish read @shelf/unlock-door.md`, or `read
+  @shelf/unlock-door.md using the /old-vaultish skill`. Tokenized like
+  @paths: exact match against the level's skills table, never enters
+  worstChoice; an unknown `/name` fizzles safely and points at the
+  lectern.
+- **No acquisition step.** The rider is free and listed in plain sight;
+  the whole cost is knowing to name it. Capabilities are granted by
+  invocation, not inventory — the tome never enters your hands, so the
+  fall to the next room cannot empty it from your pockets.
+- **Catalog delta (first-match order preserved):**
+
+| Command shape | Result |
+|---|---|
+| skill + exact @path at the door | **WIN** — the rider reads, the door listens, stairs up. |
+| exact @path, no skill | **DEATH, cause `misspell`** (the v2.3 authored-death primitive): "You sound out the elder script, phonetically, with confidence. The spell you almost said opens doors. The one you actually said opens the hero." → L12, flaw "'/old-vaultish' — the skill went uninvoked". |
+| skill + vague scroll reference | **DEATH, cause `dither`** — the rider reads anything; you still never said which. L10 outranks the rider. |
+| skill + unrelated task (`/old-vaultish kill the chest`) | non-lethal fizzle: "Rider attached. Rider confused." Skills are scoped capabilities, not magic words. |
+| bare `read the scroll` | folds into the existing dither and decoy rows. |
+
+- **Pipeline growth (honest inventory).** interpret.js: skill token
+  `/[a-z][a-z0-9-]+` scanned beside @paths into `slots.skill`; `leadVerb`
+  skips a leading skill token so `/x read y` still classes as a read.
+  world.js: LEVELS[3] `skills` table, lectern entity, `script:'vaultish'`
+  on elder scrolls. engine.js: no growth — `misspell` rides `{type:'die'}`.
+  render.js: lectern mesh, plaque label, glyph texture on elder scrolls.
+  index.html help card gains one line: `/skill task — invoke a named
+  skill`. Mercy dictation prints the full skill-prefixed command.
+- **Fairness.** The glyphs are visibly not the common script; the plaque
+  warning is legible from frame one; Wick and the lectern both name the
+  rider for free; the misspell death card dictates the exact missing
+  token. Zero-death path: examine catalog → ask Wick → one complete wish.
