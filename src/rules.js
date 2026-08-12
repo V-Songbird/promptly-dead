@@ -5,7 +5,8 @@
 import { route, movesTo } from './world.js';
 
 const ATTACK = ['attack', 'kill', 'hit', 'fight', 'strike', 'stab', 'slay', 'punch', 'smite', 'slash', 'murder'];
-const TAKE = ['take', 'grab', 'get', 'pick up', 'steal', 'loot', 'fetch', 'collect', 'snatch', 'pry', 'remove', 'detach', 'unhook', 'unmount'];
+const TAKE = ['take', 'grab', 'get', 'pick up', 'pick', 'steal', 'loot', 'fetch', 'collect', 'snatch', 'pry', 'remove', 'detach', 'unhook', 'unmount',
+  'acquire', 'obtain', 'retrieve', 'pocket', 'seize', 'swipe', 'nab', 'claim', 'yank', 'pluck', 'gather', 'lift', 'wield', 'equip', 'draw'];
 const OPEN = ['open', 'unlock'];
 const TALK = ['talk', 'say', 'ask', 'tell', 'greet', 'speak', 'shout', 'yell', 'chat', 'call'];
 const GOAL = ['free', 'rescue', 'save', 'liberate', 'release', 'handle'];

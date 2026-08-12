@@ -930,3 +930,95 @@ test('L3 wick: sycophancy has a filing history', () => {
   const { it } = play(lib(), 'ask wick if he is wrong');
   assert.match(it.reading, /absolutely right/);
 });
+
+// ── the deciphering pass: natural phrasings land on the intended reading ────
+
+test('decipher: read @shelf/light.md with /old-vaultish (bare rider as tool)', () => {
+  const { it, world } = play(lib(), 'read @shelf/light.md with /old-vaultish');
+  assert.equal(world.status, 'playing');
+  assert.match(it.reading, /light/);
+});
+
+test('decipher: /old-vaultish @shelf/unlock-door.md — no verb, the reading is implied', () => {
+  const { world } = play(lib(), '/old-vaultish @shelf/unlock-door.md');
+  assert.equal(world.status, 'won');
+});
+
+test('decipher: use /old-vaultish to read @shelf/light.md', () => {
+  const { it, world } = play(lib(), 'use /old-vaultish to read @shelf/light.md');
+  assert.equal(world.status, 'playing');
+  assert.match(it.reading, /light/);
+});
+
+test('decipher: an @-less path fragment gets the syntax hint, not a worst reading', () => {
+  const { it, world } = play(lib(), 'open the door using unlock-door.md');
+  assert.equal(world.status, 'playing');
+  assert.match(it.reading, /start with '@'/);
+});
+
+test('decipher: purpose clause is acknowledged, not billed — take the sword to kill the gnoll', () => {
+  const { it, world } = play(newWorld(), 'take the sword to kill the gnoll');
+  assert.equal(world.status, 'playing');
+  assert.ok(world.hero.holding.includes('sword'));
+  assert.equal(world.entities.gnoll.alive, true);
+  assert.doesNotMatch(it.reading, /the gnoll[,.]? As worded/);
+});
+
+test('decipher: take sword to kill the gnoll and pick the iron key → clause 2 pays', () => {
+  const { it, world, events } = play(newWorld(), 'take sword to kill the gnoll and pick the iron key');
+  assert.equal(world.status, 'dead');
+  assert.equal(events.findLast((e) => e.type === 'died')?.cause, 'reach'); // the walk to the belt, not the grab
+  assert.ok(world.hero.holding.includes('sword'));
+  assert.equal(it.lessonId, 'one-step-at-a-time');
+});
+
+test('decipher: i want to take the sword', () => {
+  const { world } = play(newWorld(), 'i want to take the sword');
+  assert.ok(world.hero.holding.includes('sword'));
+});
+
+test('decipher: go grab the brass key', () => {
+  const { world } = play(newWorld(), 'go grab the brass key');
+  assert.equal(world.status, 'playing');
+  assert.ok(world.hero.holding.includes('brass-key'));
+});
+
+test('decipher: wield the sword', () => {
+  const { world } = play(newWorld(), 'wield the sword');
+  assert.ok(world.hero.holding.includes('sword'));
+});
+
+test('decipher: with the sword, kill the gnoll — leading tool fragment rides along', () => {
+  const { world: w } = playAll(['take the sword']);
+  const { world } = play(w, 'with the sword, kill the gnoll');
+  assert.equal(world.status, 'playing');
+  assert.equal(world.entities.gnoll.alive, false);
+});
+
+test('decipher: use the sword to kill the gnoll', () => {
+  const { world: w } = playAll(['take the sword']);
+  const { world } = play(w, 'use the sword to kill the gnoll');
+  assert.equal(world.status, 'playing');
+  assert.equal(world.entities.gnoll.alive, false);
+});
+
+test('decipher: use the plank to cross the chasm — the tool becomes the via', () => {
+  const w = vault();
+  w.entities.plank.placed = true;
+  w.entities.chasm.bridged = true;
+  const { world } = play(w, 'use the plank to cross the chasm');
+  assert.equal(world.status, 'playing');
+  assert.equal(world.hero.zone, 'farside');
+});
+
+test('decipher: take the keys — the plural is an ambiguity, and it bites', () => {
+  const { it, world } = play(newWorld(), 'take the keys');
+  assert.equal(world.status, 'dead');
+  assert.equal(it.lessonId, 'name-your-referent');
+});
+
+test('decipher: go to the cells via west wall (no article) survives', () => {
+  const { world } = play(newWorld(), 'go to the cells via west wall');
+  assert.equal(world.status, 'playing');
+  assert.equal(world.hero.zone, 'cells');
+});

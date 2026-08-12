@@ -12,8 +12,8 @@ import { RULES_BY_LEVEL } from './rules.js';
 const VERB_CLASSES = {
   attack: ['attack', 'kill', 'hit', 'fight', 'strike', 'stab', 'slay', 'punch', 'smite', 'slash', 'murder',
     'swing', 'swing at', 'chop', 'smash', 'bash', 'whack', 'cut', 'behead', 'skewer', 'clobber', 'wallop'],
-  take: ['take', 'grab', 'get', 'pick up', 'steal', 'loot', 'fetch', 'collect', 'snatch', 'pry', 'remove', 'detach', 'unhook', 'unmount',
-    'acquire', 'obtain', 'retrieve', 'pocket', 'seize', 'swipe', 'nab', 'claim', 'yank', 'pluck', 'gather', 'lift'],
+  take: ['take', 'grab', 'get', 'pick up', 'pick', 'steal', 'loot', 'fetch', 'collect', 'snatch', 'pry', 'remove', 'detach', 'unhook', 'unmount',
+    'acquire', 'obtain', 'retrieve', 'pocket', 'seize', 'swipe', 'nab', 'claim', 'yank', 'pluck', 'gather', 'lift', 'wield', 'equip', 'draw'],
   open: ['open', 'unlock', 'use', 'unlatch', 'unbolt', 'unseal', 'unfasten', 'crack', 'force'],
   move: ['go', 'walk', 'head', 'approach', 'enter', 'move', 'stroll', 'march', 'cross', 'run', 'flee', 'sneak', 'tiptoe', 'creep', 'jump', 'leap', 'vault', 'hop', 'climb',
     'travel', 'proceed', 'advance', 'step', 'stride', 'dash', 'wander', 'scurry', 'slip', 'return', 'retreat', 'amble', 'saunter'],
@@ -45,7 +45,7 @@ function normalize(cmd) {
   let s = String(cmd ?? '').toLowerCase();
   s = s.replace(/[!?:"“”]+/g, ' ');
   s = s.replace(/\.(?![a-z0-9])/g, ' '); // sentence dots go; dots inside @paths (unlock-door.md) stay
-  s = s.replace(/\b(?:please|kindly|would you|could you|can you|will you|i want you to|i'd like you to|i would like you to|go ahead and|just)\b/g, ' ');
+  s = s.replace(/\b(?:please|kindly|would you|could you|can you|will you|i want you to|i'd like you to|i would like you to|go ahead and|go and|just|now|i want to|i'd like to|i would like to|i wish to|let's|lets|let me|we should|you should|try to|attempt to)\b/g, ' ');
   return s.replace(/\s+/g, ' ').trim();
 }
 
@@ -54,6 +54,8 @@ const ADVERBS = new Set(['carefully', 'quietly', 'slowly', 'gently', 'cautiously
 function leadVerb(text) {
   const words = text.split(' ');
   while (words.length > 1 && ADVERBS.has(words[0])) words.shift();
+  // 'go grab the key': a leading 'go' before another class's verb is an auxiliary
+  if (words[0] === 'go' && words.length > 2 && CLASS_OF[words[1]] && CLASS_OF[words[1]] !== 'move') words.shift();
   const two = words.slice(0, 2).join(' ');
   if (CLASS_OF[two]) return { verb: two, cls: CLASS_OF[two], rest: words.slice(2).join(' ') };
   if (CLASS_OF[words[0]]) return { verb: words[0], cls: CLASS_OF[words[0]], rest: words.slice(1).join(' ') };
@@ -69,10 +71,16 @@ function splitClauses(s) {
     if (clauses.length && !leadVerb(lead)) clauses[clauses.length - 1] += ' and ' + part;
     else clauses.push(lead);
   }
+  // 'with the sword, kill the gnoll': a leading instrument fragment rides the
+  // clause that follows it
+  if (clauses.length > 1 && !leadVerb(clauses[0]) && /^(?:with|using) /.test(clauses[0])) {
+    clauses[1] = `${clauses[1]} ${clauses[0]}`;
+    clauses.shift();
+  }
   return clauses;
 }
 
-function extractSlots(text, world) {
+function extractSlots(text, world, cls = null) {
   const cfg = levelData(world);
   const slots = { instrument: null, via: null, avoid: false, avoidMode: null, avoidNouns: null, distance: null, exclusion: null, locative: null, order: false, requireDead: false };
   let t = ' ' + text + ' ';
@@ -97,6 +105,19 @@ function extractSlots(text, world) {
       slots.avoidMode = /touch|graz|disturb/.test(pm[0]) ? 'touch' : 'distance';
       slots.avoidNouns = tail;
       t = t.slice(0, pm.index) + ' ';
+    }
+  }
+
+  // Purpose clauses — 'take the sword to kill the gnoll' — state why, not
+  // what. The stated reason is acknowledged and not billed; only the direct
+  // object is. (Put keeps its 'to', which is a place there, not a purpose.)
+  if (cls !== 'put') {
+    const pv = t.match(/\s(?:in order to|so that|so as to|to)\s+([a-z']+(?: up)?)\b/);
+    if (pv && t.slice(0, pv.index).trim()) {
+      const pcls = CLASS_OF[pv[1]] ?? CLASS_OF[pv[1].split(' ')[0]];
+      if (pcls && ['attack', 'open', 'take', 'goal'].includes(pcls)) {
+        t = t.slice(0, pv.index) + ' ';
+      }
     }
   }
 
@@ -163,7 +184,7 @@ function scanNouns(world, text) {
   return found.sort((a, b) => a.index - b.index);
 }
 
-const STOPWORDS = new Set(['the', 'a', 'an', 'to', 'at', 'on', 'in', 'into', 'of', 'from', 'up', 'out', 'around', 'away', 'over', 'back', 'past', 'by', 'for', 'me', 'my', 'room', 'that', 'this', 'there', 'here', 'again', 'across', 'it']);
+const STOPWORDS = new Set(['the', 'a', 'an', 'to', 'at', 'on', 'in', 'into', 'of', 'from', 'up', 'out', 'around', 'away', 'over', 'back', 'past', 'by', 'for', 'me', 'my', 'room', 'that', 'this', 'there', 'here', 'again', 'across', 'it', 'with', 'using', 'via', 'along']);
 
 function leftoverNoun(text, nouns) {
   let t = text;
@@ -201,6 +222,11 @@ function extractTokens(clause, world) {
     const name = skillToks[0].slice(1);
     if (!cfg.skills[name]) return { bad: fizzle(`'/${name}' is not a rider I carry. The lectern lists the one I honor here.`) };
     skill = name;
+  }
+  // an @-less path fragment ('unlock-door.md', 'shelf/light.md') is a stumble,
+  // not a wish — hint at the syntax instead of worst-reading the leftovers
+  if (!pathId && /(?:^|\s)(?:[a-z0-9_-]+\/)?[a-z0-9_-]+\.md\b/.test(clean)) {
+    return { bad: fizzle(`Almost a path. Paths here start with '@' — the catalog writes them out in full.`) };
   }
   return { clean, skill, pathId };
 }
@@ -400,10 +426,11 @@ function interpretClause(clause, world, raw, carry) {
   const cfg = levelData(world);
   const tok = extractTokens(clause, world);
   if (tok.bad) return tok.bad;
-  if (!tok.clean && tok.skill) {
+  if (!tok.clean && tok.skill && tok.pathId) {
+    tok.clean = 'read'; // rider plus path and nothing else: the intent is the reading
+  } else if (!tok.clean && tok.skill) {
     return fizzle(`Rider attached to no wish. /${tok.skill} rides a command — put one under it.`);
-  }
-  if (!tok.clean && tok.pathId) {
+  } else if (!tok.clean && tok.pathId) {
     return fizzle(`A path, alone. Cited, admired, and not acted on. Give it a verb.`);
   }
   const lead = leadVerb(tok.clean);
@@ -411,6 +438,22 @@ function interpretClause(clause, world, raw, carry) {
     return fizzle(`I do a great many things, but '${tok.clean}' is not yet among them. Try 'help'. ${KNOWN_VERBS_LINE}`);
   }
   let { verb, cls, rest } = lead;
+
+  // 'use X to VERB Y' re-leads as that verb: the tool rides along as 'with'
+  // (or as a via, when the purpose is a move — 'use the plank to cross').
+  if (verb === 'use') {
+    const tv = rest.match(/^(.*?)\s*to ([a-z']+)(?:\s+(.+))?$/);
+    const tvCls = tv ? CLASS_OF[tv[2]] : null;
+    if (tv && tvCls && tvCls !== 'meta' || (tv && tvCls === 'meta' && INVOKE_RE.test(tv[2]))) {
+      const instr = tv[1].replace(/^the |^my |^a /, '').trim();
+      verb = tv[2];
+      cls = tvCls;
+      const tail = tv[3] ?? '';
+      if (!instr) rest = tail;
+      else rest = cls === 'move' ? `${tail} via the ${instr}` : `${tail} with ${instr}`;
+    }
+  }
+
   // level 3: reading aloud is the act, not the look — a token or a scroll noun
   // moves read-class verbs out of free-meta into the catalog's jurisdiction
   if (cfg.skills && INVOKE_RE.test(verb)
@@ -445,7 +488,7 @@ function interpretClause(clause, world, raw, carry) {
     }
   }
 
-  const { slots, stripped } = extractSlots(rest, world);
+  const { slots, stripped } = extractSlots(rest, world, cls);
   if (SHOUT_VERBS.includes(verb)) slots.distance = 'here';
   if (slots.requireDead) {
     if (!world.entities.gnoll) return fizzle('That precondition lives a floor above, and stays there.');
@@ -604,8 +647,9 @@ function interpretClause(clause, world, raw, carry) {
   if (candidates.length === 1) resolvedId = candidates[0];
   else if (candidates.length > 1) { resolvedId = worstChoice(world, candidates); ambiguous = true; }
 
-  // unknown noun (fair play: never lethal, for every verb class)
-  if (!primary && cls !== 'put') {
+  // unknown noun (fair play: never lethal, for every verb class); an exact
+  // path IS a referent, so its clause never fizzles for lacking a noun
+  if (!primary && cls !== 'put' && !tok.pathId) {
     const lone = leftoverNoun(stripped, nouns);
     if (lone) return fizzle(cfg.noSuchNoun(lone));
     if (cls === 'take') return fizzle('Take what? The room is short on unattended property.');

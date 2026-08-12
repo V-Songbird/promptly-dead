@@ -44,12 +44,12 @@ function entities1() {
     },
     'brass-key': {
       kind: 'key', name: 'the brass key', zone: 'entrance', heldBy: null, opens: 'right-cell',
-      aliases: ['brass key', 'key', 'yellow key', 'round key'],
+      aliases: ['brass key', 'key', 'keys', 'yellow key', 'round key'],
       examine: 'Yellow, round-bowed, hanging safely by the entrance. The same yellow as the round padlock on the right cell.',
     },
     'iron-key': {
       kind: 'key', name: 'the iron key', zone: 'midroom', heldBy: 'gnoll', opens: 'left-cell',
-      aliases: ['iron key', 'key', "key on the gnoll's belt", 'key on the belt',
+      aliases: ['iron key', 'key', 'keys', "key on the gnoll's belt", 'key on the belt',
         "gnoll's key", "key that opens the prisoner's cell", 'dark key', 'square key'],
       examine: 'Dark, square-bowed — the same dark square as the padlock on the left cell. It dangles from a belt that is, at present, occupied.',
     },
@@ -119,19 +119,19 @@ function entities2() {
     'golden-key': {
       kind: 'key', name: 'the golden key', zone: 'nearside', heldBy: null, opens: null,
       trapped: true, on: 'pedestal',
-      aliases: ['golden key', 'gold key', 'key', 'shiny key'],
+      aliases: ['golden key', 'gold key', 'key', 'keys', 'shiny key'],
       examine: 'Radiant, spotlit, resting on a dust ring worn by three hundred years of nobody daring. A skeletal hand reaches for it from under the pedestal.',
     },
     'board-key': {
       kind: 'key', name: 'the shelf key', zone: 'nearside', heldBy: null, opens: null,
       on: 'plank',
-      aliases: ['board key', 'shelf key', 'hook key', 'round key', 'rusty key', 'key'],
+      aliases: ['board key', 'shelf key', 'hook key', 'round key', 'rusty key', 'key', 'keys'],
       examine: 'Rust-brown and round-bowed, hanging comfortably on its hook. The hatch keyhole across the chasm is square. Hm.',
     },
     'warden-key': {
       kind: 'key', name: "the warden's key", zone: 'nearside', heldBy: null, opens: 'hatch',
       on: 'vault-skeleton', guarded: 'pedestal',
-      aliases: ["warden's key", 'warden key', 'wardens key', "skeleton's key", 'square key', 'rusty key', 'key', 'key in the dead hand', "dead man's key"],
+      aliases: ["warden's key", 'warden key', 'wardens key', "skeleton's key", 'square key', 'rusty key', 'key', 'keys', 'key in the dead hand', "dead man's key"],
       examine: "Rust-brown, square-bowed — the same square as the hatch's keyhole. It lies in the dead hand, an inch from the pedestal that killed its owner. The pedestal is hair-trigger; a grab that touches nothing else might live.",
     },
     'vault-skeleton': {
@@ -253,7 +253,7 @@ export const LEVELS = {
     },
     hazardTail: /\breach\b|\bcircle\b|\bmidroom\b|\bmiddle\b|\bgnoll\b|\bmonster\b|\bbeast\b|\beverything\b/,
     viaWords: [
-      { re: /\b(?:along|via|down|hugging|following|by way of|through) the west ?wall\b|\baround the (?:gnoll|monster|beast|reach|circle)\b/, via: 'westwall' },
+      { re: /\b(?:along|via|down|hugging|following|by way of|through) (?:the )?west ?wall\b|\baround (?:the )?(?:gnoll|monster|beast|reach|circle)\b/, via: 'westwall' },
     ],
     lootOrder: ['sword', 'brass-key', 'iron-key'],
     worstDirection: 'midroom',
@@ -284,8 +284,8 @@ export const LEVELS = {
     },
     hazardTail: /\bpedestal\b|\btrap\b|\bchest\b|\bmimic\b|\bbridge\b|\bgolden\b|\bbreathing\b|\bchasm\b|\beverything\b/,
     viaWords: [
-      { re: /\b(?:on|across|over|via|along) the plank\b/, via: 'plank' },
-      { re: /\b(?:by|via|across|over|on|along) the (?:rope )?bridge\b/, via: 'bridge' },
+      { re: /\b(?:on|across|over|via|along) (?:the )?plank\b/, via: 'plank' },
+      { re: /\b(?:by|via|across|over|on|along) (?:the )?(?:rope )?bridge\b/, via: 'bridge' },
     ],
     lootOrder: ['plank', 'board-key', 'warden-key', 'golden-key'],
     worstDirection: 'farside',
