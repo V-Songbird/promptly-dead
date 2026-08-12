@@ -1,11 +1,15 @@
 # Promptly Dead
 
-A one-level browser puzzle game that teaches prompt engineering through
+A two-level browser puzzle game that teaches prompt engineering through
 malicious compliance. You type commands to a hero in a dungeon; a genie
 executes the **worst interpretation that is still literally faithful** to
 your words. "Take the key" when two keys are visible? The genie picks the
 one on the living monster's belt. Winning requires genuinely precise
 commands — the same skill that makes prompts work on a real AI.
+
+Level 1, the Cell Block, teaches the basics. Level 2, the Vault of the
+Helpful Dead, takes the training wheels off: trust traps, false
+affordances, and a one-use resource — with every tell drawn in the scene.
 
 ## Status
 

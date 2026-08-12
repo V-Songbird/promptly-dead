@@ -11,7 +11,8 @@ const $ = (id) => document.getElementById(id);
 const input = $('command');
 const form = $('cmd');
 
-let world = newWorld();
+let world = newWorld(1);
+const TIERS = { replay: 3, card: 6, template: 9, mercy: 12 };
 const session = {
   deaths: 0, commands: 0, lessons: new Set(), ledger: [],
   history: [], histIdx: 0, draft: '', worstAnnounced: false, attempt: 1,
@@ -19,10 +20,11 @@ const session = {
 };
 let awaitingKey = null; // 'death' | 'victory' | null
 
-const INTRO = 'I am the genie in the walls, and your hero does exactly what you type — to the letter, and not a letter more. Where your words leave a choice, I make it, and I have terrible taste. Everything you need is already in view: two cells, two keys, one sword, and one large disagreement in the middle of the room. The key you need is on its belt. Speak plainly, speak completely, and Pip walks free.';
+const INTRO = 'I am the genie in the walls, and your hero does exactly what you type — to the letter, and not a letter more. Where your words leave a choice, I make it, and I have terrible taste. Everything you need is already in view: two cells, two keys, one sword, and one large disagreement in the middle of the room. Speak plainly, speak completely, and Pip walks free.';
+const INTRO_2 = "Deeper, then. The vault. One way out, several ways to stop mattering. The warden is dead, and delighted to help. Everything you need is drawn — and so is everything you don't.";
 
 function stats() {
-  $('stats').textContent = `Deaths ${session.deaths} · Commands ${session.commands} · Lessons ${session.lessons.size} of 7`;
+  $('stats').textContent = `Deaths ${session.deaths} · Commands ${session.commands} · Lessons ${session.lessons.size} of 8`;
 }
 
 // ── death card and the any-key retry ────────────────────────────────────────
@@ -49,7 +51,7 @@ function renderHints(cmd, it) {
   const hint = () => { const el = document.createElement('p'); el.className = 'hint'; box.appendChild(el); return el; };
   const L = it.lessonId ? LESSONS[it.lessonId] : null;
 
-  if (session.deaths >= 2) {
+  if (session.deaths >= TIERS.replay) {
     const el = hint();
     el.append("Let's read that back together. The wiggle room is underlined: ");
     if (it.flawSpan) {
@@ -63,17 +65,17 @@ function renderHints(cmd, it) {
       el.append(u);
     }
   }
-  if (session.deaths >= 4 && L) {
+  if (session.deaths >= TIERS.card && L) {
     const el = hint();
     const tag = document.createElement('span');
     tag.className = 'tag';
     tag.textContent = L.card;
     el.append(tag, ` — ${L.cardLine}`);
   }
-  if (session.deaths >= 6 && L) {
+  if (session.deaths >= TIERS.template && L) {
     hint().textContent = `Try a wish shaped like this: '${L.template}'. You supply the nouns. I supply the obedience.`;
   }
-  if (session.deaths >= 9) {
+  if (session.deaths >= TIERS.mercy) {
     hint().textContent = "You have paid enough tuition. Type 'genie, just tell me' and I will dictate this one step, word for word. The deaths still count. I'm keeping the deaths.";
   }
 }
@@ -91,7 +93,7 @@ function onDeath(cmd, it) {
 }
 
 function resetAfterDeath() {
-  world = newWorld(); // full reset, same frame
+  world = newWorld(world.level); // full reset of the current room, same frame
   render(world);
   $('deathcard').hidden = true;
   awaitingKey = null;
@@ -102,7 +104,26 @@ function resetAfterDeath() {
   input.select();
 }
 
-// ── victory ─────────────────────────────────────────────────────────────────
+// ── the level drop, and victory ─────────────────────────────────────────────
+
+function onRoomOneWin() {
+  awaitingKey = 'interstitial';
+  input.blur();
+  $('interstitial').hidden = false;
+}
+
+function enterVault() {
+  $('interstitial').hidden = true;
+  awaitingKey = null;
+  world = newWorld(2);
+  log('— the vault —', 'divider');
+  log(INTRO_2, 'genie');
+  log('Find the way out.', 'meta');
+  render(world);
+  stats();
+  input.value = '';
+  input.focus();
+}
 
 function onVictory() {
   awaitingKey = 'victory';
@@ -134,7 +155,7 @@ function onVictory() {
     if (repeats.length) line(`— Death${repeats.length > 1 ? 's' : ''} ${repeats.join(', ')} · tuition, repeated`);
   }
 
-  p(`Deaths: ${session.deaths} · Commands: ${session.commands} · Lessons: ${session.lessons.size} of 7`, 'said');
+  p(`Deaths: ${session.deaths} · Commands: ${session.commands} · Lessons: ${session.lessons.size} of 8`, 'said');
   if (session.commands === 1) {
     p('One wish. One perfect, paranoid, fully qualified wish. You have understood everything I stand against.');
   }
@@ -143,7 +164,7 @@ function onVictory() {
 }
 
 function freshRun() {
-  world = newWorld();
+  world = newWorld(1);
   session.deaths = 0; session.commands = 0; session.lessons.clear();
   session.ledger.length = 0; session.history.length = 0; session.histIdx = 0; session.draft = '';
   session.worstAnnounced = false; session.attempt = 1;
@@ -160,6 +181,13 @@ function freshRun() {
 // ── the mercy rung ──────────────────────────────────────────────────────────
 
 function nextStep(w) {
+  if (w.level === 2) {
+    if (!w.entities.chasm.bridged && !w.hero.holding.includes('plank')) return 'take the plank';
+    if (!w.hero.holding.includes('rusty-key') && w.entities['rusty-key'].heldBy !== 'gone' && w.hero.zone === 'nearside') return 'take the rusty key';
+    if (!w.entities.chasm.bridged) return 'lay the plank across the chasm';
+    if (w.hero.zone !== 'farside') return 'cross the chasm';
+    return 'open the hatch';
+  }
   if (w.entities.gnoll.alive && !w.hero.holding.includes('sword')) {
     // dictating a walk through the reach would be death by mercy
     return w.hero.zone === 'cells' ? 'go to the entrance along the west wall' : 'take the sword';
@@ -185,7 +213,7 @@ form.addEventListener('submit', async (e) => {
   input.value = '';
 
   if (/^genie,?\s*just tell me\W*$/i.test(cmd)) {
-    if (session.deaths >= 9) {
+    if (session.deaths >= TIERS.mercy) {
       const step = nextStep(world);
       log(`Fine. Type this, exactly: '${step}'. The deaths still count. I'm keeping the deaths.`, 'genie');
       input.value = step;
@@ -210,13 +238,19 @@ form.addEventListener('submit', async (e) => {
   for (const ev of res.events) log(ev.text, 'event');
 
   if (it.flaw && world.status !== 'won') {
-    log(`You never said ${it.flaw}. — Lesson: ${LESSONS[it.lessonId].title}`, 'lesson');
+    const line = it.flawKind === 'evidence'
+      ? `The scene already told you: ${it.flaw}. — Lesson: ${LESSONS[it.lessonId].title}`
+      : `You never said ${it.flaw}. — Lesson: ${LESSONS[it.lessonId].title}`;
+    log(line, 'lesson');
     if (it.lessonId) session.lessons.add(it.lessonId);
   }
   stats();
 
   if (world.status === 'dead') onDeath(cmd, it);
-  else if (world.status === 'won') onVictory();
+  else if (world.status === 'won') {
+    if (world.level === 1) onRoomOneWin();
+    else onVictory();
+  }
 });
 
 input.addEventListener('keydown', (e) => {
@@ -244,6 +278,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key.length > 1 && !['Enter', 'Escape', 'Tab'].includes(e.key)) return; // bare modifiers, F-keys, arrows
   if (e.key.length > 1 || e.key === ' ') e.preventDefault(); // only a typed letter may replace the prefill
   if (awaitingKey === 'death') resetAfterDeath(); // same-frame; a typed character replaces the selection
+  else if (awaitingKey === 'interstitial') enterVault();
   else freshRun();
 });
 
@@ -254,6 +289,7 @@ document.addEventListener('pointerdown', (e) => {
   if (e.target.closest('.card')) return;
   e.preventDefault(); // keep focus on the input the reset just selected
   if (awaitingKey === 'death') resetAfterDeath();
+  else if (awaitingKey === 'interstitial') enterVault();
   else freshRun();
 });
 
