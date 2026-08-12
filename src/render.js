@@ -171,12 +171,20 @@ function keyMesh(color, bow) {
   shaft.rotation.z = Math.PI / 2;
   add(g, new THREE.BoxGeometry(0.06, 0.16, 0.06), m, 0.44, -0.14, 0);
   add(g, new THREE.BoxGeometry(0.06, 0.12, 0.06), m, 0.55, -0.12, 0);
+  hitProxy(g, 0.5, 0.2, 0, 0);
   return g;
 }
 
 function shackle(parent, x, y, z) {
   const m = mat(0x8a8074);
   add(parent, new THREE.TorusGeometry(0.09, 0.03, 5, 8), m, x, y, z).rotation.x = Math.PI / 2;
+}
+
+// Invisible to the camera, solid to the raycaster: fat click targets for
+// thin things. Material invisibility never affects raycasting in three.
+const PROXY_MAT = new THREE.MeshBasicMaterial({ visible: false });
+function hitProxy(parent, r, x = 0, y = 0, z = 0) {
+  add(parent, new THREE.SphereGeometry(r, 6, 5), PROXY_MAT, x, y, z);
 }
 
 // One burst per rescue; Sir Reginald has earned it
@@ -383,6 +391,7 @@ function buildLevel1() {
   const roll = add(scroll, new THREE.CylinderGeometry(0.06, 0.06, 0.36, 7), parch, 0, 0.06, 0);
   roll.rotation.z = Math.PI / 2;
   add(scroll, new THREE.CylinderGeometry(0.045, 0.045, 0.12, 7), parch, 0.21, 0.05, 0.04).rotation.z = Math.PI / 2;
+  hitProxy(scroll, 0.35, 0, 0.08, 0);
   g.add(scroll);
   E.scroll = { g: scroll };
   pickable(scroll, 'scroll', 1, label('scroll', 1, scroll, 0, 0.32, 0));
@@ -409,6 +418,7 @@ function buildLevel1() {
   box(sword, 0.8, 0.05, 0.12, 0xc8cdd4, -0.1, 0, 0);
   box(sword, 0.05, 0.06, 0.3, 0x8a6a1c, 0.32, 0, 0);
   box(sword, 0.2, 0.05, 0.09, 0x8a6a1c, 0.44, 0, 0);
+  hitProxy(sword, 0.55, 0.1, 0, 0);
   g.add(sword);
   E.sword = { g: sword };
   pickable(sword, 'sword', 1, label('sword', 1, sword, 0, 0.5, 0, true));
@@ -484,6 +494,7 @@ function buildLevel2() {
   const dangling = box(bridge, 0.15, 0.04, 0.5, 0x6b5b45, CH0 + (CH1 - CH0) * 0.6, -0.35, sz(210));
   dangling.rotation.x = 1.2;
   cyl(bridge, 0.012, 0.012, 0.5, 0x7a6a4f, CH0 + 0.5, -0.15, sz(206));
+  add(bridge, new THREE.BoxGeometry(1.8, 0.6, 1.1), PROXY_MAT, (CH0 + CH1) / 2, 0.2, sz(202));
   g.add(bridge);
   E.bridge = { g: bridge };
   pickable(bridge, 'bridge', 2, label('rope bridge (frayed)', 2, g, (CH0 + CH1) / 2, 0.95, sz(176)));
@@ -529,7 +540,7 @@ function buildLevel2() {
   A.chestLid = lid;
   g.add(chest);
   E.chest = { g: chest };
-  pickable(chest, 'chest', 2, label('the chest (breathing)', 2, chest, 0, 1.25, 0, true));
+  pickable(chest, 'chest', 2, label('the chest', 2, chest, 0, 1.25, 0, true));
 
   // pedestal, dust ring, golden key, spotlight — the glamor is the warning
   const pedG = new THREE.Group();
@@ -585,8 +596,9 @@ function buildLevel2() {
   wardenKey.position.set(sx(262), 0.08, sz(221));
   wardenKey.rotation.set(Math.PI / 2, 0, 0.3);
   g.add(wardenKey);
-  E['warden-key'] = { g: wardenKey };
-  pickable(wardenKey, "warden's key", 2, null);
+  const wkL = label('a rusty key (dead hand)', 2, g, sx(262), 0.4, sz(221));
+  E['warden-key'] = { g: wardenKey, label: wkL };
+  pickable(wardenKey, "warden's key", 2, wkL);
 
   // the painted EXIT — literally flat against a wall of real depth
   const c = document.createElement('canvas');
@@ -610,7 +622,7 @@ function buildLevel2() {
   });
   const exit = add(g, new THREE.PlaneGeometry(1.7, 1.95), exitMat, sx(210), 1.05, -4.42);
   E['painted-exit'] = { g: exit, mat: exitMat };
-  pickable(exit, 'exit', 2, label('EXIT (painted on)', 2, g, sx(210), 0.15, sz(116)));
+  pickable(exit, 'exit', 2, label('EXIT (painted on)', 2, g, sx(210), 0.28, -4.3));
 
   // Warden Moth, chained; his shackle matches the skeleton's
   const warden = buildGhost(g);
@@ -789,15 +801,18 @@ function updateHover() {
     hovered = next;
     if (hovered?.el) hovered.el.classList.add('hover');
     canvas.style.cursor = hovered ? 'pointer' : 'default';
+    if (hovered) {
+      // ring at the bounding-box center: groups authored in absolute
+      // coordinates keep their origin at zero, which is nobody's middle
+      const bb = new THREE.Box3().setFromObject(hovered.root);
+      bb.getCenter(V);
+      hoverRing.position.set(V.x, 0.04, V.z);
+      const size = bb.getSize(new THREE.Vector3());
+      const s = Math.min(2.4, Math.max(0.7, Math.max(size.x, size.z) * 0.75));
+      hoverRing.scale.setScalar(s);
+    }
   }
-  if (hovered) {
-    const v = new THREE.Vector3();
-    hovered.root.getWorldPosition(v);
-    hoverRing.position.set(v.x, 0.04, v.z);
-    hoverRing.visible = true;
-  } else {
-    hoverRing.visible = false;
-  }
+  hoverRing.visible = !!hovered;
 }
 
 const V = new THREE.Vector3();

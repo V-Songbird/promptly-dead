@@ -129,8 +129,8 @@ function entities2() {
     'warden-key': {
       kind: 'key', name: "the warden's key", zone: 'nearside', heldBy: null, opens: 'hatch',
       on: 'vault-skeleton', guarded: 'pedestal',
-      aliases: ["warden's key", 'wardens key', "skeleton's key", 'square key', 'rusty key', 'key', 'key in the dead hand', "dead man's key"],
-      examine: "Rust-brown, square-bowed — the same square as the hatch's keyhole. It lies in the dead hand, inside the dust ring's shadow, an inch from the pedestal.",
+      aliases: ["warden's key", 'warden key', 'wardens key', "skeleton's key", 'square key', 'rusty key', 'key', 'key in the dead hand', "dead man's key"],
+      examine: "Rust-brown, square-bowed — the same square as the hatch's keyhole. It lies in the dead hand, an inch from the pedestal that killed its owner. The pedestal is hair-trigger; a grab that touches nothing else might live.",
     },
     'vault-skeleton': {
       kind: 'scenery', name: "the warden's skeleton", zone: 'nearside',
@@ -224,7 +224,7 @@ export const LEVELS = {
     look: (w) =>
       'A vault split by the chasm; a frayed rope bridge sags across it'
       + (w.entities.plank.placed ? ', and the oak shelf now lies across the gap' : '')
-      + '. Near you: a breathing chest; a spotlit golden key on a dust-ringed pedestal; beneath the pedestal, a shackled skeleton with a square-bowed rusty key in its dead hand; a bracketed oak shelf on the wall, wearing hooks and one round-bowed rusty key; and Warden Moth, translucent and chatty, chained by the painted EXIT. Across the chasm: a floor hatch, square keyhole, rust lock. The goal: find the way out.',
+      + '. Near you: a chest; a spotlit golden key on a dust-ringed pedestal; beneath the pedestal, a shackled skeleton with a square-bowed rusty key in its dead hand; a bracketed oak shelf on the wall, wearing hooks and one round-bowed rusty key; and Warden Moth, translucent and chatty, chained by the painted EXIT. Across the chasm: a floor hatch, square keyhole, rust lock. The goal: find the way out.',
     noSuchNoun: (lone) => `I see no ${lone}. The warden sees even less, and he has been here longer.`,
     fallbackFlaws: {
       bridge: { flaw: "'lay the plank across the chasm, then cross on it'", lessonId: 'constrain-the-path' },

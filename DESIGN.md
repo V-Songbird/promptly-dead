@@ -852,7 +852,7 @@ open the hatch` → WIN.
 
 | Fact | On-screen cue |
 |---|---|
-| The chest is alive | lid rises and falls (CSS breathing animation — load-bearing, do not cut); tooth glint at the seam |
+| The chest is alive | lid rises and falls (breathing animation — load-bearing, do not cut); tooth glint at the seam. The label and the room description stay silent about it (v2.3): the animation is the tell, and a free examine says the rest — looking is the lesson |
 | The golden key is a trap | pedestal dust ring; skeletal hand reaching from beneath; spotlight glamor |
 | The skeleton is the warden's | the same shackle on the skeleton's ankle and the ghost's |
 | The bridge is fatal | visible fray, missing slats, dangling strands over the gap |
