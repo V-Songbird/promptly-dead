@@ -1,0 +1,47 @@
+// render.js — full idempotent reconcile of the SVG scene from state, plus log().
+// render(world) twice = same DOM. No node creation in the scene; authored ids only.
+
+const $ = (id) => document.getElementById(id);
+
+// Hero anchor per zone (data beside its only consumer).
+const ZONE_XY = {
+  entrance: [400, 382],
+  westwall: [39, 260],
+  midroom: [452, 300],
+  cells: [400, 190],
+};
+
+export function render(world) {
+  const [x, y] = ZONE_XY[world.hero.zone];
+  $('e-hero').setAttribute('transform', `translate(${x} ${y})`);
+  $('e-hero').classList.toggle('dead', world.status === 'dead');
+  $('stage').classList.toggle('dead', world.status === 'dead');
+
+  $('e-gnoll').classList.toggle('dead', !world.entities.gnoll.alive);
+  $('reach').classList.toggle('gone', !world.entities.gnoll.alive);
+
+  for (const id of ['sword', 'brass-key', 'iron-key']) {
+    $(`e-${id}`).toggleAttribute('hidden', world.entities[id].heldBy === 'hero');
+  }
+
+  $('e-left-cell').classList.toggle('open', world.entities['left-cell'].open);
+  $('e-right-cell').classList.toggle('open', world.entities['right-cell'].open);
+  $('e-entrance-door').classList.toggle('open', world.entities['entrance-door'].open);
+  $('e-pip').classList.toggle('out', world.entities['left-cell'].open);
+  $('e-skeleton').classList.toggle('out', world.entities['right-cell'].open);
+
+  const names = world.hero.holding.map((id) => world.entities[id].name);
+  $('hands').textContent = `Holding: ${names.length ? names.join(', ') : 'nothing'}`;
+}
+
+/** Appends one entry to the #log list and scrolls it into view.
+ *  cls ∈ 'genie' | 'event' | 'lesson' | 'meta' | 'you' | 'divider' */
+export function log(text, cls = 'event') {
+  const ol = $('log');
+  const li = document.createElement('li');
+  li.className = cls;
+  li.textContent = text;
+  ol.appendChild(li);
+  while (ol.children.length > 80) ol.removeChild(ol.firstChild);
+  li.scrollIntoView({ block: 'nearest' });
+}

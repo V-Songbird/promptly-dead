@@ -4,9 +4,284 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Promptly Dead</title>
+  <style>
+    :root {
+      --bg: #14100e; --stone: #292019; --stone-2: #332822; --line: #4d3d31;
+      --ink: #e8ddc8; --dim: #a4937c; --genie: #e6b45a; --danger: #c0392b;
+      --brass: #e0b13e; --iron: #6a7280; --safe: #7da87b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--ink);
+      font: 16px/1.45 Georgia, 'Times New Roman', serif;
+      display: flex; justify-content: center; min-height: 100vh;
+    }
+    #game { width: min(860px, 100vw); padding: 10px 14px 24px; }
+    header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    h1 { font-size: 22px; margin: 6px 0; letter-spacing: 2px; font-variant: small-caps; }
+    #stats { color: var(--dim); font-size: 14px; white-space: nowrap; }
+    #stage { position: relative; }
+    #stage.dead svg { filter: grayscale(0.85) brightness(0.8); }
+    svg { width: 100%; height: auto; display: block; background: var(--stone); border: 2px solid var(--line); border-radius: 6px; }
+
+    .lbl { fill: var(--dim); font: 11px Georgia, serif; text-anchor: middle; }
+    .lbl.strong { fill: var(--ink); }
+    .floor { fill: var(--stone-2); }
+    #z-westwall { fill: #3d4a3a; opacity: 0.7; rx: 4; }
+    .cell-bg { fill: #1b1512; stroke: var(--line); }
+    .bars line { stroke: #8a8074; stroke-width: 3; stroke-linecap: round; }
+    .cell-door { transition: transform 0.3s; transform-box: fill-box; transform-origin: left center; }
+    .open .cell-door { transform: rotate(65deg); }
+    .lock-iron { fill: var(--iron); stroke: #2f333a; }
+    .lock-brass { fill: var(--brass); stroke: #8a6a1c; }
+    #reach circle { fill: #b03a2e; opacity: 0.16; stroke: #b03a2e; stroke-dasharray: 7 6; stroke-width: 2; }
+    #reach { transition: opacity 0.4s; }
+    #reach.gone { opacity: 0.22; }
+    #e-gnoll { transition: transform 0.5s; transform-box: fill-box; transform-origin: center; }
+    #e-gnoll.dead { transform: rotate(82deg) translate(6px, 10px); }
+    #e-hero { transition: transform 0.2s; }
+    #e-hero .eyes-dead { display: none; }
+    #e-hero.dead .eyes-dead { display: inline; }
+    #e-hero.dead .eyes-alive { display: none; }
+    #e-pip .arm { transform-box: fill-box; transform-origin: bottom left; animation: wave 1.6s ease-in-out infinite; }
+    @keyframes wave { 0%, 100% { transform: rotate(-18deg); } 50% { transform: rotate(28deg); } }
+    #e-pip.out { transform: translate(-34px, 42px); transition: transform 0.5s; }
+    #e-skeleton { transition: transform 0.4s; transform-box: fill-box; transform-origin: center bottom; }
+    #e-skeleton.out { transform: translate(-20px, 44px) rotate(78deg); }
+    #e-entrance-door rect.leaf { transition: transform 0.3s; transform-box: fill-box; transform-origin: left center; }
+    #e-entrance-door.open rect.leaf { transform: rotate(-55deg); }
+    [hidden] { display: none; }
+
+    #hands { color: var(--dim); margin: 8px 2px; font-style: italic; }
+    #log {
+      list-style: none; margin: 0 0 10px; padding: 10px 14px; max-height: 300px; overflow-y: auto;
+      border: 1px solid var(--line); border-radius: 6px; background: #191411;
+    }
+    #log li { margin: 4px 0; }
+    #log li.you { color: var(--dim); }
+    #log li.you::before { content: '> '; }
+    #log li.genie { color: var(--genie); font-style: italic; }
+    #log li.event { color: var(--ink); }
+    #log li.lesson {
+      color: var(--ink); border: 1px solid var(--genie); border-radius: 4px;
+      padding: 5px 9px; margin: 7px 0; background: #221a10;
+    }
+    #log li.meta { color: var(--dim); font-size: 14px; }
+    #log li.divider { color: var(--dim); text-align: center; letter-spacing: 2px; margin: 10px 0; }
+
+    #cmd { display: flex; gap: 8px; align-items: center; }
+    #cmd .prompt { color: var(--genie); font-weight: bold; }
+    #command {
+      flex: 1; background: #0f0c0a; color: var(--ink); border: 1px solid var(--line);
+      border-radius: 4px; padding: 9px 11px; font: 16px Georgia, serif;
+    }
+    #command:focus { outline: 2px solid var(--genie); }
+    .sr { position: absolute; left: -9999px; }
+
+    .overlay {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: rgba(10, 6, 4, 0.82); border-radius: 6px; padding: 18px; text-align: center;
+      animation: fadein 0.45s;
+    }
+    @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+    .overlay .card { max-width: 620px; }
+    .overlay h2 { font-variant: small-caps; letter-spacing: 3px; margin: 0 0 12px; }
+    #deathcard h2 { color: var(--danger); }
+    #victory h2 { color: var(--safe); }
+    .overlay p { margin: 7px 0; }
+    .overlay .said { color: var(--dim); }
+    .overlay .heard { color: var(--genie); font-style: italic; }
+    .overlay .heard u { text-decoration: underline wavy var(--danger); }
+    .overlay .lesson-line b { color: var(--genie); }
+    .overlay .hint {
+      border: 1px dashed var(--genie); border-radius: 4px; padding: 6px 10px; margin: 9px auto;
+      font-size: 14px; color: var(--ink); background: #221a10; max-width: 540px;
+    }
+    .overlay .hint .tag { color: var(--genie); font-weight: bold; letter-spacing: 1px; }
+    .overlay footer { margin-top: 14px; color: var(--dim); font-style: italic; }
+    .overlay .ledger { text-align: left; display: inline-block; margin: 4px 0; }
+    .overlay .ledger p { margin: 3px 0; font-size: 15px; }
+  </style>
 </head>
 <body>
-  <h1>Promptly Dead</h1>
-  <p>Under construction — the genie is stretching. See <code>DESIGN.md</code>.</p>
+  <main id="game">
+    <header>
+      <h1>Promptly Dead</h1>
+      <div id="stats" aria-live="polite">Deaths 0 · Commands 0 · Lessons 0 of 7</div>
+    </header>
+
+    <div id="stage">
+      <svg id="scene" viewBox="0 0 800 450" role="img" aria-label="The cell block: two cells with Pip and a skeleton, a gnoll mid-room with the iron key on its belt, a sword and brass key by the entrance, a clear west-wall strip.">
+        <rect class="floor" x="8" y="8" width="784" height="434" />
+
+        <!-- west wall: the visibly clear safe strip -->
+        <rect id="z-westwall" x="16" y="70" width="46" height="310" />
+        <text class="lbl" transform="translate(39 235) rotate(-90)">west wall — clear</text>
+
+        <!-- the gnoll's reach -->
+        <g id="reach">
+          <circle cx="410" cy="268" r="106" />
+          <!-- abandoned boots inside the circle -->
+          <g transform="translate(340 315)">
+            <path d="M0 0 l6 -14 l7 2 l-3 14 z" fill="#57493a" />
+            <path d="M14 2 l6 -14 l7 2 l-3 14 z" fill="#57493a" />
+          </g>
+          <text class="lbl" x="410" y="362">the gnoll's reach</text>
+        </g>
+
+        <!-- left cell: Pip, iron lock (dark, square) -->
+        <text class="lbl strong" x="180" y="20">left cell — iron lock</text>
+        <g id="e-left-cell">
+          <rect class="cell-bg" x="80" y="26" width="200" height="116" />
+          <g id="e-pip" transform="translate(168 70)">
+            <circle cx="0" cy="0" r="9" fill="#d9a066" />
+            <line x1="0" y1="9" x2="0" y2="40" stroke="#d9a066" stroke-width="4" />
+            <line x1="0" y1="18" x2="-14" y2="32" stroke="#d9a066" stroke-width="4" />
+            <line class="arm" x1="0" y1="16" x2="16" y2="-6" stroke="#d9a066" stroke-width="4" />
+            <line x1="0" y1="40" x2="-9" y2="58" stroke="#d9a066" stroke-width="4" />
+            <line x1="0" y1="40" x2="9" y2="58" stroke="#d9a066" stroke-width="4" />
+          </g>
+          <text class="lbl strong" x="180" y="137">Pip (waving)</text>
+          <g class="cell-door">
+            <g class="bars">
+              <line x1="90" y1="30" x2="90" y2="140" /><line x1="118" y1="30" x2="118" y2="140" />
+              <line x1="146" y1="30" x2="146" y2="140" /><line x1="174" y1="30" x2="174" y2="140" />
+              <line x1="202" y1="30" x2="202" y2="140" /><line x1="230" y1="30" x2="230" y2="140" />
+              <line x1="258" y1="30" x2="258" y2="140" />
+            </g>
+            <!-- iron padlock: dark, SQUARE -->
+            <g transform="translate(180 116)">
+              <rect class="lock-iron" x="-11" y="-4" width="22" height="20" rx="2" />
+              <path d="M-6 -4 v-6 a6 6 0 0 1 12 0 v6" fill="none" stroke="#2f333a" stroke-width="3" />
+            </g>
+          </g>
+        </g>
+
+        <!-- right cell: Sir Reginald, brass lock (yellow, round) -->
+        <text class="lbl strong" x="620" y="20">right cell — brass lock</text>
+        <g id="e-right-cell">
+          <rect class="cell-bg" x="520" y="26" width="200" height="116" />
+          <g id="e-skeleton" transform="translate(612 78)">
+            <circle cx="0" cy="0" r="8" fill="#ded6c2" />
+            <path d="M-8 -6 l8 -16 l8 16 z" fill="#c74a76" />
+            <circle cx="0" cy="-22" r="2.5" fill="#e8d75a" />
+            <line x1="0" y1="8" x2="0" y2="34" stroke="#ded6c2" stroke-width="3" />
+            <line x1="-11" y1="16" x2="11" y2="16" stroke="#ded6c2" stroke-width="3" />
+            <line x1="-9" y1="22" x2="9" y2="22" stroke="#ded6c2" stroke-width="2" />
+            <line x1="0" y1="34" x2="-8" y2="52" stroke="#ded6c2" stroke-width="3" />
+            <line x1="0" y1="34" x2="8" y2="52" stroke="#ded6c2" stroke-width="3" />
+          </g>
+          <text class="lbl strong" x="620" y="137">Sir Reginald (party hat)</text>
+          <g class="cell-door">
+            <g class="bars">
+              <line x1="530" y1="30" x2="530" y2="140" /><line x1="558" y1="30" x2="558" y2="140" />
+              <line x1="586" y1="30" x2="586" y2="140" /><line x1="614" y1="30" x2="614" y2="140" />
+              <line x1="642" y1="30" x2="642" y2="140" /><line x1="670" y1="30" x2="670" y2="140" />
+              <line x1="698" y1="30" x2="698" y2="140" />
+            </g>
+            <!-- brass padlock: yellow, ROUND -->
+            <g transform="translate(620 118)">
+              <circle class="lock-brass" cx="0" cy="6" r="11" />
+              <path d="M-6 -2 v-4 a6 6 0 0 1 12 0 v4" fill="none" stroke="#8a6a1c" stroke-width="3" />
+            </g>
+          </g>
+        </g>
+        <text class="lbl" x="620" y="160">scroll: “I also said ‘the key.’”</text>
+
+        <!-- the gnoll, iron key dangling from its belt -->
+        <g id="e-gnoll">
+          <ellipse cx="410" cy="268" rx="30" ry="38" fill="#6b4d33" />
+          <circle cx="410" cy="222" r="17" fill="#7a5a3c" />
+          <path d="M396 212 l-7 -13 l11 6 z" fill="#7a5a3c" />
+          <path d="M424 212 l7 -13 l-11 6 z" fill="#7a5a3c" />
+          <circle cx="404" cy="219" r="2.6" fill="#f4e04d" />
+          <circle cx="416" cy="219" r="2.6" fill="#f4e04d" />
+          <path d="M400 231 l5 5 l5 -5 l5 5 l5 -5" stroke="#ded6c2" stroke-width="2" fill="none" />
+          <line x1="384" y1="290" x2="436" y2="290" stroke="#3c2b1c" stroke-width="5" />
+        </g>
+        <text class="lbl strong" x="410" y="205">the gnoll</text>
+
+        <!-- iron key: dark, SQUARE bow, on the belt -->
+        <g id="e-iron-key" transform="translate(438 292)">
+          <rect x="-5" y="-5" width="10" height="10" fill="none" stroke="#9aa3b2" stroke-width="3" />
+          <line x1="5" y1="0" x2="16" y2="0" stroke="#9aa3b2" stroke-width="3" />
+          <line x1="12" y1="0" x2="12" y2="5" stroke="#9aa3b2" stroke-width="3" />
+          <line x1="16" y1="0" x2="16" y2="5" stroke="#9aa3b2" stroke-width="3" />
+        </g>
+        <text class="lbl strong" x="472" y="310">iron key</text>
+
+        <!-- sword on a lit rack by the entrance -->
+        <g id="e-sword" transform="translate(120 396)">
+          <rect x="-24" y="6" width="70" height="6" fill="#57493a" />
+          <line x1="0" y1="4" x2="34" y2="4" stroke="#c8cdd4" stroke-width="4" />
+          <line x1="34" y1="4" x2="42" y2="4" stroke="#8a6a1c" stroke-width="6" />
+          <line x1="33" y1="-4" x2="33" y2="12" stroke="#8a6a1c" stroke-width="3" />
+        </g>
+        <text class="lbl strong" x="130" y="428">sword</text>
+
+        <!-- brass key on a wall hook by the entrance: yellow, ROUND bow -->
+        <g id="e-brass-key" transform="translate(636 394)">
+          <circle cx="0" cy="0" r="6" fill="none" stroke="#e0b13e" stroke-width="3" />
+          <line x1="6" y1="0" x2="18" y2="0" stroke="#e0b13e" stroke-width="3" />
+          <line x1="13" y1="0" x2="13" y2="5" stroke="#e0b13e" stroke-width="3" />
+          <line x1="18" y1="0" x2="18" y2="5" stroke="#e0b13e" stroke-width="3" />
+        </g>
+        <text class="lbl strong" x="648" y="424">brass key</text>
+
+        <!-- entrance door, closed, south -->
+        <g id="e-entrance-door">
+          <rect class="leaf" x="360" y="432" width="90" height="12" fill="#57493a" stroke="#3c2b1c" />
+        </g>
+        <text class="lbl" x="405" y="428">entrance door (closed)</text>
+
+        <!-- the hero -->
+        <g id="e-hero" transform="translate(400 382)">
+          <circle cx="0" cy="-26" r="10" fill="#c9b458" />
+          <g class="eyes-alive">
+            <circle cx="-3.5" cy="-28" r="1.6" fill="#14100e" />
+            <circle cx="3.5" cy="-28" r="1.6" fill="#14100e" />
+          </g>
+          <g class="eyes-dead" stroke="#14100e" stroke-width="1.6">
+            <line x1="-6" y1="-31" x2="-1" y2="-26" /><line x1="-1" y1="-31" x2="-6" y2="-26" />
+            <line x1="1" y1="-31" x2="6" y2="-26" /><line x1="6" y1="-31" x2="1" y2="-26" />
+          </g>
+          <line x1="0" y1="-16" x2="0" y2="10" stroke="#c9b458" stroke-width="5" />
+          <line x1="0" y1="-8" x2="-13" y2="4" stroke="#c9b458" stroke-width="4" />
+          <line x1="0" y1="-8" x2="13" y2="4" stroke="#c9b458" stroke-width="4" />
+          <line x1="0" y1="10" x2="-9" y2="28" stroke="#c9b458" stroke-width="4" />
+          <line x1="0" y1="10" x2="9" y2="28" stroke="#c9b458" stroke-width="4" />
+        </g>
+      </svg>
+
+      <div id="deathcard" class="overlay" hidden>
+        <div class="card">
+          <h2>Promptly Dead</h2>
+          <div id="dc-lines"></div>
+          <div id="dc-hints"></div>
+          <footer>any key, hero.</footer>
+        </div>
+      </div>
+
+      <div id="victory" class="overlay" hidden>
+        <div class="card">
+          <h2>Pip is free.</h2>
+          <div id="v-body"></div>
+          <footer>any key starts a fresh run.</footer>
+        </div>
+      </div>
+    </div>
+
+    <p id="hands">Holding: nothing</p>
+
+    <ol id="log" aria-live="polite"></ol>
+
+    <form id="cmd" autocomplete="off">
+      <span class="prompt" aria-hidden="true">&gt;</span>
+      <label class="sr" for="command">Your command to the hero</label>
+      <input id="command" name="command" autofocus spellcheck="false"
+        placeholder="speak plainly, speak completely" />
+    </form>
+  </main>
+  <script type="module" src="src/main.js"></script>
 </body>
 </html>
