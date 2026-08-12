@@ -19,49 +19,73 @@ function deepFreeze(value) {
 
 // Tracker rows are intentionally small and loopable. K/H/S are kick, hat and
 // snare; W is filtered wind; P is a page-like noise tick.
+//
+// Each row is sixteen eighth notes, so one loop is two bars of 4/4:
+//
+//   step  0  1  2  3  4  5  6  7 | 8  9 10 11 12 13 14 15
+//   beat  1  &  2  &  3  &  4  & | 1  &  2  &  3  &  4  &
+//
+// Every room keeps the key and voices it was authored with, and plays them on a
+// backbeat: snare on steps 2/6/10/14, kick on the downbeats plus one pushed
+// off-beat, and a fill on the last two steps so the loop turns over instead of
+// restarting flat. Percussion is split into two lanes because a single lane can
+// only sound one token per step, which forced hats to steal kick and snare
+// slots. Bass now lands with the kick and the leads are short repeated hooks
+// (statement in bar one, answer in bar two) rather than drifting figures. Gates
+// are under 1 so notes stop before the next step and the pulse stays audible.
 export const ROOM_THEMES = deepFreeze({
   1: {
-    id: 'cell-block', bpm: 72, stepsPerBeat: 2, steps: 16,
+    id: 'cell-block', bpm: 84, stepsPerBeat: 2, steps: 16,
     tracks: [
-      { voice: 'triangle', gain: 0.34, gate: 1.55,
-        pattern: pattern('C2 - - - C2 - G1 - Ab1 - - - G1 - Bb1 -') },
-      { voice: 'square', gain: 0.18, gate: 0.72,
-        pattern: pattern('- - G3 - - Eb3 - - - - F3 - - D3 - -') },
-      { voice: 'noise', gain: 0.16, gate: 1,
-        pattern: pattern('K - H - K - H - K - H - K S H -') },
+      { voice: 'triangle', gain: 0.30, gate: 0.95,
+        pattern: pattern('C2 - - C2 - Eb2 G1 - C2 - - Bb1 Ab1 - G1 -') },
+      { voice: 'square', gain: 0.17, gate: 0.80,
+        pattern: pattern('- - G3 Bb3 C4 - Bb3 G3 - - C4 Eb4 D4 - C4 -') },
+      { voice: 'noise', gain: 0.17, gate: 1,
+        pattern: pattern('K - S - K K S - K - S - K - S S') },
+      { voice: 'noise', gain: 0.075, gate: 1,
+        pattern: pattern('- H - H - H - H - H - H - H H H') },
     ],
   },
   2: {
-    id: 'helpful-dead-vault', bpm: 82, stepsPerBeat: 2, steps: 16,
+    id: 'helpful-dead-vault', bpm: 88, stepsPerBeat: 2, steps: 16,
     tracks: [
-      { voice: 'sawtooth', gain: 0.22, gate: 1.25,
-        pattern: pattern('D2 - - A1 - - C2 - D2 - - A1 - C2 - -') },
-      { voice: 'square', gain: 0.15, gate: 0.62,
-        pattern: pattern('- A3 - - F3 - - - - C4 - - A3 - G3 -') },
-      { voice: 'noise', gain: 0.13, gate: 1,
-        pattern: pattern('W - H - - H S - W - H - - H S -') },
+      { voice: 'sawtooth', gain: 0.20, gate: 0.90,
+        pattern: pattern('D2 - - D2 F2 - A1 - D2 - - C2 Bb1 - A1 -') },
+      { voice: 'square', gain: 0.15, gate: 0.75,
+        pattern: pattern('- - A3 D4 F4 - E4 D4 - - A3 C4 D4 - F4 -') },
+      { voice: 'noise', gain: 0.15, gate: 1,
+        pattern: pattern('K - S - K - S K K - S - K K S -') },
+      // The vault keeps its wind, now as one sweep across the turnaround.
+      { voice: 'noise', gain: 0.07, gate: 1,
+        pattern: pattern('H - H H - H - H H - H H - H - W') },
     ],
   },
   3: {
-    id: 'the-stacks', bpm: 64, stepsPerBeat: 2, steps: 16,
+    id: 'the-stacks', bpm: 76, stepsPerBeat: 2, steps: 16,
     tracks: [
-      { voice: 'triangle', gain: 0.29, gate: 1.7,
-        pattern: pattern('A1 - E2 - A1 - C2 - G1 - D2 - E2 - - -') },
-      { voice: 'square', gain: 0.14, gate: 0.68,
-        pattern: pattern('E4 - - B3 - - C4 - D4 - - B3 - - G3 -') },
-      { voice: 'noise', gain: 0.11, gate: 1,
-        pattern: pattern('- P - - - P - S - P - - - P S -') },
+      { voice: 'triangle', gain: 0.27, gate: 1.05,
+        pattern: pattern('A1 - - A1 C2 - E2 - G1 - - G1 B1 - E2 -') },
+      { voice: 'square', gain: 0.13, gate: 0.70,
+        pattern: pattern('- - E4 G4 A4 - G4 E4 - - D4 E4 G4 - D4 -') },
+      { voice: 'noise', gain: 0.12, gate: 1,
+        pattern: pattern('K - S - - K S - K - S - K - S S') },
+      // Page ticks carry the shuffle here, so the library reads as a shaker.
+      { voice: 'noise', gain: 0.075, gate: 1,
+        pattern: pattern('P - P P - P - P P - P P - P P -') },
     ],
   },
   4: {
-    id: 'gallery-of-precedents', bpm: 76, stepsPerBeat: 2, steps: 16,
+    id: 'gallery-of-precedents', bpm: 90, stepsPerBeat: 2, steps: 16,
     tracks: [
-      { voice: 'square', gain: 0.20, gate: 1.35,
-        pattern: pattern('F2 - C3 - F2 - Ab2 - Eb2 - Bb2 - C3 - - -') },
-      { voice: 'triangle', gain: 0.17, gate: 0.76,
-        pattern: pattern('- C4 - Ab3 - - C4 - - Eb4 - C4 - Bb3 - -') },
-      { voice: 'noise', gain: 0.11, gate: 1,
-        pattern: pattern('K - H P - H S - K - H P - H S -') },
+      { voice: 'square', gain: 0.19, gate: 0.90,
+        pattern: pattern('F2 - - F2 Ab2 - C3 - Db3 - - C3 Bb2 - F2 -') },
+      { voice: 'triangle', gain: 0.16, gate: 0.72,
+        pattern: pattern('- - C4 Eb4 F4 - Eb4 C4 - - Ab4 G4 F4 - C4 -') },
+      { voice: 'noise', gain: 0.13, gate: 1,
+        pattern: pattern('K - S - K K S - K - S K K - S S') },
+      { voice: 'noise', gain: 0.07, gate: 1,
+        pattern: pattern('H - H H P H - H H - H H P H H -') },
     ],
   },
 });

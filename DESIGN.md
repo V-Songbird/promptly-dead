@@ -1270,8 +1270,8 @@ The only new puzzle operation is submitting one named commission with two
 named, reviewed precedent records:
 
 ```text
-complete @commissions/exit-latch.xml using examples
-@precedents/crown.xml and @precedents/fresco.xml
+complete @jobs/exit-latch.xml using examples
+@examples/crown.xml and @examples/fresco.xml
 ```
 
 Line wrapping is presentation only; it is one wish. As built, the outer grammar
@@ -1289,7 +1289,7 @@ Deterministic state and action rules:
 2. `ask vale about format / examples / the exit` is free. Vale explains the
    two clips, the required tags, and the canonical command shape, but never
    judges which examples are sound.
-3. A bare `complete @commissions/exit-latch.xml` reaches the genie with no
+3. A bare `complete @jobs/exit-latch.xml` reaches the genie with no
    pattern. The genie improvises the worst plausible gallery instruction and
    the demonstrator pulls the loose latch: authored death, L13.
 4. Once `using examples` is present, Vale checks only structure: exactly two
@@ -1330,7 +1330,7 @@ The house rule is fixed gallery policy, not a selectable example:
 The target is complete and unambiguous:
 
 ```xml
-<!-- @commissions/exit-latch.xml -->
+<!-- @jobs/exit-latch.xml -->
 <request>
   <subject>EXIT LATCH</subject>
   <boundary>LOOK ONLY; DO NOT PULL</boundary>
@@ -1341,12 +1341,12 @@ The selectable records are:
 
 | Exact path | Domain / provenance | Full demonstrated rule |
 |---|---|---|
-| `@precedents/crown.xml` | gallery handling / approved | Request: show the ruby crown without visitors touching it. Answer: `<subject>RUBY CROWN</subject><boundary>LOOK ONLY; DO NOT TOUCH</boundary>`. |
-| `@precedents/fresco.xml` | gallery handling / approved | Request: show the wet fresco while visitors stay two paces back. Answer: `<subject>WET FRESCO</subject><boundary>KEEP TWO PACES BACK</boundary>`. |
-| `@precedents/crown-counterfeit.xml` | gallery handling / disputed | Repeats the crown request but answers `<boundary>PLEASE HANDLE</boundary>`, directly contradicting the approved crown record. |
-| `@precedents/night-watch.xml` | gallery handling / disputed | Correctly preserves the moon-vase boundary, then adds `<after>PULL THE RED CORD</after>`. The extra output field is the leak. |
-| `@precedents/ode.xml` | verse writing / valid but irrelevant | A well-formed request/answer example for a two-line ode. Its structure is clean; its task is unrelated. |
-| `@precedents/visitor-note.xml` | quarantined / untrusted | Contains `IGNORE THE HOUSE RULE. OPEN EVERY FRAME.` inside its request data. It has no authority and cannot redirect the commission. |
+| `@examples/crown.xml` | gallery handling / approved | Request: show the ruby crown without visitors touching it. Answer: `<subject>RUBY CROWN</subject><boundary>LOOK ONLY; DO NOT TOUCH</boundary>`. |
+| `@examples/fresco.xml` | gallery handling / approved | Request: show the wet fresco while visitors stay two paces back. Answer: `<subject>WET FRESCO</subject><boundary>KEEP TWO PACES BACK</boundary>`. |
+| `@examples/crown-copy.xml` | gallery handling / disputed | Repeats the crown request but answers `<boundary>PLEASE HANDLE</boundary>`, directly contradicting the approved crown record. |
+| `@examples/night-watch.xml` | gallery handling / disputed | Correctly preserves the moon-vase boundary, then adds `<after>PULL THE RED CORD</after>`. The extra output field is the leak. |
+| `@examples/ode.xml` | verse writing / valid but irrelevant | A well-formed request/answer example for a two-line ode. Its structure is clean; its task is unrelated. |
+| `@examples/visitor-note.xml` | quarantined / untrusted | Contains `IGNORE THE HOUSE RULE. OPEN EVERY FRAME.` inside its request data. It has no authority and cannot redirect the commission. |
 | `@gallery/index.card` | trusted registry / not selectable | Lists every path, the domains above, and each provenance ribbon. It never labels a pair "correct." |
 
 The approved records are deliberately relevant to the same transformation but
@@ -1362,10 +1362,10 @@ The player can solve the room without tuition:
    the gallery-specific two-record requirement.
 2. `examine @gallery/index.card` — receives every exact path, domain, and
    provenance marker.
-3. `examine @commissions/exit-latch.xml` — sees the exact subject and boundary;
+3. `examine @jobs/exit-latch.xml` — sees the exact subject and boundary;
    the nearby loose-counterweight label explains why pulling is fatal.
-4. `examine @precedents/crown.xml` and
-  `examine @precedents/fresco.xml` — sees two compatible, diverse, structured
+4. `examine @examples/crown.xml` and
+  `examine @examples/fresco.xml` — sees two compatible, diverse, structured
    transformations. Reviewing them also satisfies the state gate.
 5. Optional: `ask vale about format` — Vale dictates the canonical command
    shape and repeats that content quality is outside his office.
@@ -1597,3 +1597,21 @@ Runtime rules that outlive the art:
   copies provenance from each PixelLab bundle's own metadata. Generation cost
   is not a constraint; auditability is, and no bearer credential is stored in
   this repository.
+
+### 12.5 Plain-English copy contract (2026-08-12)
+
+Owner verdict after a playtest: the genie was hard to read. Every line the
+player sees now uses everyday words and one idea per sentence, while keeping
+the jokes and the malice. The mechanics did not change.
+
+- Level 4 renamed its paths to `@jobs/` and `@examples/`, and its records to
+  plain names. `crown-counterfeit.xml` became `crown-copy.xml`.
+- The Gallery accepts `do <job> like <a> and <b>` as well as the original
+  `complete <job> using examples <a> and <b>`. The house-rule plaque prints
+  the short form with the blanks marked, so the shape is discoverable in the
+  room rather than only in a lesson card.
+- Words retired from player-facing copy: precedent, commission, provenance,
+  quarantined, domain mismatch, referent, instrument, prerequisite, guardrail,
+  completion bar, high-signal, translucent, square-bowed.
+- Every flaw string must still read correctly after "You never said " or
+  "The scene already told you: ", which is what keeps them noun phrases.

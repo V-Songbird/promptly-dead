@@ -29,9 +29,9 @@ test('autocomplete exposes all matching level handles without fuzzy ranking', ()
   assert.deepEqual(completionCandidates(world, '@shelf/un'), ['@shelf/unlock-door.md']);
   assert.deepEqual(completionCandidates(world, '@shelf/').slice().sort(), completionCandidates(world, '@shelf/'));
   assert.deepEqual(completionCandidates(newWorld(1), '@'), []);
-  assert.deepEqual(completionCandidates(newWorld(4), '@precedents/c'), [
-    '@precedents/crown-counterfeit.xml',
-    '@precedents/crown.xml',
+  assert.deepEqual(completionCandidates(newWorld(4), '@examples/c'), [
+    '@examples/crown-copy.xml',
+    '@examples/crown.xml',
   ]);
 });
 
@@ -139,7 +139,7 @@ test('saved plan belongs to exactly the declared current room', () => {
 });
 
 test('room reconstruction excludes transient scene state from a winning artifact', () => {
-  const complete = 'complete @commissions/exit-latch.xml using examples @precedents/crown.xml and @precedents/fresco.xml';
+  const complete = 'complete @jobs/exit-latch.xml using examples @examples/crown.xml and @examples/fresco.xml';
   const replay = reconstructRoomPlan(4, [
     { text: complete, status: 'idle', level: null },
   ], 0);
@@ -152,10 +152,10 @@ test('room reconstruction excludes transient scene state from a winning artifact
 });
 
 test('Gallery review rows reconstruct stamps and make the archived plan reproducible', () => {
-  const complete = 'complete @commissions/exit-latch.xml using examples @precedents/crown.xml and @precedents/fresco.xml';
+  const complete = 'complete @jobs/exit-latch.xml using examples @examples/crown.xml and @examples/fresco.xml';
   const steps = [
-    { text: 'examine @precedents/crown.xml', status: 'done', level: 4 },
-    { text: 'examine @precedents/fresco.xml', status: 'done', level: 4 },
+    { text: 'examine @examples/crown.xml', status: 'done', level: 4 },
+    { text: 'examine @examples/fresco.xml', status: 'done', level: 4 },
     { text: complete, status: 'idle', level: null },
   ];
   const replay = reconstructRoomPlan(4, steps, 2);

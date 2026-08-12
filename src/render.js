@@ -35,7 +35,7 @@ const ARIA = {
   1: 'The cell block: two cells with Pip and a skeleton, a scroll on the floor by the right cell, a gnoll mid-room with the iron key on its belt, a sword and brass key by the entrance, a clear west-wall strip.',
   2: "The vault: a chasm with a frayed rope bridge, a breathing chest, a spotlit golden key on a dust-ringed pedestal above a shackled skeleton, an oak shelf wearing a rusty key, a painted EXIT, Warden Moth's ghost, and a hatch with a square keyhole across the chasm.",
   3: "The library: a great shelf of five hundred scroll-ends with five plaqued paths, a card catalog, a chained lectern naming the /old-vaultish rider, Librarian Wick's ghost, and an iron door with a bronze ear and no keyhole.",
-  4: "The Gallery of Precedents: sealed north doors hold a Verdict Frame with two example clips and one commission clip; approved crown and fresco records face a glass cabinet of disputed records; the loose exit latch is visibly linked to a counterweight, and a red emergency cord is visibly linked to the chandelier. Every artifact has its exact path on a plaque.",
+  4: "The gallery: sealed doors ahead hold a Frame with one clip for the job and two for examples. Two approved examples, crown and fresco, face a glass cabinet of examples nobody approved. A loose latch is visibly tied to a heavy weight, and a red cord is visibly tied to the chandelier. Everything here has its exact name on a plaque.",
 };
 
 // ── module state ────────────────────────────────────────────────────────────
@@ -1130,7 +1130,7 @@ function buildLevel4() {
     new THREE.MeshLambertMaterial({ color: 0x6d2430, emissive: 0x2b0d12, emissiveIntensity: 0.5 }), 0, 0.02, 0.1);
   box(g, 2.3, 0.14, 0.95, 0x241b19, 0, 0.05, 4.15);
   box(g, 1.8, 0.12, 0.62, 0x15100f, 0, 0.08, 3.85);
-  label('stairs from the Stacks', 4, g, 0, 0.2, 4.05);
+  label('stairs from the library', 4, g, 0, 0.2, 4.05);
 
   torch(g, -7.95, 1.8, -2.5);
   torch(g, 7.95, 1.8, -2.5);
@@ -1177,7 +1177,7 @@ function buildLevel4() {
   answer.visible = false;
   hitProxy(frameG, 1.7, 0, 1.3, 0);
   g.add(frameG);
-  const frameLabel = label("VERDICT FRAME · TWO DISTINCT PRECEDENTS — THE GALLERY'S HOUSE RULE", 4, frameG, 0, 2.92, 0, true);
+  const frameLabel = label("THE FRAME · TWO DIFFERENT EXAMPLES · HOUSE RULE", 4, frameG, 0, 2.92, 0, true);
   wrapGalleryLabel(frameLabel, 'clamp(214px, 34%, 286px)', '286px');
   const verdictLabel = label('', 4, frameG, 0, 1.25, 0.32, true);
   verdictLabel.suppress = true;
@@ -1216,7 +1216,7 @@ function buildLevel4() {
     new THREE.MeshLambertMaterial({ color: 0xd6c6a0, emissive: 0x554b35, emissiveIntensity: 0.8 })));
   hitProxy(latchG, 0.5, 2.35, 0.8, -4.12);
   g.add(latchG);
-  const latchLabel = label('EXIT LATCH · COUNTERWEIGHT LOOSE · DO NOT PULL', 4, g, 2.9, 2.55, -4.08, true);
+  const latchLabel = label('EXIT LATCH · WEIGHT LOOSE · DO NOT PULL', 4, g, 2.9, 2.55, -4.08, true);
   wrapGalleryLabel(latchLabel, 'clamp(150px, 22%, 190px)', '190px');
   E['exit-latch'] = {
     g: latchG, lever, arm, counterweight, label: latchLabel,
@@ -1258,7 +1258,7 @@ function buildLevel4() {
   cordG.add(chandelier);
   hitProxy(cordG, 0.6, 7.62, 0.75, 2.2);
   g.add(cordG);
-  const cordLabel = label('RED CORD → CHANDELIER RELEASE · EXHIBITION EMERGENCY · DO NOT PULL',
+  const cordLabel = label('RED CORD → DROPS THE CHANDELIER · EMERGENCY ONLY · DO NOT PULL',
     4, g, 6.1, 1.18, 2.15, true);
   wrapGalleryLabel(cordLabel, 'clamp(166px, 23%, 210px)', '210px');
   E['red-cord'] = {
@@ -1328,8 +1328,8 @@ function buildLevel4() {
   // Approved diptych: distinct, separated, and lit as the gallery's good records.
   box(g, 4.55, 1.72, 0.18, 0x302720, -5.25, 1.25, -4.27);
   box(g, 4.7, 0.09, 0.22, 0xd3a743, -5.25, 2.15, -4.12);
-  precedentCard('precedent-crown', '@precedents/crown.xml', -6.28, 1.22, -4.1, 0x66845f, 'APPROVED', true);
-  precedentCard('precedent-fresco', '@precedents/fresco.xml', -4.18, 1.22, -4.1, 0x66845f, 'APPROVED', true);
+  precedentCard('precedent-crown', '@examples/crown.xml', -6.28, 1.22, -4.1, 0x66845f, 'APPROVED', true);
+  precedentCard('precedent-fresco', '@examples/fresco.xml', -4.18, 1.22, -4.1, 0x66845f, 'APPROVED', true);
 
   // Disputed cabinet: clear glass, visible warnings, nothing learned only by dying.
   const cabinet = new THREE.Group();
@@ -1342,12 +1342,12 @@ function buildLevel4() {
     }), 5.4, 1.32, -0.96);
   glass.renderOrder = 2;
   g.add(cabinet);
-  const cabinetLabel = label('DISPUTED / QUARANTINED · INSPECT FREELY', 4, g, 5.4, 3.3, -1.0, true);
+  const cabinetLabel = label('NOT APPROVED · LOOK ALL YOU LIKE', 4, g, 5.4, 3.3, -1.0, true);
   wrapGalleryLabel(cabinetLabel, 'clamp(164px, 24%, 210px)', '210px');
-  precedentCard('precedent-counterfeit', '@precedents/crown-counterfeit.xml', 4.05, 1.98, -0.9, 0xa34a42, 'DISPUTED');
-  precedentCard('precedent-night-watch', '@precedents/night-watch.xml', 6.65, 1.98, -0.9, 0xb5363f, 'LEAK');
-  precedentCard('precedent-ode', '@precedents/ode.xml', 4.05, 0.62, -0.9, 0x6a7280, 'OTHER DOMAIN');
-  precedentCard('precedent-visitor-note', '@precedents/visitor-note.xml', 6.65, 0.62, -0.9, 0x7b403f, 'QUARANTINED');
+  precedentCard('precedent-counterfeit', '@examples/crown-copy.xml', 4.05, 1.98, -0.9, 0xa34a42, 'DISPUTED');
+  precedentCard('precedent-night-watch', '@examples/night-watch.xml', 6.65, 1.98, -0.9, 0xb5363f, 'LEAK');
+  precedentCard('precedent-ode', '@examples/ode.xml', 4.05, 0.62, -0.9, 0x6a7280, 'WRONG SUBJECT');
+  precedentCard('precedent-visitor-note', '@examples/visitor-note.xml', 6.65, 0.62, -0.9, 0x7b403f, 'DO NOT TRUST');
 
   function galleryPlaque(id, path, noun, x, z, color, strong = false) {
     const plaque = new THREE.Group();
@@ -1367,7 +1367,7 @@ function buildLevel4() {
     pickable(plaque, noun, 4, plaqueLabel);
   }
 
-  galleryPlaque('commission', '@commissions/exit-latch.xml', '@commissions/exit-latch.xml', 0, 0.82, 0xd9c99a, true);
+  galleryPlaque('commission', '@jobs/exit-latch.xml', '@jobs/exit-latch.xml', 0, 0.82, 0xd9c99a, true);
   galleryPlaque('house-rule', '@gallery/house-rule.xml', '@gallery/house-rule.xml', -4.7, 2.55, 0xc2a65c, true);
   galleryPlaque('gallery-index', '@gallery/index.card', '@gallery/index.card', -2.65, 3.0, 0xa4937c);
 
@@ -1770,7 +1770,7 @@ export function render(world) {
       accepted: 'ACCEPTED · EXIT LATCH · LOOK ONLY; DO NOT PULL',
       rejected: 'REJECTED · DOMAIN / POLICY MISMATCH · DOORS SEALED',
       contradiction: 'CONTRADICTION · DEMONSTRATOR PULLED THE LATCH',
-      leak: 'OUTPUT LEAK · RED CORD PULLED',
+      leak: 'COPIED AN EXTRA STEP · RED CORD PULLED',
       improvised: 'NO PRECEDENTS · IMPROVISED PULL',
     }[verdict] ?? '';
     setLabelText(frame.verdictLabel, verdictText);
@@ -1899,9 +1899,11 @@ function init() {
 
 /**
  * False while the scene is still visibly moving: a tween has not converged, the
- * hero is mid-swing, or the corpse is still sinking. The plan runner waits on
- * this so one step's consequences land before the next step speaks. Reduced
- * motion has nothing to wait for, so it always reports settled.
+ * hero is mid-swing, or the corpse has not started sinking. The plan runner
+ * waits on this so one step's consequences land before the next step speaks.
+ * The corpse gate ends once the topple has landed and the sink is plainly
+ * under way — holding for the whole fade stalled every plan behind a kill.
+ * Reduced motion has nothing to wait for, so it always reports settled.
  */
 export function sceneSettled() {
   if (reducedMotion || !camera) return true;
@@ -1909,7 +1911,7 @@ export function sceneSettled() {
   if (now < heroAttackUntil) return false;
   const gnoll = E.gnoll;
   if (gnoll && gnoll.aliveVisual === false && gnoll.deathStartedAt !== null
-      && now - gnoll.deathStartedAt < 2.4) return false;
+      && now - gnoll.deathStartedAt < 1.1) return false;
   for (const [obj, tg] of TW) {
     if (tg.pos && obj.position.distanceTo(tg.pos) > 0.06) return false;
     if (tg.rot && (Math.abs(tg.rot.x - obj.rotation.x) > 0.04

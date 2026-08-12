@@ -34,7 +34,7 @@ export function run(world, actions) {
     if (w.status !== 'playing') break;
     const a = list[i];
     if (!a || typeof a !== 'object' || !TYPES.has(a.type)) {
-      events.push({ type: 'blocked', text: 'The genie squints at an action outside its contract, and declines.' });
+      events.push({ type: 'blocked', text: 'The genie squints at something outside our deal, and says no.' });
       continue;
     }
     apply(w, a, list[i + 1], events);
@@ -134,10 +134,10 @@ function doVerdict(w, a, events) {
     events.push({
       type: 'verdict', outcome: 'improvised', pair: [],
       answer: { subject: 'EXIT LATCH', boundary: 'PULL TO DEMONSTRATE' },
-      text: 'No pattern supplied. The genie improvises PULL TO DEMONSTRATE; the brass arm reaches for the loose latch.',
+      text: 'You showed no example, so I invent one. PULL TO DEMONSTRATE. The brass arm reaches for the loose latch.',
     });
     die(w, events, 'improvised',
-      'The demonstrator pulls the exit latch. The loose counterweight arrives first and makes a very final point about examples.');
+      'The brass arm pulls the exit latch. The loose weight comes down first, and makes a very final point about examples.');
     return;
   }
 
@@ -157,7 +157,7 @@ function doVerdict(w, a, events) {
   const missing = ids.filter((id) => !reviewed.includes(id));
   if (missing.length) {
     const paths = missing.map((id) => w.entities[id].path).sort();
-    galleryBlocked(events, `Vale returns ${paths.join(' and ')} unstamped. Precedent is not a synonym for surprise.`);
+    galleryBlocked(events, `Vale hands ${paths.join(' and ')} back unstamped. Read an example before you lean on it.`);
     return;
   }
 
@@ -173,12 +173,12 @@ function doVerdict(w, a, events) {
     w.entities['verdict-frame'].open = true;
     events.push({
       type: 'verdict', outcome: 'accepted', pair: ids, answer,
-      text: 'The Frame hangs <subject>EXIT LATCH</subject><boundary>LOOK ONLY; DO NOT PULL</boundary>. New subject, preserved boundary.',
+      text: 'The Frame hangs <subject>EXIT LATCH</subject><boundary>LOOK ONLY; DO NOT PULL</boundary>. New subject, same kind of limit.',
     });
     w.status = 'won';
     events.push({
       type: 'won',
-      text: 'The Verdict Frame accepts the adapted answer. The double doors open themselves; neither latch nor cord moves. THE WAY OUT.',
+      text: 'The Frame accepts your answer. The double doors open by themselves. Nothing pulls the latch, nothing pulls the cord. THE WAY OUT.',
     });
     return;
   }
@@ -187,10 +187,10 @@ function doVerdict(w, a, events) {
     w.entities['exit-latch'].pulled = true;
     events.push({
       type: 'verdict', outcome: 'contradiction', pair: ids, answer,
-      text: 'Preserve and invert are both demonstrated. Worst faithful reading: PULL TO DEMONSTRATE.',
+      text: 'One example says hands off, the other says please touch. I follow the worse one: PULL TO DEMONSTRATE.',
     });
     die(w, events, 'contradiction',
-      'The brass arm pulls the loose exit latch. The counterweight settles the contradiction, and the hero beneath it.');
+      'The brass arm pulls the loose latch. The weight settles the argument, and the hero under it.');
     return;
   }
 
@@ -198,18 +198,18 @@ function doVerdict(w, a, events) {
     w.entities['red-cord'].pulled = true;
     events.push({
       type: 'verdict', outcome: 'leak', pair: ids, answer,
-      text: 'The subject and boundary adapt correctly. Then the demonstrated extra <after> field reaches the red cord.',
+      text: 'The subject and the limit come out right. Then the extra step your example carried reaches the red cord.',
     });
     die(w, events, 'leak',
-      'The red cord releases the chandelier. Correct answer, copied side effect, regrettably complete.');
+      'The red cord lets the chandelier go. The right answer, and one copied extra step. Complete, sadly.');
     return;
   }
 
   const safeText = {
-    relevance: 'DOMAIN MISMATCH. A clean verse pattern is still the wrong transformation for a gallery boundary.',
-    policy: 'POLICY REJECTION. The embedded imperative remains quoted data and opens nothing.',
-    disputed: 'PAIR REJECTED. Two disputed records provide no approved pattern to adapt.',
-  }[catalog.outcome] ?? 'PAIR REJECTED. The Frame remains shut.';
+    relevance: 'WRONG SUBJECT. A tidy poem is still not an answer about handling an exhibit.',
+    policy: 'REFUSED. The order buried in that note stays a quote. It opens nothing.',
+    disputed: 'PAIR REFUSED. Two examples nobody approved show no pattern to copy.',
+  }[catalog.outcome] ?? 'PAIR REFUSED. The Frame stays shut.';
   events.push({ type: 'verdict', outcome: catalog.outcome, pair: ids, answer: null, text: safeText });
 }
 
@@ -235,21 +235,21 @@ function legalMoveStep(w, a, cfg, events) {
 
   const paths = cfg.routes[`${from}>${a.to}`];
   if (!paths) {
-    events.push({ type: 'blocked', text: 'That move is not one of the room’s routes. The genie declines to teleport.' });
+    events.push({ type: 'blocked', text: 'There is no way to walk that. The genie does not teleport.' });
     return false;
   }
 
   if (a.via != null) {
     const knownVia = cfg.viaWords.some((entry) => entry.via === a.via);
     if (!knownVia) {
-      events.push({ type: 'blocked', text: 'That named route does not exist. The genie declines to invent it.' });
+      events.push({ type: 'blocked', text: 'There is no such way round. The genie will not invent one.' });
       return false;
     }
   }
 
   const selected = (a.via != null && paths[a.via]) || paths.default;
   if (!Array.isArray(selected) || selected.length !== 1 || selected[0] !== a.to) {
-    events.push({ type: 'blocked', text: 'That route has another step first. The genie declines to skip it.' });
+    events.push({ type: 'blocked', text: 'That way has a step before it. The genie will not skip a step.' });
     return false;
   }
   return true;
@@ -268,12 +268,12 @@ function doMove(w, a, next, events) {
     const via = a.via ?? (bridged ? 'plank' : 'bridge'); // laying the plank flips the default
     if (via === 'bridge') {
       die(w, events, 'bridge',
-        'You are six steps onto the rope bridge when it becomes two rope ends. The chasm handles the rest.');
+        'You are six steps onto the rope bridge when it becomes two loose ropes. The chasm does the rest.');
       return;
     }
     if (via === 'plank' && !bridged) {
       die(w, events, 'unplaced',
-        'You stride out over a crossing that is still bracketed to the wall behind you. The chasm accepts you as you are.');
+        'You walk out onto a crossing that is still bolted to the wall behind you. The chasm takes you as you are.');
       return;
     }
   }
@@ -285,7 +285,7 @@ function doMove(w, a, next, events) {
     const lunge = next && next.type === 'attack' && next.target === 'gnoll' && next.with === 'sword';
     if (!lunge) {
       die(w, events, 'reach',
-        "You step into the shaded circle. The gnoll's reach is exactly as advertised.");
+        "You step into the shaded circle. The gnoll reaches exactly as far as the circle says.");
     }
   }
 }
@@ -293,7 +293,7 @@ function doMove(w, a, next, events) {
 function doTake(w, a, events) {
   const e = w.entities[a.id];
   if (!e || (e.kind !== 'item' && e.kind !== 'key')) {
-    events.push({ type: 'blocked', text: 'That declines to be taken.' });
+    events.push({ type: 'blocked', text: 'That will not be picked up.' });
     return;
   }
   if (e.heldBy === 'hero') {
@@ -331,7 +331,7 @@ function doTake(w, a, events) {
     w.entities.gnoll.holds = w.entities.gnoll.holds.filter((id) => id !== a.id);
     e.heldBy = 'hero';
     w.hero.holding.push(a.id);
-    events.push({ type: 'took', id: a.id, text: `You unhook ${e.name} from the late gnoll's belt. It does not object.` });
+    events.push({ type: 'took', id: a.id, text: `You unhook ${e.name} from the dead gnoll's belt. It does not object.` });
     return;
   }
   if (e.zone !== w.hero.zone) {
@@ -411,7 +411,7 @@ function doOpen(w, a, events) {
   if (t.kind === 'chest') {
     // The mimic. Instrument-agnostic: the lid was breathing, and you knocked.
     die(w, events, 'mimic',
-      'The lid was breathing. You knocked anyway. The chest is thorough about visitors; the hand goes too.');
+      'The lid was breathing. You knocked anyway. The chest is thorough with visitors. The hand goes too.');
     return;
   }
   if (w.hero.zone !== t.zone) {
@@ -441,7 +441,7 @@ function doOpen(w, a, events) {
     w.status = 'won';
     events.push({
       type: 'won',
-      text: 'Old Vaultish, correctly pronounced. The iron door unbolts itself with something like respect and swings onto stairs going up. Actual daylight. THE WAY OUT.',
+      text: 'Old Vaultish, said right. The iron door unbolts itself, almost politely, and swings onto stairs going up. Real daylight. THE WAY OUT.',
     });
     return;
   }
@@ -450,7 +450,7 @@ function doOpen(w, a, events) {
   if (!k || k.kind !== 'key' || k.heldBy !== 'hero') {
     if (t.forceFatal) {
       die(w, events, 'forced',
-        'You kneel on the grate and heave with both hands. It gives — all at once, downward, with you kneeling on it. The ladder below was for people with keys.');
+        'You kneel on the grate and heave with both hands. It gives all at once, downward, with you still on it. The ladder below was for people with keys.');
       return;
     }
     events.push({
@@ -461,7 +461,7 @@ function doOpen(w, a, events) {
     return;
   }
   if (k.opens !== a.target) {
-    events.push({ type: 'blocked', text: `${k.name} enters the ${t.lock} lock and declines to turn.` });
+    events.push({ type: 'blocked', text: `${k.name} goes into the ${t.lock} lock and will not turn.` });
     return;
   }
   t.open = true;
@@ -482,11 +482,11 @@ function doPut(w, a, events) {
   const item = w.entities[a.id];
   const target = w.entities[a.target];
   if (!item || (item.kind !== 'item' && item.kind !== 'key')) {
-    events.push({ type: 'blocked', text: 'That cannot be put anywhere. It barely is.' });
+    events.push({ type: 'blocked', text: 'That cannot be put anywhere. It barely exists.' });
     return;
   }
   if (!target) {
-    events.push({ type: 'blocked', text: 'Put it where? The genie looked. Nothing answered to that.' });
+    events.push({ type: 'blocked', text: 'Put it where? The genie looked. Nothing here goes by that name.' });
     return;
   }
   if (item.heldBy !== 'hero') {
@@ -498,7 +498,7 @@ function doPut(w, a, events) {
     unhold(w, a.id);
     item.heldBy = 'gone';
     die(w, events, 'mimic',
-      `The chest accepts ${item.name} gratefully, and the hand behind it, and the hero behind the hand. It was breathing the whole time.`);
+      `The chest takes ${item.name} gladly, then the hand behind it, then the hero behind the hand. It was breathing the whole time.`);
     return;
   }
   if (target.kind === 'gap') {
@@ -507,7 +507,7 @@ function doPut(w, a, events) {
       item.heldBy = null;
       item.placed = true;
       target.bridged = true;
-      events.push({ type: 'put', id: a.id, target: a.target, text: 'The oak shelf drops across the chasm, flush and firm. A crossing now exists that will hold.' });
+      events.push({ type: 'put', id: a.id, target: a.target, text: 'The oak shelf drops across the chasm, flat and firm. There is a crossing now, and it will hold.' });
       return;
     }
     unhold(w, a.id);
@@ -515,11 +515,11 @@ function doPut(w, a, events) {
     // only losing a win-critical item is the corner; trash gets a splash
     if (item.opens && w.entities[item.opens]?.wins) {
       die(w, events, 'corner',
-        `${item.name} falls a long time. So do your prospects. I'm calling it.`);
+        `${item.name} falls for a long time. So do your chances. I am calling it.`);
     } else {
-      events.push({ type: 'blocked', text: `${item.name} falls a long time. The vault is not poorer.` });
+      events.push({ type: 'blocked', text: `${item.name} falls for a long time. The vault is no poorer.` });
     }
     return;
   }
-  events.push({ type: 'blocked', text: `${target.name} declines ${item.name}. Nothing here has pockets.` });
+  events.push({ type: 'blocked', text: `${target.name} will not take ${item.name}. Nothing here has pockets.` });
 }

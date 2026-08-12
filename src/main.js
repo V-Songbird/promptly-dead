@@ -137,13 +137,13 @@ function trapModalTab(event, modal) {
   }
 }
 
-const INTRO = 'I am the genie in the walls, and your hero does exactly what you type — to the letter, and not a letter more. Where your words leave a choice, I make it, and I have terrible taste. Everything you need is already in view: two cells, two keys, one sword, and one large disagreement in the middle of the room. Speak plainly, speak completely, and Pip walks free.';
-const INTRO_2 = "Deeper, then. The vault. One way out, several ways to stop mattering. The warden is dead, and delighted to help. Everything you need is drawn — and so is everything you don't.";
-const INTRO_3 = 'The library. Everything ever said, filed exactly once. The scrolls are older than gentleness and will not be carried. The catalog deals exact paths, free. The librarian is dead, helpful, and lonely. Doors here open for words — cited by path, read by the named contract rider.';
-const INTRO_4 = 'The gallery. Every old success has been framed, including the parts nobody meant to repeat. Curator Vale checks structure, provenance, and exactly two reviewed precedents; judgment remains inconveniently yours. The exit commission is complete, the examples are data, and both ways to pull something fatal are labeled.';
+const INTRO = 'I am the genie in the walls. Your hero does exactly what you type. Not one word more. Where your words leave a choice, I make it, and I choose badly on purpose. Everything you need is already in sight: two cells, two keys, one sword, and one large disagreement in the middle of the room. Say it plainly, say all of it, and Pip walks free.';
+const INTRO_2 = "Down we go. The vault. One way out, and several ways to stop being a problem. The warden is dead and thrilled to help. Everything you need is drawn here. So is everything you should leave alone.";
+const INTRO_3 = 'The library. Everything ever said, filed exactly once. The scrolls are far too old to carry and must be read where they lie. The catalog gives out exact names for free. The librarian is dead, helpful and lonely. Doors here open for words, named exactly, and read aloud by something that can actually read.';
+const INTRO_4 = 'The gallery. Every old success is framed on these walls, including the parts nobody meant to copy. There is one job to finish and six old examples to choose from. Curator Vale checks the shape of your answer, never the choice. The plaque tells you exactly what to type. Both ways to kill yourself in here are labelled.';
 const INTROS = [INTRO, INTRO_2, INTRO_3, INTRO_4];
 const ROOM_NAMES = { 1: 'CELL BLOCK', 2: 'VAULT', 3: 'STACKS', 4: 'GALLERY' };
-const ROOM_GOALS = { 1: 'Free Pip.', 2: 'Find the way out.', 3: 'Say the way out.', 4: 'Complete the exit commission.' };
+const ROOM_GOALS = { 1: 'Free Pip.', 2: 'Find the way out.', 3: 'Say the way out.', 4: 'Finish the exit job.' };
 const ROOM_DIVIDERS = { 1: '— the cell block —', 2: '— the vault —', 3: '— the library —', 4: '— the gallery —' };
 const CAMPAIGN_LEVELS = [1, 2, 3, 4];
 
@@ -207,18 +207,18 @@ const beat = (ms) => new Promise((resolve) => {
  * sinks — and firing the next one on a fixed short timer made a whole plan
  * appear to happen at once. The cap keeps a stuck tween from stalling the run.
  */
-async function settleScene(capMs = 3200) {
+async function settleScene(capMs = 2000) {
   // A hidden tab paints nothing, so there is no animation to wait for and every
   // step would otherwise burn the whole cap watching a frozen scene.
   if (prefersReducedMotion.matches || document.hidden) return;
   const deadline = performance.now() + capMs;
-  await beat(240);
+  await beat(90);
   // Poll on a timer, never on requestAnimationFrame: a backgrounded tab stops
   // painting, and an rAF wait there would never resolve to re-check the cap.
   while (!sceneSettled() && !document.hidden && performance.now() < deadline) {
-    await new Promise((resolve) => { setTimeout(resolve, 80); });
+    await new Promise((resolve) => { setTimeout(resolve, 40); });
   }
-  await beat(260);
+  await beat(110);
 }
 
 function focusRow(li, select = false) {
@@ -388,8 +388,8 @@ function showInterstitial(title, said, body, heard, nextLevel) {
 function onRoomOneWin() {
   showInterstitial(
     'Pip is free.',
-    '(The floor beneath you has opinions.)',
-    "It opens. You fall — past Pip's thanks, into the vault below.",
+    '(The floor under you has opinions.)',
+    "It opens. You fall past Pip's thanks, into the vault below.",
     'The fall keeps your pockets honest.',
     2,
   );
@@ -399,7 +399,7 @@ function onVaultWin() {
   showInterstitial(
     'The hatch opens.',
     '(The ladder has been waiting longer than you have.)',
-    'Down again — past rungs worn smooth, into a room that smells of dust and patience. Shelves. Endless shelves.',
+    'Down again, past rungs worn smooth, into a room that smells of dust and patience. Shelves. Endless shelves.',
     'The library keeps what the vault only guarded.',
     3,
   );
@@ -409,8 +409,8 @@ function onLibraryWin() {
   showInterstitial(
     'The iron door opens.',
     '(The stairs go up. This feels suspiciously like progress.)',
-    'Past the last shelf: brass frames, provenance ribbons, and a curator measuring the air with a ruler.',
-    'The gallery keeps examples. It also keeps their mistakes.',
+    'Past the last shelf: brass frames, little status ribbons, and a curator measuring the air with a ruler.',
+    'The gallery keeps examples. It keeps their mistakes too.',
     4,
   );
 }
@@ -500,12 +500,12 @@ function onVictory() {
   p(`Deaths: ${session.deaths} · Commands: ${session.commands} · Lessons: ${session.lessons.size} of ${LESSON_COUNT}`, 'said');
   const authoredWords = planWordCount(completedPlanSteps());
   const referenceWords = planWordCount(Object.values(REFERENCE_PLANS).flat());
-  p(`Your ${cleared.length} archived room ${cleared.length === 1 ? 'prompt used' : 'prompts used'} ${authoredWords} words; the complete four-room reference set uses ${referenceWords}. Keep every word that carries context, a boundary, or a check—economy is signal, not starvation.`, 'said');
-  p('The genie is an exaggerated adversary. Real agents work best from a clear outcome, sufficient context, firm boundaries, and results you can verify.');
+  p(`Your ${cleared.length} saved room ${cleared.length === 1 ? 'plan used' : 'plans used'} ${authoredWords} words. A full set of four takes about ${referenceWords}. Keep every word that adds a fact, a limit, or a check. Short is not the goal. Clear is.`, 'said');
+  p('The genie is meaner than any real assistant. Real ones work best the same way though. Say what you want, give them what they need to know, set the limits that matter, and check the result.');
   showVictoryActions();
   $('victory').hidden = false;
   setPlanStatus(campaignComplete
-    ? 'Campaign complete. Your four room prompts are ready to copy.'
+    ? 'You are out. Your four room plans are ready to copy.'
     : 'Debug room clear. Only actually cleared room prompts will be copied.');
   updateActionControls();
   saveState();
@@ -557,9 +557,9 @@ function freshRun() {
 function nextStep(w) {
   if (w.level === 4) {
     const reviewed = new Set(w.reviewedPrecedents ?? []);
-    if (!reviewed.has('precedent-crown')) return 'examine @precedents/crown.xml';
-    if (!reviewed.has('precedent-fresco')) return 'examine @precedents/fresco.xml';
-    return 'complete @commissions/exit-latch.xml using examples @precedents/crown.xml and @precedents/fresco.xml';
+    if (!reviewed.has('precedent-crown')) return 'examine @examples/crown.xml';
+    if (!reviewed.has('precedent-fresco')) return 'examine @examples/fresco.xml';
+    return 'complete @jobs/exit-latch.xml using examples @examples/crown.xml and @examples/fresco.xml';
   }
   if (w.level === 3) return '/old-vaultish open the door using @shelf/unlock-door.md';
   if (w.level === 2) {
@@ -949,7 +949,7 @@ async function runPlan() {
       li.scrollIntoView({ block: 'nearest' });
       // A beat on the glow before the step speaks, so the reader can see which
       // row is about to run rather than watching the whole plan blur past.
-      await beat(260);
+      await beat(120);
       const result = await runCommand(cmd, { fromPlan: true, sourceRow: li });
       li.classList.remove('active');
       if (!result) break;

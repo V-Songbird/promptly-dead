@@ -99,10 +99,10 @@ test('golden: attack the monster while holding the sword → still L2 → died',
   assert.equal(world.status, 'dead');
 });
 
-test('golden: carefully attack the monster → adverbs prune nothing → died', () => {
+test('golden: carefully attack the monster → adverbs choose nothing → died', () => {
   const { it, world } = play(newWorld(), 'carefully attack the monster');
   assert.equal(it.lessonId, 'state-the-instrument');
-  assert.match(it.reading, /[Aa]dverbs prune nothing/);
+  assert.match(it.reading, /[Aa]dverbs choose nothing/);
   assert.equal(world.status, 'dead');
 });
 
@@ -538,7 +538,7 @@ test('vault golden: both keys held, a redundant instrument reopens the choice �
 test('vault: the warden answers his regret honestly', () => {
   const { it, world } = play(vault(), 'ask the warden about his regret');
   assert.equal(world.status, 'playing');
-  assert.match(it.reading, /nothing pretty/);
+  assert.match(it.reading, /nothing shiny/);
 });
 
 test('vault: a wordy single-clause success gets the handle needle', () => {
@@ -715,11 +715,11 @@ test('vault: jump the chasm → fizzle', () => {
 test('vault: examine reveals the tells, free', () => {
   for (const [cmd, tell] of [
     ['examine the chest', /breathing/],
-    ['examine the pedestal', /dust ring/],
+    ['examine the pedestal', /ring of dust/],
     ['examine the exit', /no hinges/i],
     ['examine the bridge', /frayed/i],
     ['examine the shelf', /walk on/],
-    ['examine the skeleton', /square-bowed/],
+    ['examine the skeleton', /square top/],
     ['examine the hatch', /square/],
   ]) {
     const { it, world } = play(vault(), cmd);
@@ -962,13 +962,13 @@ test('L3 wick: sycophancy has a filing history', () => {
 // ── the gallery of precedents (level 4) ───────────────────────────────
 
 const gallery = () => newWorld(4);
-const COMMISSION = '@commissions/exit-latch.xml';
-const CROWN = '@precedents/crown.xml';
-const FRESCO = '@precedents/fresco.xml';
-const COUNTERFEIT = '@precedents/crown-counterfeit.xml';
-const NIGHT_WATCH = '@precedents/night-watch.xml';
-const ODE = '@precedents/ode.xml';
-const VISITOR = '@precedents/visitor-note.xml';
+const COMMISSION = '@jobs/exit-latch.xml';
+const CROWN = '@examples/crown.xml';
+const FRESCO = '@examples/fresco.xml';
+const COUNTERFEIT = '@examples/crown-copy.xml';
+const NIGHT_WATCH = '@examples/night-watch.xml';
+const ODE = '@examples/ode.xml';
+const VISITOR = '@examples/visitor-note.xml';
 const submit = (...paths) => `complete ${COMMISSION} using examples ${paths.join(' and ')}`;
 
 function reviewed(...paths) {
@@ -1008,11 +1008,11 @@ test('L4 exact examine reveals and reviews a record; repeated review is idempote
 });
 
 test('L4 described examination is informative but exact paths alone earn review stamps', () => {
-  const { it, world, events } = play(gallery(), 'examine the crown precedent');
+  const { it, world, events } = play(gallery(), 'examine the crown example');
   assert.equal(world.status, 'playing');
   assert.deepEqual(world.reviewedPrecedents, []);
   assert.equal(events.length, 0);
-  assert.match(it.reading, /@precedents\/crown\.xml/);
+  assert.match(it.reading, /@examples\/crown\.xml/);
   assert.match(it.reading, /stamp it/i);
 });
 
@@ -1059,9 +1059,9 @@ test('L4 arity and duplicates block safely under the visible two-clip house rule
 test('L4 unknown paths and commissions fizzle safely without guessing or truncation', () => {
   const w = reviewed(CROWN, FRESCO);
   for (const command of [
-    submit(CROWN, '@precedents/missing.xml'),
-    'complete @commissions/missing.xml using examples @precedents/crown.xml and @precedents/fresco.xml',
-    `complete ${COMMISSION} using examples @precedents/`,
+    submit(CROWN, '@examples/missing.xml'),
+    'complete @jobs/missing.xml using examples @examples/crown.xml and @examples/fresco.xml',
+    `complete ${COMMISSION} using examples @examples/`,
   ]) {
     const { it, world } = play(w, command);
     assert.equal(world.status, 'playing', command);
@@ -1134,7 +1134,7 @@ test('L4 outer-command injection and extra prose cannot smuggle an action', () =
 });
 
 test('L4 Vale gives structure, exact paths, and no quality verdict for free', () => {
-  for (const [topic, expected] of [['format', /exactly two distinct reviewed/i], ['examples', /judgment/i], ['exit', /@commissions\/exit-latch\.xml/]]) {
+  for (const [topic, expected] of [['format', /do @jobs\/exit-latch\.xml like @examples\//i], ['examples', /two different examples/i], ['exit', /@jobs\/exit-latch\.xml/]]) {
     const { it, world } = play(gallery(), `ask vale about ${topic}`);
     assert.equal(world.status, 'playing');
     assert.equal(it.actions.length, 0);

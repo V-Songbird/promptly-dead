@@ -13,9 +13,9 @@ and exact references without leaving the dangerous choices to the genie.
 - **The Stacks** teaches exact `@path` references and a fictional manual
   `/old-vaultish` capability selector. Real agent skills may be selected
   automatically when their metadata clearly matches the task.
-- **The Gallery of Precedents** teaches relevant, diverse, consistently
-  structured examples; adaptation instead of copying; and review for
-  contradictions, leaked side effects, and untrusted embedded instructions.
+- **The Gallery of Precedents** teaches showing the pattern instead of
+  describing it, and checking your examples for ones that disagree, that are
+  about the wrong thing, or that drag an extra step along with them.
 
 Each room gets its own plan of at most ten steps. Clearing a room archives
 that room's winning prompt and opens a fresh, blank plan for the next room;

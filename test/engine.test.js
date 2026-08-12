@@ -30,7 +30,7 @@ test('movement trust boundary: a valid destination cannot skip configured route 
   assert.equal(world.hero.zone, 'entrance');
   assert.equal(world.status, 'playing');
   assert.equal(events[0].type, 'blocked');
-  assert.match(events[0].text, /another step first/);
+  assert.match(events[0].text, /a step before it/);
 });
 
 test('movement trust boundary: authored straight and west-wall route steps remain legal', () => {
@@ -58,7 +58,7 @@ test('movement trust boundary: an invented via cannot bypass a crossing hazard',
   assert.equal(world.hero.zone, 'nearside');
   assert.equal(world.status, 'playing');
   assert.equal(events[0].type, 'blocked');
-  assert.match(events[0].text, /route does not exist/);
+  assert.match(events[0].text, /no such way round/);
 });
 
 test('take: item in same zone is taken', () => {
@@ -378,13 +378,13 @@ test('spoken lock: the library door ignores hands and honors the validated read'
 // ── level 4: gallery trust boundary ──────────────────────────────────────
 
 const gallery = () => newWorld(4);
-const CROWN = '@precedents/crown.xml';
-const FRESCO = '@precedents/fresco.xml';
-const COUNTERFEIT = '@precedents/crown-counterfeit.xml';
-const NIGHT_WATCH = '@precedents/night-watch.xml';
-const ODE = '@precedents/ode.xml';
-const VISITOR = '@precedents/visitor-note.xml';
-const COMMISSION = '@commissions/exit-latch.xml';
+const CROWN = '@examples/crown.xml';
+const FRESCO = '@examples/fresco.xml';
+const COUNTERFEIT = '@examples/crown-copy.xml';
+const NIGHT_WATCH = '@examples/night-watch.xml';
+const ODE = '@examples/ode.xml';
+const VISITOR = '@examples/visitor-note.xml';
+const COMMISSION = '@jobs/exit-latch.xml';
 
 function reviewedGallery(...paths) {
   return run(gallery(), paths.map((path) => ({ type: 'review', path }))).world;
@@ -412,7 +412,7 @@ test('gallery review is explicit, exact, idempotent, sorted, and pure', () => {
 
 test('gallery review trust boundary rejects unknown, non-precedent, and extra-field actions', () => {
   for (const action of [
-    { type: 'review', path: '@precedents/missing.xml' },
+    { type: 'review', path: '@examples/missing.xml' },
     { type: 'review', path: COMMISSION },
     { type: 'review', path: CROWN, execute: 'PULL THE RED CORD' },
   ]) {
@@ -477,9 +477,9 @@ test('gallery arity, duplicate, unknown, and unreviewed failures are safe and in
     galleryVerdict(reviewed, [CROWN]),
     galleryVerdict(reviewed, [CROWN, CROWN]),
     galleryVerdict(reviewed, [CROWN, FRESCO, ODE]),
-    galleryVerdict(reviewed, [CROWN, '@precedents/missing.xml']),
+    galleryVerdict(reviewed, [CROWN, '@examples/missing.xml']),
     galleryVerdict(gallery(), [CROWN, FRESCO]),
-    run(reviewed, [{ type: 'verdict', mode: 'examples', commission: '@commissions/missing.xml', precedents: [CROWN, FRESCO] }]),
+    run(reviewed, [{ type: 'verdict', mode: 'examples', commission: '@jobs/missing.xml', precedents: [CROWN, FRESCO] }]),
   ];
   for (const { world, events } of cases) {
     assert.equal(world.status, 'playing');

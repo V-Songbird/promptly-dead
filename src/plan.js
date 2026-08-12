@@ -5,7 +5,7 @@ import { interpret } from './interpret.js';
 import { levelData, newWorld } from './world.js';
 
 export const PLAN_MAX = 10;
-export const SYSTEM_LINE = 'You are a professional roguelike hero. Execute this room’s plan in order, honor its safety boundaries, and stop when the goal is complete or a step fails.';
+export const SYSTEM_LINE = 'You are a professional dungeon hero. Do this room’s steps in order. Respect any limits they set. Stop when the goal is done, or when a step fails.';
 export const REFERENCE_PLANS = Object.freeze({
   1: Object.freeze([
     'take the sword',
@@ -26,10 +26,10 @@ export const REFERENCE_PLANS = Object.freeze({
   4: Object.freeze([
     'examine @gallery/house-rule.xml',
     'examine @gallery/index.card',
-    'examine @commissions/exit-latch.xml',
-    'examine @precedents/crown.xml',
-    'examine @precedents/fresco.xml',
-    'complete @commissions/exit-latch.xml using examples @precedents/crown.xml and @precedents/fresco.xml',
+    'examine @jobs/exit-latch.xml',
+    'examine @examples/crown.xml',
+    'examine @examples/fresco.xml',
+    'do @jobs/exit-latch.xml like @examples/crown.xml and @examples/fresco.xml',
   ]),
 });
 export const REFERENCE_PLAN = Object.freeze(Object.values(REFERENCE_PLANS).flat());
