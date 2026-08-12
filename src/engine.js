@@ -53,9 +53,10 @@ function doMove(w, a, next, events) {
   w.hero.zone = a.to;
   events.push({ type: 'moved', to: a.to, text: `You cross to ${ZONE_LABELS[a.to]}.` });
   if (a.to === 'midroom' && w.entities.gnoll.alive) {
-    // The one exemption: an immediately following sword attack is the lunge.
+    // The one exemption: an immediately following attack on the gnoll with the
+    // sword. Held, doAttack lands the lunge; unheld, it plays the fatal mime.
     const lunge = next && next.type === 'attack' && next.target === 'gnoll'
-      && next.with === 'sword' && held(w, 'sword');
+      && next.with === 'sword';
     if (!lunge) {
       die(w, events, 'reach',
         "You step into the shaded circle. The gnoll's reach is exactly as advertised.");

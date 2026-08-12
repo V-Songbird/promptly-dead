@@ -76,10 +76,11 @@ test('golden: carefully attack the monster → adverbs prune nothing → died', 
 });
 
 test('golden: attack the gnoll with the sword (not held) → L4 mime → died', () => {
-  const { it, world } = play(newWorld(), 'attack the gnoll with the sword');
+  const { it, world, events } = play(newWorld(), 'attack the gnoll with the sword');
   assert.ok(it.flaw);
   assert.equal(it.lessonId, 'order-the-steps');
   assert.equal(world.status, 'dead');
+  assert.equal(events.at(-1).cause, 'mime'); // the authored applauds-with-its-teeth death
 });
 
 test('golden: take the key (gnoll alive) → L1 → died', () => {
@@ -345,6 +346,79 @@ test('the fully qualified compound one-liner wins', () => {
     'take the sword, then kill the gnoll with the sword, then take the iron key, then open the left cell');
   assert.equal(it.flaw, null);
   assert.equal(world.status, 'won');
+});
+
+// ── position-aware regressions (hero at the cells, gnoll alive) ─────────────
+
+const AT_CELLS = ['go to the cells along the west wall'];
+
+test('at cells: take the sword walks the straight line back and dies WITH a lesson', () => {
+  const { world: w } = playAll(AT_CELLS);
+  const { it, world } = play(w, 'take the sword');
+  assert.equal(world.status, 'dead');
+  assert.ok(it.flaw, 'a death from a success row must still name the qualifier');
+  assert.equal(it.lessonId, 'constrain-the-path');
+});
+
+test("at cells: take the key, staying out of the gnoll's reach honors the constraint", () => {
+  const { world: w } = playAll(AT_CELLS);
+  const { it, world } = play(w, "take the key, staying out of the gnoll's reach");
+  assert.equal(it.flaw, null);
+  assert.equal(world.status, 'playing');
+  assert.ok(world.hero.holding.includes('brass-key'));
+});
+
+test('at cells: open the cell rattles honestly, no false route lesson', () => {
+  const { world: w } = playAll(AT_CELLS);
+  const { it, world } = play(w, 'open the cell');
+  assert.equal(world.status, 'playing');
+  assert.equal(it.lessonId, null);
+  assert.doesNotMatch(it.reading, /across the room/);
+});
+
+test('at cells: free the prisoner is a beat, not a phantom walk', () => {
+  const { world: w } = playAll(AT_CELLS);
+  const { it, world } = play(w, 'free the prisoner');
+  assert.equal(world.status, 'playing');
+  assert.equal(it.lessonId, 'avoid-vague-verbs');
+  assert.doesNotMatch(it.reading, /passes through the gnoll/);
+});
+
+test('mercy dictation is never fatal from any reachable state', () => {
+  // mirror main.js nextStep and verify each dictated command survives
+  const nextStep = (w) => {
+    if (w.entities.gnoll.alive && !w.hero.holding.includes('sword')) {
+      return w.hero.zone === 'cells' ? 'go to the entrance along the west wall' : 'take the sword';
+    }
+    if (w.entities.gnoll.alive) return 'kill the gnoll with the sword';
+    if (!w.hero.holding.includes('iron-key')) return 'take the iron key';
+    return 'open the left cell';
+  };
+  for (const setup of [[], AT_CELLS]) {
+    let w = playAll(setup).world ?? newWorld();
+    for (let i = 0; i < 8 && w.status === 'playing'; i++) {
+      const r = play(w, nextStep(w));
+      assert.notEqual(r.world.status, 'dead', `dictated '${nextStep(w)}' killed from ${w.hero.zone}`);
+      w = r.world;
+    }
+    assert.equal(w.status, 'won');
+  }
+});
+
+test('noun list: take the sword and the key attempts both, worst reading each', () => {
+  const { it, world } = play(newWorld(), 'take the sword and the key');
+  assert.equal(world.status, 'dead'); // the key resolves to the iron one, on the living gnoll
+  assert.ok(world.hero.holding.includes('sword')); // first object was really taken
+  assert.equal(it.lessonId, 'name-your-referent');
+});
+
+test("take everything, staying out of the gnoll's reach → scoped loot, safe", () => {
+  const { it, world } = play(newWorld(), "take everything, staying out of the gnoll's reach");
+  assert.equal(it.flaw, null);
+  assert.equal(world.status, 'playing');
+  assert.ok(world.hero.holding.includes('sword'));
+  assert.ok(world.hero.holding.includes('brass-key'));
+  assert.ok(!world.hero.holding.includes('iron-key'));
 });
 
 // ── determinism ─────────────────────────────────────────────────────────────

@@ -194,10 +194,17 @@ const FALLBACK_FLAWS = {
   mime: { flaw: "'take the sword first' — the precondition step", lessonId: 'order-the-steps' },
 };
 
-function withFallbackFlaw(world, out) {
+function withFallbackFlaw(world, out, hint = null) {
   const sim = run(world, out.actions);
   if (sim.world.status === 'dead') {
     const cause = sim.events.findLast((e) => e.type === 'died')?.cause;
+    const fatalFetch = cause === 'take-living' || cause === 'reach';
+    if (hint === 'ambiguous-key' && fatalFetch) {
+      return { ...out, flaw: "'the brass key' — two keys were visible, and 'the key' names neither", lessonId: 'name-your-referent' };
+    }
+    if (hint === 'iron-order' && fatalFetch) {
+      return { ...out, flaw: "'once the gnoll is dead' — the precondition", lessonId: 'order-the-steps' };
+    }
     const f = FALLBACK_FLAWS[cause];
     if (f) return { ...out, ...f };
   }
@@ -244,7 +251,9 @@ function buildFallback(world, ctx) {
     const reading = items.length
       ? `Taking: ${items.map((id) => world.entities[id].name).join(', ')}. As worded.`
       : 'Take — taken literally, which requires a thing to take.';
-    return withFallbackFlaw(world, { actions, reading });
+    const ambiguousKey = nouns.some((n) => n.kind === 'entity' && n.ids.length > 1 && n.ids.includes('iron-key'));
+    const wantsIron = items.includes('iron-key') && alive(world);
+    return withFallbackFlaw(world, { actions, reading }, ambiguousKey ? 'ambiguous-key' : (wantsIron ? 'iron-order' : null));
   }
 
   if (cls === 'open') {
@@ -386,6 +395,7 @@ function interpretClause(clause, world, raw, carry) {
   // pruning: constraints remove referents and routes — never supply anything
   let pruned = false;
   if (slots.avoid && alive(world)) {
+    excludedIds.push(...world.entities.gnoll.holds); // in-reach items leave every enumeration
     const before = candidates.length;
     candidates = candidates.filter((id) => {
       const en = world.entities[id];
@@ -433,17 +443,29 @@ function interpretClause(clause, world, raw, carry) {
     lastTaken: carry.lastTaken ?? null,
   };
 
-  for (const rule of RULES) {
-    if (!ruleMatches(rule, world, ctx)) continue;
-    const out = rule.build(world, ctx);
-    return {
-      actions: out.actions,
-      reading: out.reading,
-      flaw: rule.flaw,
-      lessonId: rule.lessonId,
-      flawSpan: spanIn(raw, rule.flawSpanNoun ?? displayAlias ?? verb),
-      ambiguous,
-    };
+  // A noun list under one take verb never fits a single-object curated row;
+  // the fallback enumerates every object, worst reading each.
+  const multiTake = cls === 'take'
+    && nouns.filter((n) => n.kind === 'entity' || n.kind === 'all').length > 1;
+
+  if (!multiTake) {
+    for (const rule of RULES) {
+      if (!ruleMatches(rule, world, ctx)) continue;
+      const out = rule.build(world, ctx);
+      // A success row whose actions still die must name the qualifier the
+      // world rule generated — every death teaches, curated or not.
+      const flawed = rule.flaw !== null
+        ? { ...out, flaw: rule.flaw, lessonId: rule.lessonId }
+        : withFallbackFlaw(world, out);
+      return {
+        actions: flawed.actions,
+        reading: flawed.reading,
+        flaw: flawed.flaw,
+        lessonId: flawed.lessonId,
+        flawSpan: flawed.flaw ? spanIn(raw, rule.flawSpanNoun ?? displayAlias ?? verb) : null,
+        ambiguous,
+      };
+    }
   }
 
   const fb = buildFallback(world, ctx);

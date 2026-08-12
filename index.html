@@ -45,9 +45,10 @@
     #e-hero.dead .eyes-alive { display: none; }
     #e-pip .arm { transform-box: fill-box; transform-origin: bottom left; animation: wave 1.6s ease-in-out infinite; }
     @keyframes wave { 0%, 100% { transform: rotate(-18deg); } 50% { transform: rotate(28deg); } }
-    #e-pip.out { transform: translate(-34px, 42px); transition: transform 0.5s; }
+    /* CSS transforms REPLACE the SVG transform attribute, so .out positions are absolute */
+    #e-pip.out { transform: translate(134px, 112px); transition: transform 0.5s; }
     #e-skeleton { transition: transform 0.4s; transform-box: fill-box; transform-origin: center bottom; }
-    #e-skeleton.out { transform: translate(-20px, 44px) rotate(78deg); }
+    #e-skeleton.out { transform: translate(592px, 122px) rotate(78deg); }
     #e-entrance-door rect.leaf { transition: transform 0.3s; transform-box: fill-box; transform-origin: left center; }
     #e-entrance-door.open rect.leaf { transform: rotate(-55deg); }
     [hidden] { display: none; }
@@ -83,6 +84,8 @@
       background: rgba(10, 6, 4, 0.82); border-radius: 6px; padding: 18px; text-align: center;
       animation: fadein 0.45s;
     }
+    /* must outrank .overlay's display:flex, which otherwise overrides the hidden attribute */
+    .overlay[hidden] { display: none; }
     @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
     .overlay .card { max-width: 620px; }
     .overlay h2 { font-variant: small-caps; letter-spacing: 3px; margin: 0 0 12px; }
@@ -91,7 +94,7 @@
     .overlay p { margin: 7px 0; }
     .overlay .said { color: var(--dim); }
     .overlay .heard { color: var(--genie); font-style: italic; }
-    .overlay .heard u { text-decoration: underline wavy var(--danger); }
+    .overlay .hint u { text-decoration: underline wavy var(--danger); }
     .overlay .lesson-line b { color: var(--genie); }
     .overlay .hint {
       border: 1px dashed var(--genie); border-radius: 4px; padding: 6px 10px; margin: 9px auto;
@@ -208,16 +211,16 @@
           <line x1="12" y1="0" x2="12" y2="5" stroke="#9aa3b2" stroke-width="3" />
           <line x1="16" y1="0" x2="16" y2="5" stroke="#9aa3b2" stroke-width="3" />
         </g>
-        <text class="lbl strong" x="472" y="310">iron key</text>
+        <text id="lbl-iron-key" class="lbl strong" x="472" y="310">iron key</text>
 
-        <!-- sword on a lit rack by the entrance -->
+        <!-- the rack is fixed scenery; only the sword leaves it -->
+        <rect x="96" y="402" width="70" height="6" fill="#57493a" />
         <g id="e-sword" transform="translate(120 396)">
-          <rect x="-24" y="6" width="70" height="6" fill="#57493a" />
           <line x1="0" y1="4" x2="34" y2="4" stroke="#c8cdd4" stroke-width="4" />
           <line x1="34" y1="4" x2="42" y2="4" stroke="#8a6a1c" stroke-width="6" />
           <line x1="33" y1="-4" x2="33" y2="12" stroke="#8a6a1c" stroke-width="3" />
         </g>
-        <text class="lbl strong" x="130" y="428">sword</text>
+        <text id="lbl-sword" class="lbl strong" x="130" y="428">sword</text>
 
         <!-- brass key on a wall hook by the entrance: yellow, ROUND bow -->
         <g id="e-brass-key" transform="translate(636 394)">
@@ -226,13 +229,13 @@
           <line x1="13" y1="0" x2="13" y2="5" stroke="#e0b13e" stroke-width="3" />
           <line x1="18" y1="0" x2="18" y2="5" stroke="#e0b13e" stroke-width="3" />
         </g>
-        <text class="lbl strong" x="648" y="424">brass key</text>
+        <text id="lbl-brass-key" class="lbl strong" x="648" y="424">brass key</text>
 
         <!-- entrance door, closed, south -->
         <g id="e-entrance-door">
           <rect class="leaf" x="360" y="432" width="90" height="12" fill="#57493a" stroke="#3c2b1c" />
         </g>
-        <text class="lbl" x="405" y="428">entrance door (closed)</text>
+        <text class="lbl" x="405" y="428">entrance door</text>
 
         <!-- the hero -->
         <g id="e-hero" transform="translate(400 382)">

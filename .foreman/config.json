@@ -1,1 +1,9 @@
-{}
+{
+  "discoverySuggestions": true,
+  "decisionLog": {
+    "enabled": true
+  },
+  "fableEnabled": true,
+  "usePersona": false,
+  "omitSections": ["tone", "output_format"]
+}

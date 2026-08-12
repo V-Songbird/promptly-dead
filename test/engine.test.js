@@ -92,13 +92,15 @@ test('the lunge: move into midroom immediately followed by sword attack survives
   assert.equal(world.entities.gnoll.alive, false);
 });
 
-test('the lunge exemption requires the sword actually held', () => {
+test('lunge shape without the sword held still dies — as the mime, not at the walk', () => {
   const batch = [
     { type: 'move', to: 'midroom' },
     { type: 'attack', target: 'gnoll', with: 'sword' },
   ];
-  const { world } = run(newWorld(), batch); // sword on the rack
+  const { world, events } = run(newWorld(), batch); // sword on the rack
   assert.equal(world.status, 'dead');
+  assert.equal(events.at(-1).cause, 'mime'); // row 2's authored death, not the generic reach line
+  assert.equal(world.entities.gnoll.alive, true);
 });
 
 test('attack with sword named but not held is the fatal mime', () => {

@@ -14,7 +14,7 @@ const form = $('cmd');
 let world = newWorld();
 const session = {
   deaths: 0, commands: 0, lessons: new Set(), ledger: [],
-  history: [], histIdx: 0, worstAnnounced: false, attempt: 1,
+  history: [], histIdx: 0, draft: '', worstAnnounced: false, attempt: 1,
   lastFatal: '', lastIt: null,
 };
 let awaitingKey = null; // 'death' | 'victory' | null
@@ -87,6 +87,7 @@ function onDeath(cmd, it) {
   stats();
   showDeathCard(cmd, it);
   awaitingKey = 'death';
+  input.blur(); // nothing types under the card; the first real key lands in the reset
 }
 
 function resetAfterDeath() {
@@ -105,6 +106,7 @@ function resetAfterDeath() {
 
 function onVictory() {
   awaitingKey = 'victory';
+  input.blur();
   const body = $('v-body');
   body.replaceChildren();
   const p = (text, cls = '') => { const el = document.createElement('p'); el.className = cls; el.textContent = text; body.appendChild(el); return el; };
@@ -121,11 +123,14 @@ function onVictory() {
     const line = (text) => { const el = document.createElement('p'); el.textContent = text; ledger.appendChild(el); };
     const firstByLesson = new Map();
     const repeats = [];
+    const unlabeled = [];
     for (const en of session.ledger) {
-      if (en.lessonId && !firstByLesson.has(en.lessonId)) firstByLesson.set(en.lessonId, en);
+      if (!en.lessonId) unlabeled.push(en);
+      else if (!firstByLesson.has(en.lessonId)) firstByLesson.set(en.lessonId, en);
       else repeats.push(en.n);
     }
     for (const [lid, en] of firstByLesson) line(`— Death ${en.n} · “${en.cmd}” → ${LESSONS[lid].title}`);
+    for (const en of unlabeled) line(`— Death ${en.n} · “${en.cmd}”`);
     if (repeats.length) line(`— Death${repeats.length > 1 ? 's' : ''} ${repeats.join(', ')} · tuition, repeated`);
   }
 
@@ -140,7 +145,7 @@ function onVictory() {
 function freshRun() {
   world = newWorld();
   session.deaths = 0; session.commands = 0; session.lessons.clear();
-  session.ledger.length = 0; session.history.length = 0; session.histIdx = 0;
+  session.ledger.length = 0; session.history.length = 0; session.histIdx = 0; session.draft = '';
   session.worstAnnounced = false; session.attempt = 1;
   session.lastFatal = ''; session.lastIt = null;
   $('victory').hidden = true;
@@ -155,7 +160,10 @@ function freshRun() {
 // ── the mercy rung ──────────────────────────────────────────────────────────
 
 function nextStep(w) {
-  if (w.entities.gnoll.alive && !w.hero.holding.includes('sword')) return 'take the sword';
+  if (w.entities.gnoll.alive && !w.hero.holding.includes('sword')) {
+    // dictating a walk through the reach would be death by mercy
+    return w.hero.zone === 'cells' ? 'go to the entrance along the west wall' : 'take the sword';
+  }
   if (w.entities.gnoll.alive) return 'kill the gnoll with the sword';
   if (!w.hero.holding.includes('iron-key')) return 'take the iron key';
   return 'open the left cell';
@@ -172,6 +180,7 @@ form.addEventListener('submit', async (e) => {
   session.commands += 1;
   session.history.push(cmd);
   session.histIdx = session.history.length;
+  session.draft = '';
   log(cmd, 'you');
   input.value = '';
 
@@ -211,19 +220,40 @@ form.addEventListener('submit', async (e) => {
 });
 
 input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.repeat) { e.preventDefault(); return; } // a held Enter submits once
   if (e.key === 'ArrowUp') {
-    if (session.histIdx > 0) { session.histIdx -= 1; input.value = session.history[session.histIdx] ?? ''; }
+    if (session.histIdx > 0) {
+      if (session.histIdx === session.history.length) session.draft = input.value; // stash the draft
+      session.histIdx -= 1;
+      input.value = session.history[session.histIdx] ?? '';
+    }
     e.preventDefault();
   } else if (e.key === 'ArrowDown') {
-    if (session.histIdx < session.history.length) { session.histIdx += 1; input.value = session.history[session.histIdx] ?? ''; }
+    if (session.histIdx < session.history.length) {
+      session.histIdx += 1;
+      input.value = session.histIdx === session.history.length ? session.draft : session.history[session.histIdx];
+    }
     e.preventDefault();
   }
 });
 
 document.addEventListener('keydown', (e) => {
   if (!awaitingKey) return;
-  if (e.key === 'Enter' || e.key === 'Escape' || e.key === 'Tab') e.preventDefault();
+  if (e.repeat) return; // a held key is one key
+  if (e.ctrlKey || e.metaKey || e.altKey) return; // browser and OS shortcuts pass through
+  if (e.key.length > 1 && !['Enter', 'Escape', 'Tab'].includes(e.key)) return; // bare modifiers, F-keys, arrows
+  if (e.key.length > 1 || e.key === ' ') e.preventDefault(); // only a typed letter may replace the prefill
   if (awaitingKey === 'death') resetAfterDeath(); // same-frame; a typed character replaces the selection
+  else freshRun();
+});
+
+// Touch and mouse players get the same one-press retry — outside the card,
+// so its text stays selectable.
+document.addEventListener('pointerdown', (e) => {
+  if (!awaitingKey) return;
+  if (e.target.closest('.card')) return;
+  e.preventDefault(); // keep focus on the input the reset just selected
+  if (awaitingKey === 'death') resetAfterDeath();
   else freshRun();
 });
 

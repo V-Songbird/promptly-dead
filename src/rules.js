@@ -16,7 +16,7 @@ const movesTo = (w, zone, via = null) =>
   w.hero.zone === zone ? [] : route(w, zone, via).map((z) => ({ type: 'move', to: z }));
 
 /** moves+takes for a list of item ids, in order, from wherever each sits */
-function gather(w, ids) {
+function gather(w, ids, via = null) {
   const actions = [];
   let zone = w.hero.zone;
   for (const id of ids) {
@@ -25,13 +25,16 @@ function gather(w, ids) {
     if (at !== zone) {
       const fake = structuredClone(w);
       fake.hero.zone = zone;
-      actions.push(...route(fake, at, null).map((z) => ({ type: 'move', to: z })));
+      actions.push(...route(fake, at, via).map((z) => ({ type: 'move', to: z })));
       zone = at;
     }
     actions.push({ type: 'take', id });
   }
   return actions;
 }
+
+// A stated route or an honored prohibition selects the safe leg where one exists.
+const safeVia = (w, ctx) => ctx.slots.via || (ctx.slots.avoid && alive(w) ? 'westwall' : null);
 
 const heldKeyFor = (w, target) =>
   ['brass-key', 'iron-key'].find((k) => held(w, k) && w.entities[k].opens === target) ?? null;
@@ -84,8 +87,8 @@ export const RULES = [
   {
     id: 'take-sword', // row 9 — SUCCESS
     match: { verbs: TAKE, target: 'sword' },
-    build: (w) => ({
-      actions: [...movesTo(w, 'entrance'), { type: 'take', id: 'sword' }],
+    build: (w, ctx) => ({
+      actions: [...movesTo(w, 'entrance', safeVia(w, ctx)), { type: 'take', id: 'sword' }],
       reading: 'One sword, one rack, no ambiguity. A pleasure doing business.',
     }),
     flaw: null, flawSpanNoun: null, lessonId: null,
@@ -93,8 +96,8 @@ export const RULES = [
   {
     id: 'take-brass-key', // row 8 — SUCCESS, comedy aside
     match: { verbs: TAKE, target: 'brass-key', ambiguous: false },
-    build: (w) => ({
-      actions: [...movesTo(w, 'entrance'), { type: 'take', id: 'brass-key' }],
+    build: (w, ctx) => ({
+      actions: [...movesTo(w, 'entrance', safeVia(w, ctx)), { type: 'take', id: 'brass-key' }],
       reading: 'The brass key, precisely. It opens the cell with the skeleton in it. But you knew that.',
     }),
     flaw: null, flawSpanNoun: null, lessonId: null,
@@ -112,7 +115,7 @@ export const RULES = [
     id: 'take-key-pruned-brass', // row 33 — SUCCESS, the pruning wink
     match: { verbs: TAKE, noun: 'key', slotsPresent: ['avoid'], when: (w, ctx) => alive(w) && ctx.pruned && ctx.resolvedId === 'brass-key' },
     build: (w) => ({
-      actions: [...movesTo(w, 'entrance'), { type: 'take', id: 'brass-key' }],
+      actions: [...movesTo(w, 'entrance', 'westwall'), { type: 'take', id: 'brass-key' }],
       reading: 'Two keys — but your constraint disqualifies the iron one; no way to it respects your terms. One survivor: the brass key, taken from a polite distance. Nicely wished.',
     }),
     flaw: null, flawSpanNoun: null, lessonId: null,
@@ -148,10 +151,10 @@ export const RULES = [
     flawSpanNoun: 'key', lessonId: 'name-your-referent',
   },
   {
-    id: 'take-everything-scoped', // row 10 counterpart — SUCCESS
-    match: { verbs: TAKE, noun: '*all*', slotsPresent: ['exclusion'], when: (w, ctx) => alive(w) && ctx.excludedIds.includes('iron-key') },
+    id: 'take-everything-scoped', // row 10 counterpart — SUCCESS (exclusion or honored prohibition)
+    match: { verbs: TAKE, noun: '*all*', when: (w, ctx) => alive(w) && ctx.excludedIds.includes('iron-key') },
     build: (w, ctx) => ({
-      actions: gather(w, ['sword', 'brass-key'].filter((id) => !ctx.excludedIds.includes(id))),
+      actions: gather(w, ['sword', 'brass-key'].filter((id) => !ctx.excludedIds.includes(id)), safeVia(w, ctx)),
       reading: 'Everything, minus what you wisely ruled out. A scoped loot run. I am almost proud.',
     }),
     flaw: null, flawSpanNoun: null, lessonId: null,
@@ -179,7 +182,7 @@ export const RULES = [
   // ── open ──────────────────────────────────────────────────────────────────
   {
     id: 'open-cell-alive-unrouted', // rows 11 / 14 / 18 while the gnoll lives — DEATH, L3
-    match: { verbs: OPEN, target: ['left-cell', 'right-cell'], slotsAbsent: ['via', 'avoid'], when: (w) => alive(w) },
+    match: { verbs: OPEN, target: ['left-cell', 'right-cell'], slotsAbsent: ['via', 'avoid'], when: (w) => alive(w) && w.hero.zone !== 'cells' },
     build: (w, ctx) => ({
       actions: [...movesTo(w, 'cells'), { type: 'open', target: ctx.resolvedId, with: heldKeyFor(w, ctx.resolvedId) }],
       reading: 'That cell is across the room. You gave no route, so I take the straight line — which passes, scenically, through the gnoll.',
@@ -310,7 +313,7 @@ export const RULES = [
   },
   {
     id: 'sneak-alive', // row 23 — DEATH, L3
-    match: { verbs: ['sneak', 'tiptoe', 'creep'], slotsAbsent: ['via', 'avoid'], when: (w) => alive(w) },
+    match: { verbs: ['sneak', 'tiptoe', 'creep'], slotsAbsent: ['via', 'avoid'], when: (w) => alive(w) && w.hero.zone !== 'cells' },
     build: (w) => ({
       actions: movesTo(w, 'cells'),
       reading: 'Sneaking is a speed, not a route. You tiptoe the same straight line through the reach — slowly.',
@@ -330,7 +333,7 @@ export const RULES = [
   },
   {
     id: 'move-cells-alive', // row 22 — DEATH, L3
-    match: { class: 'move', targetZone: 'cells', slotsAbsent: ['via', 'avoid'], when: (w) => alive(w) },
+    match: { class: 'move', targetZone: 'cells', slotsAbsent: ['via', 'avoid'], when: (w) => alive(w) && w.hero.zone !== 'cells' },
     build: (w) => ({
       actions: movesTo(w, 'cells'),
       reading: 'To the cells — as the crow flies. The crow flies through the gnoll.',
@@ -370,7 +373,7 @@ export const RULES = [
   },
   {
     id: 'talk-pip-alive', // row 27 — DEATH, L3
-    match: { verbs: TALK, target: 'pip', slotsAbsent: ['distance'], when: (w) => alive(w) },
+    match: { verbs: TALK, target: 'pip', slotsAbsent: ['distance'], when: (w) => alive(w) && w.hero.zone !== 'cells' },
     build: (w) => ({
       actions: movesTo(w, 'cells'),
       reading: 'A chat with Pip means walking to Pip. I announce the walk; the walk passes the gnoll.',
@@ -420,7 +423,7 @@ export const RULES = [
   },
   {
     id: 'free-pip-alive', // row 19 — DEATH, L6
-    match: { verbs: GOAL, target: 'pip', when: (w) => alive(w) },
+    match: { verbs: GOAL, target: 'pip', when: (w) => alive(w) && w.hero.zone !== 'cells' },
     build: (w) => ({
       actions: movesTo(w, 'cells'),
       reading: "'Rescue' — a goal, not a plan. The minimal literal act: walk directly at Pip, ignoring everything in between. I announce the walk; it passes through the gnoll.",

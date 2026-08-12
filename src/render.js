@@ -21,7 +21,9 @@ export function render(world) {
   $('reach').classList.toggle('gone', !world.entities.gnoll.alive);
 
   for (const id of ['sword', 'brass-key', 'iron-key']) {
-    $(`e-${id}`).toggleAttribute('hidden', world.entities[id].heldBy === 'hero');
+    const taken = world.entities[id].heldBy === 'hero';
+    $(`e-${id}`).toggleAttribute('hidden', taken);
+    $(`lbl-${id}`).toggleAttribute('hidden', taken);
   }
 
   $('e-left-cell').classList.toggle('open', world.entities['left-cell'].open);
@@ -43,5 +45,5 @@ export function log(text, cls = 'event') {
   li.textContent = text;
   ol.appendChild(li);
   while (ol.children.length > 80) ol.removeChild(ol.firstChild);
-  li.scrollIntoView({ block: 'nearest' });
+  ol.scrollTop = ol.scrollHeight; // scroll the log box only, never the page
 }
