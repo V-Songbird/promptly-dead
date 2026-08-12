@@ -178,3 +178,35 @@ test('all-green incomplete plans reconstruct their saved checkpoint after refres
   assert.equal(replay.world.entities.gnoll.alive, false);
   assert.equal(replay.world.status, 'playing');
 });
+
+// A reload restores the plan but not the log, so the first run would otherwise
+// move the hero, kill the gnoll and cross the room with the transcript still on
+// turn one. The rebuild carries what each proven row said and did, so the room
+// can be retold instead of silently jumping.
+test('a reconstruction can be retold: each proven row keeps its reading and its events', () => {
+  const steps = ['take the sword', 'kill the gnoll with the sword', 'open the right cell']
+    .map((text) => ({ text, status: 'done', level: 1 }));
+  const replay = reconstructRoomPlan(1, steps, 3);
+  assert.equal(replay.ok, true);
+  assert.deepEqual(replay.replayed.map((step) => step.command), steps.map((step) => step.text));
+  for (const step of replay.replayed) {
+    assert.ok(step.interpretation.reading, `${step.command}: no reading to retell`);
+    assert.ok(step.events.length, `${step.command}: no events to retell`);
+  }
+  // The retold end state is the one the player is looking at: gnoll down, hero
+  // across the room with hands on a door that never opened without its key.
+  assert.equal(replay.world.entities.gnoll.alive, false);
+  assert.equal(replay.world.hero.zone, 'cells');
+  assert.equal(replay.world.hero.at, 'right-cell');
+  assert.equal(replay.world.entities['right-cell'].open, false);
+});
+
+test('a reconstruction that fails still reports the rows it managed to retell', () => {
+  const replay = reconstructRoomPlan(1, [
+    { text: 'take the sword', status: 'done', level: 1 },
+    { text: 'take the iron key', status: 'done', level: 1 }, // fatal: the gnoll still lives
+  ], 2);
+  assert.equal(replay.ok, false);
+  assert.equal(replay.failedIndex, 1);
+  assert.deepEqual(replay.replayed.map((step) => step.command), ['take the sword']);
+});

@@ -64,6 +64,10 @@ let pendingLevel = null;
 let campaignComplete = restored.victory;
 let sheetOpen = false;
 let storageReady = false;
+// A reload restores the plan but not the transcript, so the first run rebuilds
+// the room from green rows the log has never mentioned. Narrate that one, or the
+// scene jumps to a solved room over a transcript that still reads like turn one.
+let replayNeedsNarration = Boolean(restoredRaw);
 
 const audio = new AudioEngine({ muted: readStoredMute() });
 audio.startRoom(world.level);
@@ -581,6 +585,21 @@ function freshRun() {
 
 // ── command pipeline ───────────────────────────────────────────────────────
 
+// A flaw and a lesson id travel separately, so look the lesson up once and print
+// the flaw either way. Dereferencing it unguarded threw mid-turn, after the
+// engine had already changed the room. Shared with the reconstruction replay, so
+// a step reads the same whether it just ran or is being retold after a reload.
+function lessonLine(it, status) {
+  if (!it.flaw || status === 'won') return null;
+  const lesson = LESSONS[it.lessonId];
+  const said = it.flawKind === 'evidence'
+    ? `The scene already told you: ${it.flaw}.`
+    : it.flawKind === 'excess'
+      ? `You added context that changed the task: ${it.flaw}.`
+      : `You never said ${it.flaw}.`;
+  return lesson ? `${said} — Lesson: ${lesson.title}` : said;
+}
+
 async function runCommand(raw, { fromPlan = false, sourceRow = null, transient = false } = {}) {
   if (commandInFlight || (planInFlight && !fromPlan) || awaitingKey || world.status !== 'playing') return null;
   const cmd = String(raw ?? '').trim();
@@ -668,17 +687,9 @@ async function runCommand(raw, { fromPlan = false, sourceRow = null, transient =
       log('Scene examination is look-only. Put this exact examine in this room\'s plan to earn a replayable review stamp.', 'meta');
     }
 
-    if (interpretation.flaw && world.status !== 'won') {
-      // A flaw and a lesson id travel separately, so look the lesson up once
-      // and print the flaw either way. Dereferencing it unguarded threw
-      // mid-turn, after the engine had already changed the room.
-      const lesson = LESSONS[interpretation.lessonId];
-      const said = interpretation.flawKind === 'evidence'
-        ? `The scene already told you: ${interpretation.flaw}.`
-        : interpretation.flawKind === 'excess'
-          ? `You added context that changed the task: ${interpretation.flaw}.`
-          : `You never said ${interpretation.flaw}.`;
-      log(lesson ? `${said} — Lesson: ${lesson.title}` : said, 'lesson');
+    const lessonText = lessonLine(interpretation, world.status);
+    if (lessonText) {
+      log(lessonText, 'lesson');
       if (interpretation.lessonId) session.lessons.add(interpretation.lessonId);
     }
     stats();
@@ -701,7 +712,7 @@ async function runCommand(raw, { fromPlan = false, sourceRow = null, transient =
   }
 }
 
-async function replayProvenRows(rows, stopIndex) {
+async function replayProvenRows(rows, stopIndex, narrate = false) {
   const steps = rows.map((li) => ({
     text: li.querySelector('input').value,
     status: li.dataset.status ?? 'idle',
@@ -710,6 +721,19 @@ async function replayProvenRows(rows, stopIndex) {
   const replay = reconstructRoomPlan(world.level, steps, stopIndex);
   if (!replay.ok) return false;
   world = replay.world;
+  // Normally the transcript already holds these steps from the run that proved
+  // them, and repeating them every run would bury the step being worked on.
+  // After a reload it holds nothing, so the room is retold before it appears.
+  if (narrate && replay.replayed.length) {
+    log(`— room ${world.level}, as your plan already ran it —`, 'divider');
+    for (const { command, interpretation, events } of replay.replayed) {
+      log(command, 'you');
+      log(interpretation.reading, 'genie');
+      for (const event of events) log(event.text, 'event');
+      const lessonText = lessonLine(interpretation, 'playing');
+      if (lessonText) log(lessonText, 'lesson');
+    }
+  }
   render(world);
   return true;
 }
@@ -950,12 +974,13 @@ async function runPlan() {
     // Rebuild before every run, then silently replay only its proven rows; this
     // discards transient scene examinations and any other ambient state.
     world = newWorld(world.level);
-    const replayed = await replayProvenRows(rows, allDoneStop);
+    const replayed = await replayProvenRows(rows, allDoneStop, replayNeedsNarration);
     if (!replayed) {
       invalidateProvenPlan();
       log('The saved proof no longer reconstructs this room. We start from the top.', 'meta');
       return;
     }
+    replayNeedsNarration = false;
 
     if (startIndex < 0) {
       setPlanStatus('The steps that already ran are reconstructed. Add the next step to continue.');

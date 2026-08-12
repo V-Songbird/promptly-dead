@@ -141,22 +141,28 @@ export function planEditInvalidationStart(steps, editedIndex) {
  * Rebuild a room only from proven rows in its own plan. Ambient UI state is
  * intentionally not an input, so transient scene examinations cannot satisfy
  * a prerequisite that the archived plan cannot reproduce.
+ *
+ * `replayed` is what each proven row said and did, in order, so a caller that
+ * has no transcript for them — a reload rebuilds the room but not the log — can
+ * print the room's history instead of jumping the scene past it in silence.
  */
 export function reconstructRoomPlan(level, steps, stopIndex = steps?.length ?? 0) {
   const world = newWorld(level);
   let current = world;
+  const replayed = [];
   const limit = Math.max(0, Math.min(Number(stopIndex) || 0, steps?.length ?? 0));
   for (let index = 0; index < limit; index += 1) {
     const step = steps[index] ?? {};
     if (step.status !== 'done' || Number(step.level) !== level) continue;
     const command = String(step.text ?? '').trim();
-    if (!command) return { ok: false, world, failedIndex: index };
+    if (!command) return { ok: false, world, failedIndex: index, replayed };
     const interpretation = interpret(command, current);
     const result = run(current, interpretation.actions);
-    if (result.world.status !== 'playing') return { ok: false, world, failedIndex: index };
+    if (result.world.status !== 'playing') return { ok: false, world, failedIndex: index, replayed };
     current = result.world;
+    replayed.push({ command, interpretation, events: result.events });
   }
-  return { ok: true, world: current, failedIndex: null };
+  return { ok: true, world: current, failedIndex: null, replayed };
 }
 
 const VALID_STATUS = new Set(['idle', 'done', 'fatal']);
