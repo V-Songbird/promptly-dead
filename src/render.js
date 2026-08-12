@@ -318,14 +318,10 @@ function buildLevel1() {
   torch(g, 8.08, 1.7, 1.6);
   torch(g, -2.2, 1.1, 4.4);
 
-  // west wall strip — the visibly clear safe walkway
-  const strip = add(g, new THREE.BoxGeometry(0.92, 0.03, 6.2),
+  // west wall strip — the visibly clear safe walkway (a route, not an examine target)
+  add(g, new THREE.BoxGeometry(0.92, 0.03, 6.2),
     new THREE.MeshLambertMaterial({ color: 0x3d4a3a, transparent: true, opacity: 0.7 }), sx(39), 0.02, 0);
-  const stripL = label('west wall — clear', 1, g, sx(39), 0.08, 0);
-  const stripG = new THREE.Group();
-  stripG.add(strip);
-  g.add(stripG);
-  pickable(stripG, 'west wall', 1, stripL);
+  label('west wall — clear', 1, g, sx(39), 0.08, 0);
 
   // the gnoll's reach — shaded circle, boots inside
   const reachFill = add(g, new THREE.CircleGeometry(2.12, 28),
@@ -690,7 +686,7 @@ function init() {
   if (renderer) return false;
   canvas = $('scene');
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
-  renderer.setSize(432, 243, false);
+  renderer.setSize(480, 270, false);
   camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 60);
   scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0x14100e, 11, 30);
@@ -707,20 +703,21 @@ function init() {
   hoverRing.visible = false;
   scene.add(hoverRing);
 
-  canvas.addEventListener('pointermove', (ev) => {
+  const setPointer = (ev) => {
     const r = canvas.getBoundingClientRect();
     pointer.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
     pointer.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
     pointer.on = true;
-  });
+  };
+  canvas.addEventListener('pointermove', setPointer);
   canvas.addEventListener('pointerleave', () => { pointer.on = false; });
-  canvas.addEventListener('click', () => {
+  // a click is an examine, word for word — the same command, typed by the mouse
+  canvas.addEventListener('click', (ev) => {
+    setPointer(ev);
+    updateHover();
     if (!hovered) return;
-    const inp = $('command');
-    const sep = inp.value && !inp.value.endsWith(' ') ? ' ' : '';
-    inp.value += sep + hovered.noun;
-    inp.focus();
-    inp.setSelectionRange(inp.value.length, inp.value.length);
+    $('command').value = `examine ${hovered.noun}`;
+    $('cmd').requestSubmit();
   });
 
   requestAnimationFrame(frame);
@@ -759,16 +756,35 @@ function updateHover() {
 
 const V = new THREE.Vector3();
 function updateLabels() {
+  const boxEl = $('labels');
+  const W = boxEl.clientWidth, H = boxEl.clientHeight;
+  const vis = [];
   for (const lb of LB) {
     if (lb.level !== cur.level || lb.suppress) { lb.el.style.display = 'none'; continue; }
-    let o = lb.holder, vis = true;
-    while (o) { if (o.visible === false) { vis = false; break; } o = o.parent; }
-    if (!vis) { lb.el.style.display = 'none'; continue; }
+    let o = lb.holder, ok = true;
+    while (o) { if (o.visible === false) { ok = false; break; } o = o.parent; }
+    if (!ok) { lb.el.style.display = 'none'; continue; }
     lb.holder.getWorldPosition(V).project(camera);
     if (V.z > 1) { lb.el.style.display = 'none'; continue; }
     lb.el.style.display = '';
-    lb.el.style.left = `${(V.x * 0.5 + 0.5) * 100}%`;
-    lb.el.style.top = `${(-V.y * 0.5 + 0.5) * 100}%`;
+    lb.px = (V.x * 0.5 + 0.5) * W;
+    lb.py = (-V.y * 0.5 + 0.5) * H;
+    if (!lb.w) lb.w = lb.el.offsetWidth || 40;
+    vis.push(lb);
+  }
+  // declutter: top-down greedy pass, colliding labels slide down a row
+  vis.sort((a, b) => a.py - b.py);
+  const placed = [];
+  for (const lb of vis) {
+    let y = lb.py;
+    for (let pass = 0; pass < 2; pass++) {
+      for (const p of placed) {
+        if (Math.abs(lb.px - p.x) * 2 < lb.w + p.w + 8 && Math.abs(y - p.y) < 14) y = p.y + 14;
+      }
+    }
+    placed.push({ x: lb.px, y, w: lb.w });
+    lb.el.style.left = `${lb.px}px`;
+    lb.el.style.top = `${y}px`;
   }
 }
 

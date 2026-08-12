@@ -16,11 +16,17 @@
       font: 16px/1.45 Georgia, 'Times New Roman', serif;
       display: flex; justify-content: center; min-height: 100vh;
     }
-    #game { width: min(860px, 100vw); padding: 10px 14px 24px; }
-    header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    #game {
+      width: min(1520px, 100vw); padding: 10px 14px 24px;
+      display: grid; gap: 12px 16px;
+      grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+      align-items: start; align-content: start;
+    }
+    header { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
     h1 { font-size: 22px; margin: 6px 0; letter-spacing: 2px; font-variant: small-caps; }
     #stats { color: var(--dim); font-size: 14px; white-space: nowrap; }
-    #stage { position: relative; }
+
+    #stage { position: relative; min-width: 0; }
     #scene {
       width: 100%; height: auto; display: block; background: var(--stone);
       border: 2px solid var(--line); border-radius: 6px;
@@ -30,15 +36,36 @@
     #labels { position: absolute; inset: 2px; pointer-events: none; overflow: hidden; }
     #labels span {
       position: absolute; transform: translate(-50%, -50%); white-space: nowrap;
-      font: 11px Georgia, serif; color: var(--dim); text-shadow: 0 1px 3px #000, 0 0 6px #000;
+      font: 12px Georgia, serif; color: var(--dim); text-shadow: 0 1px 3px #000, 0 0 6px #000;
     }
     #labels span.strong { color: var(--ink); }
     #labels span.hover { color: #fff; text-shadow: 0 0 6px var(--genie); }
     [hidden] { display: none; }
 
-    #hands { color: var(--dim); margin: 8px 2px; font-style: italic; }
+    #side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    #help {
+      border: 1px solid var(--line); border-radius: 6px; background: #191411;
+      padding: 10px 12px; color: var(--dim); font-size: 13px;
+    }
+    #help h2 {
+      margin: 0 0 6px; font-variant: small-caps; letter-spacing: 2px;
+      color: var(--genie); font-size: 14px; font-weight: normal;
+    }
+    #help ul { list-style: none; margin: 0 0 6px; padding: 0; }
+    #help li { margin: 2.5px 0; }
+    #help code { color: var(--ink); font: 13px Georgia, serif; }
+    #help code i { color: var(--genie); }
+    #help p { margin: 6px 0 0; }
+
+    @media (max-width: 1020px) {
+      #game { grid-template-columns: minmax(0, 1fr); }
+      #side { grid-column: 1; }
+    }
+
+    #hands { color: var(--dim); margin: 0 2px; font-style: italic; }
     #log {
-      list-style: none; margin: 0 0 10px; padding: 10px 14px; max-height: 300px; overflow-y: auto;
+      list-style: none; margin: 0; padding: 10px 14px; flex: 1 1 auto;
+      min-height: 120px; max-height: 44vh; overflow-y: auto;
       border: 1px solid var(--line); border-radius: 6px; background: #191411;
     }
     #log li { margin: 4px 0; }
@@ -57,7 +84,7 @@
     #cmd .prompt { color: var(--genie); font-weight: bold; }
     #command {
       flex: 1; background: #0f0c0a; color: var(--ink); border: 1px solid var(--line);
-      border-radius: 4px; padding: 9px 11px; font: 16px Georgia, serif;
+      border-radius: 4px; padding: 9px 11px; font: 16px Georgia, serif; min-width: 0;
     }
     #command:focus { outline: 2px solid var(--genie); }
     .sr { position: absolute; left: -9999px; }
@@ -129,16 +156,35 @@
       </div>
     </div>
 
-    <p id="hands">Holding: nothing</p>
+    <aside id="side">
+      <section id="help" aria-label="Command reference">
+        <h2>how to speak</h2>
+        <ul>
+          <li><code>examine <i>thing</i></code> — free, honest, never hurts</li>
+          <li><code>take <i>thing</i></code></li>
+          <li><code>open <i>thing</i> with <i>key</i></code></li>
+          <li><code>kill <i>thing</i> with <i>weapon</i></code></li>
+          <li><code>go to <i>place</i> along <i>route</i></code></li>
+          <li><code>lay <i>thing</i> across <i>gap</i></code></li>
+          <li><code>ask <i>someone</i> about <i>thing</i></code></li>
+          <li><code>wait</code></li>
+        </ul>
+        <p>Click anything in the room to examine it.</p>
+        <p>Every choice your words leave open goes to the worst option. Name the target, the tool, the route, the order.</p>
+        <p><code>genie, just tell me</code> — dictation, sold for deaths.</p>
+      </section>
 
-    <ol id="log" aria-live="polite"></ol>
+      <ol id="log" aria-live="polite"></ol>
 
-    <form id="cmd" autocomplete="off">
-      <span class="prompt" aria-hidden="true">&gt;</span>
-      <label class="sr" for="command">Your command to the hero</label>
-      <input id="command" name="command" autofocus spellcheck="false"
-        placeholder="speak plainly, speak completely" />
-    </form>
+      <p id="hands">Holding: nothing</p>
+
+      <form id="cmd" autocomplete="off">
+        <span class="prompt" aria-hidden="true">&gt;</span>
+        <label class="sr" for="command">Your command to the hero</label>
+        <input id="command" name="command" autofocus spellcheck="false"
+          placeholder="speak plainly, speak completely" />
+      </form>
+    </aside>
   </main>
   <script type="importmap">
     { "imports": { "three": "./node_modules/three/build/three.module.js" } }
