@@ -22,9 +22,11 @@ let awaitingKey = null; // 'death' | 'victory' | null
 
 const INTRO = 'I am the genie in the walls, and your hero does exactly what you type — to the letter, and not a letter more. Where your words leave a choice, I make it, and I have terrible taste. Everything you need is already in view: two cells, two keys, one sword, and one large disagreement in the middle of the room. Speak plainly, speak completely, and Pip walks free.';
 const INTRO_2 = "Deeper, then. The vault. One way out, several ways to stop mattering. The warden is dead, and delighted to help. Everything you need is drawn — and so is everything you don't.";
+const INTRO_3 = 'The library. Everything ever said, filed exactly once. The scrolls are older than gentleness and will not be carried. The catalog deals exact paths, free. The librarian is dead, helpful, and lonely. Doors here open for words — cited by path, invoked by rider.';
+const LESSON_COUNT = Object.keys(LESSONS).length;
 
 function stats() {
-  $('stats').textContent = `Deaths ${session.deaths} · Commands ${session.commands} · Lessons ${session.lessons.size} of 9`;
+  $('stats').textContent = `Deaths ${session.deaths} · Commands ${session.commands} · Lessons ${session.lessons.size} of ${LESSON_COUNT}`;
 }
 
 // ── death card and the any-key retry ────────────────────────────────────────
@@ -104,12 +106,30 @@ function resetAfterDeath() {
   input.select();
 }
 
-// ── the level drop, and victory ─────────────────────────────────────────────
+// ── the level drops, and victory ────────────────────────────────────────────
 
-function onRoomOneWin() {
+function showInterstitial(title, said, body, heard) {
+  $('i-title').textContent = title;
+  $('i-said').textContent = said;
+  $('i-body').textContent = body;
+  $('i-heard').textContent = heard;
   awaitingKey = 'interstitial';
   input.blur();
   $('interstitial').hidden = false;
+}
+
+function onRoomOneWin() {
+  showInterstitial('Pip is free.',
+    '(The floor beneath you has opinions.)',
+    "It opens. You fall — past Pip's thanks, into the vault below.",
+    'The fall keeps your pockets honest.');
+}
+
+function onVaultWin() {
+  showInterstitial('The hatch opens.',
+    '(The ladder has been waiting longer than you have.)',
+    'Down again — past rungs worn smooth, into a room that smells of dust and patience. Shelves. Endless shelves.',
+    'The library keeps what the vault only guarded.');
 }
 
 function enterVault() {
@@ -125,6 +145,19 @@ function enterVault() {
   input.focus();
 }
 
+function enterLibrary() {
+  $('interstitial').hidden = true;
+  awaitingKey = null;
+  world = newWorld(3);
+  log('— the library —', 'divider');
+  log(INTRO_3, 'genie');
+  log('Say the way out.', 'meta');
+  render(world);
+  stats();
+  input.value = '';
+  input.focus();
+}
+
 function onVictory() {
   awaitingKey = 'victory';
   input.blur();
@@ -132,7 +165,7 @@ function onVictory() {
   body.replaceChildren();
   const p = (text, cls = '') => { const el = document.createElement('p'); el.className = cls; el.textContent = text; body.appendChild(el); return el; };
 
-  p('(Pip has opinions about your pace. He keeps them to himself.)', 'said');
+  p('(Somewhere above, Pip waves. Somewhere below, two ghosts wave back.)', 'said');
 
   if (session.deaths === 0) {
     p('No deaths. Not one. I am furious, and impressed, and a little lonely.');
@@ -155,7 +188,7 @@ function onVictory() {
     if (repeats.length) line(`— Death${repeats.length > 1 ? 's' : ''} ${repeats.join(', ')} · tuition, repeated`);
   }
 
-  p(`Deaths: ${session.deaths} · Commands: ${session.commands} · Lessons: ${session.lessons.size} of 9`, 'said');
+  p(`Deaths: ${session.deaths} · Commands: ${session.commands} · Lessons: ${session.lessons.size} of ${LESSON_COUNT}`, 'said');
   if (session.commands === 1) {
     p('One wish. One perfect, paranoid, fully qualified wish. You have understood everything I stand against.');
   }
@@ -181,6 +214,9 @@ function freshRun() {
 // ── the mercy rung ──────────────────────────────────────────────────────────
 
 function nextStep(w) {
+  if (w.level === 3) {
+    return '/old-vaultish open the door using @shelf/unlock-door.md';
+  }
   if (w.level === 2) {
     const hasKey = w.hero.holding.includes('warden-key');
     if (!hasKey && w.hero.zone !== 'nearside') return 'cross the chasm'; // back for the key; the crossing is laid
@@ -253,6 +289,7 @@ form.addEventListener('submit', async (e) => {
   if (world.status === 'dead') onDeath(cmd, it);
   else if (world.status === 'won') {
     if (world.level === 1) onRoomOneWin();
+    else if (world.level === 2) onVaultWin();
     else onVictory();
   }
 });
@@ -282,7 +319,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key.length > 1 && !['Enter', 'Escape', 'Tab'].includes(e.key)) return; // bare modifiers, F-keys, arrows
   if (e.key.length > 1 || e.key === ' ') e.preventDefault(); // only a typed letter may replace the prefill
   if (awaitingKey === 'death') resetAfterDeath(); // same-frame; a typed character replaces the selection
-  else if (awaitingKey === 'interstitial') enterVault();
+  else if (awaitingKey === 'interstitial') (world.level === 1 ? enterVault : enterLibrary)();
   else freshRun();
 });
 
@@ -293,7 +330,7 @@ document.addEventListener('pointerdown', (e) => {
   if (e.target.closest('.card')) return;
   e.preventDefault(); // keep focus on the input the reset just selected
   if (awaitingKey === 'death') resetAfterDeath();
-  else if (awaitingKey === 'interstitial') enterVault();
+  else if (awaitingKey === 'interstitial') (world.level === 1 ? enterVault : enterLibrary)();
   else freshRun();
 });
 

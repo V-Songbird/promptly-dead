@@ -20,7 +20,8 @@ const VERB_CLASSES = {
   talk: ['talk', 'say', 'ask', 'tell', 'greet', 'speak', 'shout', 'yell', 'chat', 'call',
     'question', 'query', 'whisper', 'address', 'converse'],
   meta: ['look', 'examine', 'help', 'hint', 'inventory', 'where', 'what', 'read', 'inspect', 'check',
-    'study', 'observe', 'view', 'peek', 'peer', 'search', 'scan', 'investigate', 'survey'],
+    'study', 'observe', 'view', 'peek', 'peer', 'search', 'scan', 'investigate', 'survey',
+    'recite', 'chant', 'incant', 'pronounce', 'cast', 'invoke', 'utter'],
   wait: ['wait', 'rest', 'stand', 'stay', 'do nothing', 'pause', 'linger', 'idle', 'loiter'],
   goal: ['free', 'rescue', 'save', 'liberate', 'release', 'handle', 'find', 'escape', 'leave', 'exit', 'get out'],
   hide: ['hide', 'crouch', 'duck', 'cower', 'take cover'],
@@ -42,7 +43,8 @@ const alive = (w) => !!w.entities.gnoll?.alive;
 // ── small helpers ───────────────────────────────────────────────────────────
 function normalize(cmd) {
   let s = String(cmd ?? '').toLowerCase();
-  s = s.replace(/[.!?:"“”]+/g, ' ');
+  s = s.replace(/[!?:"“”]+/g, ' ');
+  s = s.replace(/\.(?![a-z0-9])/g, ' '); // sentence dots go; dots inside @paths (unlock-door.md) stay
   s = s.replace(/\b(?:please|kindly|would you|could you|can you|will you|i want you to|i'd like you to|i would like you to|go ahead and|just)\b/g, ' ');
   return s.replace(/\s+/g, ' ').trim();
 }
@@ -174,6 +176,36 @@ const FIZZLE_TAIL = ' Look around. Everything you need is drawn.';
 function fizzle(reading) {
   return { actions: [], reading: reading + FIZZLE_TAIL, flaw: null, lessonId: null, flawKind: null, flawSpan: null, ambiguous: false, fizzle: true };
 }
+
+// ── exact-reference tokens (level 3): @paths and /skills ────────────────────
+// A token binds to exactly one thing or to nothing — the one referent form
+// the worst-choice table never touches. Unknown tokens fizzle safely.
+function extractTokens(clause, world) {
+  const cfg = levelData(world);
+  if (!cfg.skills) return { clean: clause, skill: null, pathId: null };
+  let clean = clause;
+  const paths = clean.match(/@[a-z0-9/_.-]+/g) ?? [];
+  for (const t of paths) clean = clean.replace(t, ' ');
+  const skillToks = clean.match(/\/[a-z][a-z0-9-]*/g) ?? [];
+  for (const t of skillToks) clean = clean.replace(t, ' ');
+  clean = clean.replace(/\s+/g, ' ').trim();
+  let pathId = null;
+  let skill = null;
+  if (paths.length) {
+    const want = paths[0].replace(/\/+$/, '');
+    const hit = Object.entries(world.entities).find(([, e]) => e.path && e.path.replace(/\/+$/, '') === want);
+    if (!hit) return { bad: fizzle(`No card at '${paths[0]}'. The catalog keeps no secrets and no typos.`) };
+    pathId = hit[0];
+  }
+  if (skillToks.length) {
+    const name = skillToks[0].slice(1);
+    if (!cfg.skills[name]) return { bad: fizzle(`'/${name}' is not a rider I carry. The lectern lists the one I honor here.`) };
+    skill = name;
+  }
+  return { clean, skill, pathId };
+}
+
+const INVOKE_RE = /^(?:read|recite|chant|incant|pronounce|cast|invoke|utter|say|speak|sing)$/;
 
 function spanIn(raw, needle) {
   if (!needle) return null;
@@ -330,6 +362,10 @@ function buildFallback(world, ctx) {
     return { actions: [], reading: `'${ctx.verb}' is a wish. I deal in deeds: take, go, open, put, attack.`, flaw: 'a concrete action verb', lessonId: 'avoid-vague-verbs', flawKind: 'said', flawSpan: null, ambiguous: false };
   }
 
+  if (cls === 'invoke') {
+    return fizzle("Reading aloud is rider's work here. Invoke one by name — the lectern lists the rider this room honors.");
+  }
+
   return fizzle(`I do a great many things, but that is not yet among them. ${KNOWN_VERBS_LINE}`);
 }
 
@@ -362,16 +398,34 @@ function ruleMatches(rule, world, ctx) {
 // ── one clause ──────────────────────────────────────────────────────────────
 function interpretClause(clause, world, raw, carry) {
   const cfg = levelData(world);
-  const lead = leadVerb(clause);
+  const tok = extractTokens(clause, world);
+  if (tok.bad) return tok.bad;
+  if (!tok.clean && tok.skill) {
+    return fizzle(`Rider attached to no wish. /${tok.skill} rides a command — put one under it.`);
+  }
+  if (!tok.clean && tok.pathId) {
+    return fizzle(`A path, alone. Cited, admired, and not acted on. Give it a verb.`);
+  }
+  const lead = leadVerb(tok.clean);
   if (!lead) {
-    return fizzle(`I do a great many things, but '${clause}' is not yet among them. Try 'help'. ${KNOWN_VERBS_LINE}`);
+    return fizzle(`I do a great many things, but '${tok.clean}' is not yet among them. Try 'help'. ${KNOWN_VERBS_LINE}`);
   }
   let { verb, cls, rest } = lead;
+  // level 3: reading aloud is the act, not the look — a token or a scroll noun
+  // moves read-class verbs out of free-meta into the catalog's jurisdiction
+  if (cfg.skills && INVOKE_RE.test(verb)
+    && (tok.skill || tok.pathId || /\bscroll|\bspell|\bshelf\b|\bscript\b/.test(tok.clean))) {
+    cls = 'invoke';
+  }
 
   if (cls === 'wait') {
     return { actions: [], reading: 'Time passes. Nothing here is in a hurry, least of all the dead. Somewhere, a skeleton gets slightly older.', flaw: null, lessonId: null, flawKind: null, flawSpan: null, ambiguous: false };
   }
   if (cls === 'meta') {
+    if (tok.pathId && verb !== 'look') {
+      const e = world.entities[tok.pathId];
+      return { actions: [], reading: e.examine ?? `${e.name}. It is what it looks like.`, flaw: null, lessonId: null, flawKind: null, flawSpan: null, ambiguous: false };
+    }
     return { actions: [], reading: metaReading(world, verb, rest), flaw: null, lessonId: null, flawKind: null, flawSpan: null, ambiguous: false };
   }
 
@@ -564,6 +618,7 @@ function interpretClause(clause, world, raw, carry) {
     verb, cls, alias: aliasStr, candidates, preCount, resolvedId, targetZone,
     instrumentId, instrumentAlias, slots, pruned, excludedIds, nouns,
     putId, putTargetId,
+    skill: tok.skill, pathId: tok.pathId,
     adverb: (clause.match(/\b(carefully|quietly|slowly|gently|cautiously|bravely)\b/) ?? [])[1] ?? null,
     lastTaken: carry.lastTaken ?? null,
     clause,

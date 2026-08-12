@@ -1035,7 +1035,7 @@ wasted turn taught nothing.
 
 ---
 
-## 10. Level 3 — "The Stacks", the library of exact reference (design)
+## 10. Level 3 — "The Stacks", the library of exact reference (built, v3.0)
 
 ### 10.1 Concept and teaching payload
 
@@ -1155,3 +1155,25 @@ L11 cite small, L12 name the capability.
   warning is legible from frame one; Wick and the lectern both name the
   rider for free; the misspell death card dictates the exact missing
   token. Zero-death path: examine catalog → ask Wick → one complete wish.
+
+### 10.7 As built (v3.0) — deltas from the sketch above
+
+- **Bare `read the scroll` is not free-meta and not dither-by-default:**
+  read-class verbs move to the catalog's jurisdiction only when a token,
+  a scroll noun, the shelf or the script is in the clause; there they die
+  the dither death. `read the catalog` / `examine <anything>` stay free.
+  Examining BY PATH (`examine @shelf/open-door.md`) is free and exact.
+- **The door is engine-honest:** `exit-door` is a cell with `lock:
+  'spoken'`; only an action carrying `spoken: true` — emitted solely by
+  the validated win row — opens it. Hands get the forcedText; no
+  force-fatality (the library kills by words, not gravity).
+- **Three safe rider reads** (@shelf/light.md, inventory-hymn.md,
+  silence.md) let the player prove the mechanism before betting on it.
+- **Five scrolls, not six**; the shelf itself carries path `@shelf/` so
+  the overflow trap binds by token as well as by description.
+- Tokens: `@[a-z0-9/_.-]+` and `/[a-z][a-z0-9-]*`, extracted per clause
+  before verb parsing; unknown either way is a safe fizzle. `normalize`
+  now keeps dots that sit inside a token (`unlock-door.md`).
+- The five plaque labels in the 3D scene are the paths themselves;
+  clicking a scroll runs `examine <its path>` — the syntax teaches
+  itself on first click.

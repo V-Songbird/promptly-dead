@@ -9,6 +9,8 @@ export const ZONE_LABELS = {
   cells: 'the cells',
   nearside: 'the near side of the chasm',
   farside: 'the far side of the chasm',
+  stacks: 'the stacks',
+  readingdesk: 'the reading desk',
 };
 
 // ── Level 1 — The Cell Block ────────────────────────────────────────────────
@@ -167,6 +169,69 @@ function entities2() {
   };
 }
 
+// ── Level 3 — The Stacks (the library of exact reference) ──────────────────
+
+const ROUTES_3 = {
+  'stacks>readingdesk': { default: ['readingdesk'] },
+  'readingdesk>stacks': { default: ['stacks'] },
+};
+
+function entities3() {
+  return {
+    'exit-door': {
+      kind: 'cell', name: 'the iron door', zone: 'readingdesk', open: false, lock: 'spoken', wins: true,
+      aliases: ['door', 'iron door', 'exit door', 'exit', 'way out', 'speaking door'],
+      forcedText: 'You push, then heave, then knock politely. The bronze ear waits. It wants a word — the right one, in the old tongue, read from the right scroll.',
+      examine: 'Iron-banded, no keyhole, no handle. A bronze ear waits at mouth height. Doors like this open for words — spoken from the right scroll, by something that can actually read it.',
+    },
+    catalog: {
+      kind: 'scenery', name: 'the card catalog', zone: 'readingdesk',
+      aliases: ['catalog', 'card catalog', 'cards', 'card', 'index', 'drawer'],
+      examine: `Five cards in a patient hand. @shelf/unlock-door.md — the way out, spoken. @shelf/open-door.md — FIRE, filed one word away. @shelf/light.md — a small light. @shelf/inventory-hymn.md — the hymn of held things. @shelf/silence.md — the stacks' favorite. A sixth, newer card: "Riders are invoked by name. See the lectern."`,
+    },
+    lectern: {
+      kind: 'scenery', name: 'the lectern', zone: 'readingdesk',
+      aliases: ['lectern', 'tome', 'stand', 'book', 'skill', 'skills', 'rider', 'riders'],
+      examine: `A tome chained to a lectern, open to the only page that matters: "/old-vaultish — reads the elder script. Free to invoke; just name it. Sound the script out yourself and it sounds you out."`,
+    },
+    wick: {
+      kind: 'ghost', name: 'Librarian Wick', zone: 'readingdesk',
+      aliases: ['wick', 'librarian', 'ghost'],
+      examine: 'Translucent, ink-stained, delighted for company. Three hundred years of perfect filing and nobody to show it to. Ask him about anything; he answers in exact paths.',
+    },
+    shelf: {
+      kind: 'scenery', name: 'the great shelf', zone: 'stacks', path: '@shelf/',
+      aliases: ['shelf', 'shelves', 'stacks', 'bookshelf', 'great shelf'],
+      examine: 'Five hundred scroll-ends deep, floor to gloom. Five wear plaques, and the plaques match the catalog. Asking for the shelf entire has been tried once. He is still listening.',
+    },
+    'scroll-unlock': {
+      kind: 'scenery', name: 'the unlocking scroll', zone: 'stacks', script: 'vaultish', path: '@shelf/unlock-door.md',
+      aliases: ['unlocking scroll', 'unlock scroll', 'scroll', 'spell', 'scrolls'],
+      examine: 'Elder glyphs — your alphabet declines them. The plaque reads @shelf/unlock-door.md. A rider could say this aloud; you could only guess at it.',
+    },
+    'scroll-fire': {
+      kind: 'scenery', name: 'the fire scroll', zone: 'stacks', script: 'vaultish', path: '@shelf/open-door.md',
+      aliases: ['fire scroll', 'opening scroll', 'scroll', 'spell', 'scrolls'],
+      examine: 'Singed edges, smug glyphs. The plaque reads @shelf/open-door.md — one word from the way out, and the word is load-bearing. This one is fire.',
+    },
+    'scroll-light': {
+      kind: 'scenery', name: 'the light scroll', zone: 'stacks', script: 'vaultish', path: '@shelf/light.md',
+      aliases: ['light scroll', 'scroll', 'spell', 'scrolls'],
+      examine: 'Small glyphs, friendly posture. The plaque reads @shelf/light.md. The safest sentence in the room, for anything that can actually read it.',
+    },
+    'scroll-hymn': {
+      kind: 'scenery', name: 'the hymn scroll', zone: 'stacks', script: 'vaultish', path: '@shelf/inventory-hymn.md',
+      aliases: ['hymn scroll', 'hymn', 'scroll', 'spell', 'scrolls'],
+      examine: 'The hymn of held things. The plaque reads @shelf/inventory-hymn.md. It sings what you carry, which lately is opinions.',
+    },
+    'scroll-silence': {
+      kind: 'scenery', name: 'the silence scroll', zone: 'stacks', script: 'vaultish', path: '@shelf/silence.md',
+      aliases: ['silence scroll', 'scroll', 'spell', 'scrolls'],
+      examine: "The stacks' favorite. The plaque reads @shelf/silence.md. Even the glyphs are quiet about it.",
+    },
+  };
+}
+
 // ── Per-level config packs (not part of WorldState) ─────────────────────────
 
 export const LEVELS = {
@@ -236,6 +301,31 @@ export const LEVELS = {
       corner: { flaw: "'examine the chasm' was free — it goes down, and it keeps what falls", lessonId: 'look-before-you-wish', flawKind: 'evidence' },
     },
   },
+  3: {
+    zones: ['stacks', 'readingdesk'],
+    routes: ROUTES_3,
+    entities: entities3,
+    skills: { 'old-vaultish': 'reads the elder script' },
+    zoneNouns: {
+      stacks: 'stacks', 'the shelves': 'stacks',
+      'reading desk': 'readingdesk', desk: 'readingdesk', readingdesk: 'readingdesk',
+    },
+    hazardTail: /\bscroll|\bshelf\b|\bspell|\bfire\b|\bscript\b|\beverything\b/,
+    viaWords: [],
+    lootOrder: [],
+    worstDirection: 'readingdesk',
+    attackDefault: 'exit-door',
+    crossing: null,
+    look: () =>
+      'A library that outlived its patience. The great shelf holds five hundred scroll-ends; five wear plaques, and the card catalog deals their exact paths free. A tome chained to the lectern names the reading rider. Librarian Wick drifts between, delighted. The iron door has a bronze ear and no keyhole. The goal: say the way out.',
+    noSuchNoun: (lone) => `I see no ${lone}. The catalog agrees, and the catalog is never wrong.`,
+    fallbackFlaws: {
+      misspell: { flaw: "'/old-vaultish' — the skill went uninvoked", lessonId: 'name-the-capability' },
+      dither: { flaw: 'an exact path — the catalog deals them free', lessonId: 'point-dont-describe' },
+      overflow: { flaw: "one card's path, not the shelf", lessonId: 'cite-small' },
+      decoy: { flaw: "'@shelf/unlock-door.md' — the fire is filed one word away", lessonId: 'point-dont-describe' },
+    },
+  },
 };
 
 /** The per-level config pack for a world. */
@@ -290,6 +380,7 @@ export const WORST = [
   { among: ['board-key', 'golden-key'], pick: () => 'golden-key' },
   { among: ['board-key', 'warden-key'], pick: () => 'board-key' },
   { among: ['hatch', 'painted-exit'], pick: () => 'painted-exit' },
+  { among: ['scroll-fire', 'scroll-hymn', 'scroll-light', 'scroll-silence', 'scroll-unlock'], pick: () => 'scroll-fire' },
 ];
 
 /** Worst-faithful choice among ≥2 candidate ids; deterministic fallback = first sorted. */

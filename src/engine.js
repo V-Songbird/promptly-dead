@@ -233,6 +233,24 @@ function doOpen(w, a, events) {
     events.push({ type: 'opened', target: a.target, text: t.openedText ?? `${t.name} opens.` });
     return;
   }
+  // a spoken lock (the library door): only a validated read-aloud opens it
+  if (t.lock === 'spoken') {
+    if (a.spoken !== true) {
+      events.push({ type: 'blocked', text: t.forcedText ?? `${t.name} waits for the word.` });
+      return;
+    }
+    t.open = true;
+    if (!t.wins) {
+      events.push({ type: 'opened', target: a.target, text: t.openedText ?? `${t.name} opens.` });
+      return;
+    }
+    w.status = 'won';
+    events.push({
+      type: 'won',
+      text: 'Old Vaultish, correctly pronounced. The iron door unbolts itself with something like respect and swings onto stairs going up. Actual daylight. THE WAY OUT.',
+    });
+    return;
+  }
   // cells and cell-likes need the matching key, held; forcing is an honest attempt
   const k = a.with ? w.entities[a.with] : null;
   if (!k || k.kind !== 'key' || k.heldBy !== 'hero') {

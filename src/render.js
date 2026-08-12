@@ -18,16 +18,19 @@ const sz = (y) => (y - 225) / 50;
 const ZONE_XY = {
   1: { entrance: [400, 382], westwall: [39, 260], midroom: [452, 300], cells: [400, 168] },
   2: { nearside: [430, 330], farside: [660, 350] },
+  3: { stacks: [260, 290], readingdesk: [560, 290] },
 };
 
 const CAM = {
   1: { pos: new THREE.Vector3(0, 8.6, 9.8), look: new THREE.Vector3(0, 0.1, -0.8) },
   2: { pos: new THREE.Vector3(0.2, 8.6, 9.8), look: new THREE.Vector3(0.2, 0.1, -0.7) },
+  3: { pos: new THREE.Vector3(-0.3, 8.6, 9.8), look: new THREE.Vector3(-0.3, 0.1, -0.7) },
 };
 
 const ARIA = {
   1: 'The cell block: two cells with Pip and a skeleton, a scroll on the floor by the right cell, a gnoll mid-room with the iron key on its belt, a sword and brass key by the entrance, a clear west-wall strip.',
   2: "The vault: a chasm with a frayed rope bridge, a breathing chest, a spotlit golden key on a dust-ringed pedestal above a shackled skeleton, an oak shelf wearing a rusty key, a painted EXIT, Warden Moth's ghost, and a hatch with a square keyhole across the chasm.",
+  3: "The library: a great shelf of five hundred scroll-ends with five plaqued paths, a card catalog, a chained lectern naming the /old-vaultish rider, Librarian Wick's ghost, and an iron door with a bronze ear and no keyhole.",
 };
 
 // ── module state ────────────────────────────────────────────────────────────
@@ -36,10 +39,10 @@ let renderer, scene, camera, canvas;
 const L = {};        // level id -> THREE.Group
 const E = {};        // entity id -> { g, door?, lid?, label?, ... }
 const LB = [];       // labels: { el, holder, level, suppress }
-const PICK = { 1: [], 2: [] }; // { root, noun, el? } per level
+const PICK = { 1: [], 2: [], 3: [] }; // { root, noun, el? } per level
 const TW = new Map();   // Object3D -> { pos?: Vector3, rot?: Euler }
 const FADE = new Map(); // Material -> target opacity
-const A = { flames: [], keys: [] }; // idle-animation refs
+const A = { flames: [], keys: [], ghosts: [] }; // idle-animation refs
 const cur = { level: 1, dead: false, roll: 0 };
 const pointer = { x: 0, y: 0, on: false };
 let hero, hoverRing, hovered = null;
@@ -294,7 +297,7 @@ function buildGhost(parent) {
   add(g, new THREE.SphereGeometry(0.16, 7, 6), m, 0, 0.92, 0);
   shackle(g, 0.08, 0.1, 0.05);
   for (let i = 1; i <= 4; i++) cyl(g, 0.018, 0.018, 0.09, 0x8a8074, 0.14 + i * 0.1, 0.08 - i * 0.015, 0.1).rotation.z = 1.3;
-  A.ghost = g;
+  A.ghosts.push({ g, phase: A.ghosts.length * 2.1 });
   parent.add(g);
   return g;
 }
@@ -655,11 +658,164 @@ function buildLevel2() {
   return g;
 }
 
+// ── level 3 — the library ───────────────────────────────────────────────────
+
+// A wall of scroll-ends: rows of pale circles on dark wood, nearest-filtered.
+function scrollEndsTex() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#2c2013';
+  g.fillRect(0, 0, 64, 64);
+  let s = 13;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const tones = ['#8a7454', '#9c8560', '#77644a', '#a3906d'];
+  for (let row = 0; row < 6; row++) {
+    for (let col = 0; col < 8; col++) {
+      g.fillStyle = tones[(rnd() * tones.length) | 0];
+      g.beginPath();
+      g.arc(4 + col * 8 + rnd() * 2, 5 + row * 10.5 + rnd() * 2, 2.6, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = 'rgba(0,0,0,0.35)';
+      g.beginPath();
+      g.arc(4 + col * 8, 5 + row * 10.5, 1, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.magFilter = t.minFilter = THREE.NearestFilter;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+function buildLevel3() {
+  const g = new THREE.Group();
+  const wood = stoneTex('#33261a', '#221812', 8, 1);
+  const brick = stoneTex('#241d15', '#171210', 6, 3);
+  add(g, new THREE.BoxGeometry(16.4, 0.3, 9.4), texturedMat(0xffffff, wood, 6, 5), 0, -0.15, 0);
+  add(g, new THREE.BoxGeometry(16.8, 2.6, 0.35), texturedMat(0xffffff, brick, 9, 1.5), 0, 1.3, -4.62);
+  add(g, new THREE.BoxGeometry(0.35, 2.6, 9.6), texturedMat(0xffffff, brick, 5, 1.4), 8.35, 1.3, 0);
+  add(g, new THREE.BoxGeometry(16.8, 0.85, 0.35), texturedMat(0xffffff, brick, 9, 0.6), 0, 0.42, 4.6);
+
+  torch(g, -1.5, 1.9, -4.35);
+  torch(g, 8.08, 1.7, 1.2);
+  torch(g, -3.5, 1.1, 4.4);
+
+  // the great shelf — five hundred ends, five plaques
+  const shelfG = new THREE.Group();
+  add(shelfG, new THREE.BoxGeometry(0.7, 2.5, 8.9), texturedMat(0xffffff, scrollEndsTex(), 4, 2), -7.85, 1.25, 0);
+  g.add(shelfG);
+  E.shelf = { g: shelfG };
+  pickable(shelfG, 'shelf', 3, label('the stacks — five hundred deep', 3, g, -7.2, 2.6, 0));
+
+  // the five plaqued scrolls; each label is its exact path
+  const SCROLLS = [
+    ['scroll-silence', '@shelf/silence.md', -3.2],
+    ['scroll-light', '@shelf/light.md', -1.6],
+    ['scroll-unlock', '@shelf/unlock-door.md', 0],
+    ['scroll-fire', '@shelf/open-door.md', 0.9],
+    ['scroll-hymn', '@shelf/inventory-hymn.md', 2.6],
+  ];
+  for (const [id, path, z] of SCROLLS) {
+    const sg = new THREE.Group();
+    sg.position.set(-7.35, 1.25, z);
+    const m = id === 'scroll-fire'
+      ? new THREE.MeshLambertMaterial({ color: 0xa08a5e, emissive: 0x4a2410, emissiveIntensity: 0.7, flatShading: true })
+      : new THREE.MeshLambertMaterial({ color: 0xb3a274, emissive: 0x3a3222, emissiveIntensity: 0.5, flatShading: true });
+    add(sg, new THREE.CylinderGeometry(0.09, 0.09, 0.34, 7), m).rotation.z = Math.PI / 2;
+    box(sg, 0.3, 0.1, 0.03, 0x57493a, 0, -0.28, 0.12);
+    hitProxy(sg, 0.42, 0.05, 0, 0);
+    g.add(sg);
+    E[id] = { g: sg };
+    pickable(sg, path, 3, label(path, 3, sg, 0.15, 0.4, 0));
+  }
+
+  // reading desk, candle, catalog, lectern
+  box(g, 1.7, 0.1, 0.95, 0x4a3826, 3.4, 0.72, 0.4);
+  box(g, 0.12, 0.7, 0.12, 0x33261a, 2.7, 0.36, 0.15);
+  box(g, 0.12, 0.7, 0.12, 0x33261a, 4.1, 0.36, 0.15);
+  box(g, 0.12, 0.7, 0.12, 0x33261a, 2.7, 0.36, 0.68);
+  box(g, 0.12, 0.7, 0.12, 0x33261a, 4.1, 0.36, 0.68);
+  cyl(g, 0.045, 0.055, 0.22, 0xd9c99a, 3.1, 0.88, 0.35);
+  const candleFlame = add(g, new THREE.ConeGeometry(0.05, 0.14, 6),
+    new THREE.MeshBasicMaterial({ color: 0xe8b03f }), 3.1, 1.05, 0.35);
+  const candleLight = new THREE.PointLight(0xd9a144, 5, 5, 2);
+  candleLight.position.set(3.1, 1.15, 0.35);
+  g.add(candleLight);
+  A.flames.push({ flame: candleFlame, light: candleLight, base: 5, phase: 4.2 });
+
+  const cat = new THREE.Group();
+  cat.position.set(2.3, 0, 1.7);
+  box(cat, 0.85, 1.1, 0.55, 0x4a3826, 0, 0.55, 0);
+  box(cat, 0.34, 0.16, 0.3, 0x33261a, -0.18, 0.82, 0.38);
+  for (let i = 0; i < 3; i++) box(cat, 0.03, 0.12, 0.2, 0xd9c99a, -0.26 + i * 0.09, 0.86, 0.4);
+  g.add(cat);
+  E.catalog = { g: cat };
+  pickable(cat, 'catalog', 3, label('card catalog — exact paths, free', 3, cat, 0, 1.5, 0, true));
+
+  const lec = new THREE.Group();
+  lec.position.set(2.7, 0, -1.8);
+  cyl(lec, 0.09, 0.13, 0.95, 0x33261a, 0, 0.47, 0);
+  const top = box(lec, 0.66, 0.06, 0.5, 0x4a3826, 0, 1.0, 0);
+  top.rotation.x = -0.45;
+  const tome = box(lec, 0.5, 0.05, 0.36, 0xd9c99a, 0, 1.07, 0.03);
+  tome.rotation.x = -0.45;
+  box(lec, 0.04, 0.05, 0.3, 0x9c5a2d, 0, 1.09, 0.03).rotation.x = -0.45;
+  for (let i = 1; i <= 3; i++) cyl(lec, 0.02, 0.02, 0.1, 0x8a8074, 0.3, 1.0 - i * 0.22, 0.1).rotation.z = 1.2;
+  hitProxy(lec, 0.5, 0, 1.0, 0);
+  g.add(lec);
+  E.lectern = { g: lec };
+  pickable(lec, 'lectern', 3, label('/old-vaultish — the reading rider', 3, lec, 0, 1.55, 0, true));
+
+  const wick = buildGhost(g);
+  wick.position.set(3.6, 0, -0.5);
+  E.wick = { g: wick };
+  pickable(wick, 'wick', 3, label('Librarian Wick (deceased, filed)', 3, wick, 0, 1.5, 0, true));
+
+  // the iron door — an ear, no keyhole; daylight waits behind it
+  add(g, new THREE.BoxGeometry(1.5, 1.9, 0.05),
+    new THREE.MeshBasicMaterial({ color: 0xd9c27a }), 1.2, 0.95, -4.55);
+  const doorG = new THREE.Group();
+  doorG.position.set(0.35, 0, -4.42);
+  box(doorG, 0.16, 2.2, 0.28, 0x2a2e33, -0.03, 1.1, 0);
+  box(g, 0.16, 2.2, 0.28, 0x2a2e33, 2.1, 1.1, -4.42);
+  const leaf = new THREE.Group();
+  box(leaf, 1.7, 2.05, 0.16, 0x3f4450, 0.85, 1.02, 0);
+  box(leaf, 1.7, 0.14, 0.2, 0x262b33, 0.85, 1.55, 0);
+  box(leaf, 1.7, 0.14, 0.2, 0x262b33, 0.85, 0.5, 0);
+  const earM = new THREE.MeshLambertMaterial({ color: 0xa4763a, emissive: 0x5a3c16, emissiveIntensity: 0.7, flatShading: true });
+  add(leaf, new THREE.TorusGeometry(0.11, 0.045, 6, 10), earM, 0.85, 1.15, 0.1).rotation.y = 0.4;
+  add(leaf, new THREE.SphereGeometry(0.05, 6, 5), earM, 0.85, 1.12, 0.12);
+  doorG.add(leaf);
+  g.add(doorG);
+  E['exit-door'] = { g: doorG, door: leaf };
+  pickable(doorG, 'door', 3, label('the iron door — an ear, no keyhole', 3, g, 1.2, 2.35, -4.35, true));
+
+  // set dressing: patient piles of books
+  for (const [bx, bz, n] of [[-5.5, 3.6, 3], [6.5, -3.4, 2], [0.5, 3.9, 2], [-4.8, -3.9, 3]]) {
+    for (let i = 0; i < n; i++) {
+      box(g, 0.5 - i * 0.06, 0.09, 0.34, [0x5a3c2a, 0x3c4a3a, 0x4a3826][i % 3], bx, 0.05 + i * 0.09, bz)
+        .rotation.y = i * 0.4;
+    }
+  }
+
+  // a cool shaft of daylight from the hatch the hero fell through
+  const beam = add(g, new THREE.ConeGeometry(1.2, 4.2, 10, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0x8fa8bf, transparent: true, opacity: 0.045,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    }), -2.8, 2.1, 1.4);
+  beam.renderOrder = 2;
+
+  scene.add(g);
+  return g;
+}
+
 // ── reconcile ───────────────────────────────────────────────────────────────
 
 function ensureLevel(n) {
   if (L[n]) return false;
-  L[n] = n === 1 ? buildLevel1() : buildLevel2();
+  L[n] = n === 1 ? buildLevel1() : n === 2 ? buildLevel2() : buildLevel3();
   return true;
 }
 
@@ -670,9 +826,11 @@ export function render(world) {
   for (const [n, grp] of Object.entries(L)) grp.visible = Number(n) === world.level;
   canvas.setAttribute('aria-label', ARIA[world.level]);
 
-  scene.fog.color.set(world.level === 1 ? 0x14100e : 0x0d0a08);
-  scene.fog.near = world.level === 1 ? 11 : 9;
-  scene.fog.far = world.level === 1 ? 30 : 24;
+  const FOGS = { 1: [0x14100e, 11, 30], 2: [0x0d0a08, 9, 24], 3: [0x0f0c08, 10, 27] };
+  const [fc, fn, ff] = FOGS[world.level] ?? FOGS[1];
+  scene.fog.color.set(fc);
+  scene.fog.near = fn;
+  scene.fog.far = ff;
   scene.background = scene.fog.color;
 
   const [zx, zy] = ZONE_XY[world.level][world.hero.zone];
@@ -703,7 +861,7 @@ export function render(world) {
     tgt(E.skeleton.g, e['right-cell'].open
       ? { pos: [sx(592), 0, sz(178)], rot: [0, 0, 1.38] }
       : { pos: [sx(612), 0, sz(84)], rot: [0, 0, 0] });
-  } else {
+  } else if (world.level === 2) {
     hero.sword.visible = false;
     for (const id of ['plank', 'golden-key', 'board-key', 'warden-key']) {
       const en = e[id];
@@ -717,6 +875,9 @@ export function render(world) {
     tgt(E['board-key'].g, bk.on === null && bk.heldBy === null ? E['board-key'].floor : E['board-key'].hook);
     tgt(E.hatch.lid, { rot: [e.hatch.open ? -1.9 : 0, 0, 0] });
     fade(E['painted-exit'].mat, e['painted-exit'].open ? 0.55 : 1);
+  } else {
+    hero.sword.visible = false;
+    tgt(E['exit-door'].door, { rot: [0, e['exit-door'].open ? -1.7 : 0, 0] });
   }
 
   const names = world.hero.holding.map((id) => world.entities[id].name);
@@ -774,8 +935,10 @@ function init() {
     setPointer(ev);
     updateHover();
     if (!hovered) return;
-    $('command').value = `examine ${hovered.noun}`;
+    const inp = $('command');
+    inp.value = `examine ${hovered.noun}`;
     $('cmd').requestSubmit();
+    inp.focus(); // typing continues in the prompt, not the void
   });
 
   requestAnimationFrame(frame);
@@ -886,7 +1049,7 @@ function frame(ts) {
   if (A.pipArm) A.pipArm.rotation.z = -0.5 + Math.sin(t * 3.6) * 0.6;
   if (A.chestLid) A.chestLid.rotation.x = -0.045 - Math.sin(t * 2.4) * 0.045;
   if (A.gnollBody) A.gnollBody.scale.y = 0.76 + Math.sin(t * 2.1) * 0.018;
-  if (A.ghost) A.ghost.position.y = Math.sin(t * 1.7) * 0.07 + 0.06;
+  for (const gh of A.ghosts) gh.g.position.y = Math.sin(t * 1.7 + gh.phase) * 0.07 + 0.06;
   for (const kf of A.keys) {
     if (!kf.g.visible) continue;
     kf.g.position.y = kf.base + Math.sin(t * 2.2 + kf.phase) * 0.05;

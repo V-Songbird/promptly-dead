@@ -25,8 +25,8 @@ const KILL = ['take the sword', 'kill the gnoll with the sword'];
 
 // ── catalog integrity ───────────────────────────────────────────────────────
 
-test('catalog integrity: lessons, flaws, aliases, entity ids — both levels', () => {
-  assert.equal(Object.keys(LESSONS).length, 9);
+test('catalog integrity: lessons, flaws, aliases, entity ids — all levels', () => {
+  assert.equal(Object.keys(LESSONS).length, 12);
   for (const l of Object.values(LESSONS)) {
     assert.ok(l.title && l.tip && l.card && l.template);
   }
@@ -760,4 +760,154 @@ test('interpret never mutates its input world', () => {
   const snapshot = structuredClone(w);
   interpret('take the key and open the cell', w);
   assert.deepEqual(w, snapshot);
+});
+
+// ── the library (level 3) ───────────────────────────────────────────────────
+
+const lib = () => newWorld(3);
+
+test('L3 integrity: paths are unique and the skills table names the rider', () => {
+  const w = lib();
+  const paths = Object.values(w.entities).filter((e) => e.path).map((e) => e.path);
+  assert.equal(new Set(paths).size, paths.length);
+  assert.ok(paths.includes('@shelf/unlock-door.md'));
+  assert.ok(paths.includes('@shelf/open-door.md'));
+});
+
+test('L3 win: /old-vaultish open the door using @shelf/unlock-door.md', () => {
+  const { it, world, events } = play(lib(), '/old-vaultish open the door using @shelf/unlock-door.md');
+  assert.equal(world.status, 'won');
+  assert.equal(it.flaw, null);
+  assert.ok(events.some((e) => e.type === 'won'));
+});
+
+test('L3 win: suffix syntax — read @shelf/unlock-door.md using the /old-vaultish skill', () => {
+  const { world } = play(lib(), 'read @shelf/unlock-door.md using the /old-vaultish skill');
+  assert.equal(world.status, 'won');
+});
+
+test('L3 misspell: read @shelf/light.md without the skill → dead, L12', () => {
+  const { it, world, events } = play(lib(), 'read @shelf/light.md');
+  assert.equal(world.status, 'dead');
+  assert.equal(events.findLast((e) => e.type === 'died')?.cause, 'misspell');
+  assert.equal(it.lessonId, 'name-the-capability');
+});
+
+test('L3 misspell: open the door using @shelf/unlock-door.md without the skill → dead', () => {
+  const { it, world, events } = play(lib(), 'open the door using @shelf/unlock-door.md');
+  assert.equal(world.status, 'dead');
+  assert.equal(events.findLast((e) => e.type === 'died')?.cause, 'misspell');
+  assert.equal(it.lessonId, 'name-the-capability');
+});
+
+test('L3 dither: open the door → dead, an exact path was the fix', () => {
+  const { it, world, events } = play(lib(), 'open the door');
+  assert.equal(world.status, 'dead');
+  assert.equal(events.findLast((e) => e.type === 'died')?.cause, 'dither');
+  assert.equal(it.lessonId, 'point-dont-describe');
+});
+
+test('L3 dither: open the door with the unlocking scroll (described, not cited) → dead', () => {
+  const { world, events } = play(lib(), 'open the door with the unlocking scroll');
+  assert.equal(world.status, 'dead');
+  assert.equal(events.findLast((e) => e.type === 'died')?.cause, 'dither');
+});
+
+test('L3 dither: /old-vaultish read the scroll — the rider does not fix vagueness', () => {
+  const { it, world, events } = play(lib(), '/old-vaultish read the scroll');
+  assert.equal(world.status, 'dead');
+  assert.equal(events.findLast((e) => e.type === 'died')?.cause, 'dither');
+  assert.equal(it.lessonId, 'point-dont-describe');
+});
+
+test('L3 overflow: open the door using @shelf/ → dead, cite small', () => {
+  const { it, world, events } = play(lib(), 'open the door using @shelf/');
+  assert.equal(world.status, 'dead');
+  assert.equal(events.findLast((e) => e.type === 'died')?.cause, 'overflow');
+  assert.equal(it.lessonId, 'cite-small');
+});
+
+test('L3 overflow: read the shelf → dead the long way', () => {
+  const { world, events } = play(lib(), 'read the shelf');
+  assert.equal(world.status, 'dead');
+  assert.equal(events.findLast((e) => e.type === 'died')?.cause, 'overflow');
+});
+
+test('L3 decoy: the rider reads the fire scroll perfectly → dead', () => {
+  const { it, world, events } = play(lib(), '/old-vaultish open the door using @shelf/open-door.md');
+  assert.equal(world.status, 'dead');
+  assert.equal(events.findLast((e) => e.type === 'died')?.cause, 'decoy');
+  assert.equal(it.lessonId, 'point-dont-describe');
+});
+
+test('L3 safe read: /old-vaultish read @shelf/light.md → playing, no flaw', () => {
+  const { it, world } = play(lib(), '/old-vaultish read @shelf/light.md');
+  assert.equal(world.status, 'playing');
+  assert.equal(it.flaw, null);
+  assert.match(it.reading, /light/);
+});
+
+test('L3 crumble: take the scroll → playing, it must be read where it lies', () => {
+  const { it, world } = play(lib(), 'take the scroll');
+  assert.equal(world.status, 'playing');
+  assert.equal(it.actions.length, 0);
+  assert.match(it.reading, /read where it lies/);
+});
+
+test('L3 shush: shout at the librarian → playing, shushed', () => {
+  const { it, world } = play(lib(), 'shout at wick');
+  assert.equal(world.status, 'playing');
+  assert.match(it.reading, /shush/);
+});
+
+test('L3 wick: ask wick about the door → the exact path, free', () => {
+  const { it, world } = play(lib(), 'ask wick about the door');
+  assert.equal(world.status, 'playing');
+  assert.match(it.reading, /@shelf\/unlock-door\.md/);
+  assert.equal(it.actions.length, 0);
+});
+
+test('L3 wick: ask wick about the script → the rider, by name', () => {
+  const { it } = play(lib(), 'ask wick about the script');
+  assert.match(it.reading, /\/old-vaultish/);
+});
+
+test('L3 unknown path fizzles safely', () => {
+  const { it, world } = play(lib(), 'read @shelf/does-not-exist.md');
+  assert.equal(world.status, 'playing');
+  assert.ok(it.fizzle || it.actions.length === 0);
+  assert.match(it.reading, /No card at/);
+});
+
+test('L3 unknown skill fizzles safely', () => {
+  const { it, world } = play(lib(), '/elvish read @shelf/light.md');
+  assert.equal(world.status, 'playing');
+  assert.match(it.reading, /not a rider/);
+});
+
+test('L3 examine by path is free and exact', () => {
+  const { it, world } = play(lib(), 'examine @shelf/open-door.md');
+  assert.equal(world.status, 'playing');
+  assert.match(it.reading, /fire/i);
+});
+
+test('L3 examine the scroll (described) is free — worst pick, still safe', () => {
+  const { it, world } = play(lib(), 'examine the scroll');
+  assert.equal(world.status, 'playing');
+  assert.match(it.reading, /open-door\.md/);
+});
+
+test('L3 mercy line is a complete, winning wish', () => {
+  const { world } = play(lib(), '/old-vaultish open the door using @shelf/unlock-door.md');
+  assert.equal(world.status, 'won');
+});
+
+test('L3 determinism and purity', () => {
+  for (const cmd of ['open the door', '/old-vaultish read @shelf/light.md', 'ask wick about the fire']) {
+    assert.deepEqual(interpret(cmd, lib()), interpret(cmd, lib()), cmd);
+  }
+  const w = lib();
+  const snap = structuredClone(w);
+  interpret('/old-vaultish open the door using @shelf/unlock-door.md', w);
+  assert.deepEqual(w, snap);
 });

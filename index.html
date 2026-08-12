@@ -151,17 +151,17 @@
 
       <div id="interstitial" class="overlay" hidden>
         <div class="card">
-          <h2>Pip is free.</h2>
-          <p class="said">(The floor beneath you has opinions.)</p>
-          <p>It opens. You fall — past Pip's thanks, into the vault below.</p>
-          <p class="heard">The fall keeps your pockets honest.</p>
+          <h2 id="i-title">Pip is free.</h2>
+          <p class="said" id="i-said">(The floor beneath you has opinions.)</p>
+          <p id="i-body">It opens. You fall — past Pip's thanks, into the vault below.</p>
+          <p class="heard" id="i-heard">The fall keeps your pockets honest.</p>
           <footer>any key, deeper.</footer>
         </div>
       </div>
 
       <div id="victory" class="overlay" hidden>
         <div class="card">
-          <h2>Pip is free.</h2>
+          <h2 id="v-title">Out. Into the daylight.</h2>
           <div id="v-body"></div>
           <footer>any key starts a fresh run.</footer>
         </div>
@@ -179,6 +179,8 @@
           <li><code>go to <i>place</i> along <i>route</i></code></li>
           <li><code>lay <i>thing</i> across <i>gap</i></code></li>
           <li><code>ask <i>someone</i> about <i>thing</i></code></li>
+          <li><code>@place/name.md</code> — cite an exact thing</li>
+          <li><code>/skill <i>task</i></code> — invoke a named skill</li>
           <li><code>wait</code></li>
         </ul>
         <p>Click anything in the room to examine it.</p>

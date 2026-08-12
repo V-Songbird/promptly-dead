@@ -704,7 +704,145 @@ export const RULES2 = [
   },
 ];
 
-export const RULES_BY_LEVEL = { 1: RULES, 2: RULES2 };
+// ── Level 3 — The Stacks — catalog (DESIGN.md 10.3 + 10.6, success-first) ───
+
+const INVOKEISH = ['open', 'unlock', 'use', 'read', 'recite', 'chant', 'incant', 'pronounce', 'cast', 'invoke', 'utter', 'say', 'speak', 'sing'];
+const ELDER = ['scroll-unlock', 'scroll-fire', 'scroll-light', 'scroll-hymn', 'scroll-silence'];
+
+function wickAnswer(topic) {
+  const t = topic ?? '';
+  if (/regret|mistake|wrong|differently|advice|should/.test(t)) {
+    return `Wick dims a shade: "I filed fire one word from freedom and never budgeted for visitors. Cite exactly, invoke the rider, and you will out-live my whole career in an afternoon."`;
+  }
+  if (/door|way out|exit|leave|escape|\bout\b/.test(t)) {
+    return `Wick beams: "@shelf/unlock-door.md, spoken aloud at the door. Mind the neighbor card — fire is filed one word away."`;
+  }
+  if (/script|vaultish|skill|rider|tongue|language|read/.test(t)) {
+    return `Wick taps the lectern: "/old-vaultish. Name it in front of the wish, or ride it behind: 'using the /old-vaultish skill'. Free to invoke. Expensive to skip."`;
+  }
+  if (/fire|burn/.test(t)) {
+    return `Wick winces: "My one filing regret. @shelf/open-door.md is fire. @shelf/unlock-door.md is the door. One word. Cite carefully."`;
+  }
+  if (/shelf|stacks|books/.test(t)) {
+    return `Wick pales, somehow: "Five hundred ends, five plaques. Do not ask for the shelf entire. The last one who did is still listening to volume nine."`;
+  }
+  if (/scroll|spell/.test(t)) {
+    return `Wick spreads ten transparent fingers: "Five worth reading; the catalog deals their paths free. Descriptions I must search by hand, and you would not enjoy how long my hands take."`;
+  }
+  if (/catalog|card|index/.test(t)) {
+    return `Wick glows: "Three hundred years of perfect filing. Every card exact. Use the paths as written — I wrote them."`;
+  }
+  return `Wick bows: "Ask me about the door, the script, the fire, the shelf, or the scrolls. Filing is love; ask exactly."`;
+}
+
+export const RULES3 = [
+  {
+    id: 'l3-win', // WIN — the rider reads the exact card at the door
+    match: { verbs: INVOKEISH, when: (w, ctx) => ctx.pathId === 'scroll-unlock' && ctx.skill === 'old-vaultish' },
+    build: (w) => ({
+      actions: [...movesTo(w, 'readingdesk'), { type: 'open', target: 'exit-door', spoken: true }],
+      reading: 'The rider takes the scroll by its exact name and reads. Old Vaultish, correctly pronounced, sounds remarkably like a key turning.',
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'l3-safe-reads', // BEAT — the rider on a harmless card: proof the mechanism works
+    match: { verbs: INVOKEISH, when: (w, ctx) => ctx.skill === 'old-vaultish' && ['scroll-light', 'scroll-hymn', 'scroll-silence'].includes(ctx.pathId) },
+    build: (w, ctx) => ({
+      actions: [],
+      reading: {
+        'scroll-light': 'The rider reads @shelf/light.md. A small, warm light idles above your palm for a turn, then files itself away. The stacks approve of competence.',
+        'scroll-hymn': 'The rider sings @shelf/inventory-hymn.md. You hold nothing. It is the shortest hymn ever performed, and the proudest.',
+        'scroll-silence': 'The rider reads @shelf/silence.md. One heartbeat of perfect quiet. The stacks applaud, silently.',
+      }[ctx.pathId],
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'l3-decoy', // DEATH — the rider reads the wrong card, perfectly
+    match: { verbs: INVOKEISH, when: (w, ctx) => ctx.pathId === 'scroll-fire' && ctx.skill === 'old-vaultish' },
+    build: () => ({
+      actions: [{
+        type: 'die', cause: 'decoy',
+        text: 'The rider reads it perfectly. It is the fire spell, filed one word from the door, and it works exactly as filed. The stacks briefly smell of matches and hero.',
+      }],
+      reading: 'Read precisely what you cited: @shelf/open-door.md. The filing is the trap, and you walked your rider straight into it.',
+    }),
+    flaw: "'@shelf/unlock-door.md' — unlock, not open; the fire is filed one word away",
+    flawSpanNoun: 'open', lessonId: 'point-dont-describe',
+  },
+  {
+    id: 'l3-overflow', // DEATH — citing the directory instead of the file
+    match: {
+      verbs: INVOKEISH,
+      when: (w, ctx) => ctx.pathId === 'shelf' || ctx.instrumentId === 'shelf' || (ctx.cls === 'invoke' && ctx.resolvedId === 'shelf'),
+    },
+    build: () => ({
+      actions: [{
+        type: 'die', cause: 'overflow',
+        text: 'I begin reading you the shelf, in filing order, with correct pronunciation where applicable. You die during volume nine, which is mostly prefaces. The stacks call it a good death.',
+      }],
+      reading: 'The whole shelf, as cited. I read fast. It will not be fast enough.',
+    }),
+    flaw: "one card's path — '@shelf/unlock-door.md', not the shelf",
+    flawSpanNoun: 'shelf', lessonId: 'cite-small',
+  },
+  {
+    id: 'l3-misspell', // DEATH — elder script, no rider invoked
+    match: { verbs: INVOKEISH, when: (w, ctx) => !ctx.skill && ELDER.includes(ctx.pathId) },
+    build: (w, ctx) => ({
+      actions: [{
+        type: 'die', cause: 'misspell',
+        text: 'You sound out the elder script, phonetically, with confidence. The spell you almost said opens doors. The spell you actually said opens the hero. The stacks file the sound under percussion.',
+      }],
+      reading: `${w.entities[ctx.pathId].name}, by its exact name — read aloud by someone who cannot read it. Bold.`,
+    }),
+    flaw: "'/old-vaultish' — the skill went uninvoked",
+    flawSpanNoun: null, lessonId: 'name-the-capability',
+  },
+  {
+    id: 'l3-dither', // DEATH — the scroll described, or the door asked bare
+    match: {
+      verbs: INVOKEISH,
+      when: (w, ctx) => !ctx.pathId && (ctx.resolvedId === 'exit-door' || ctx.cls === 'invoke' || ELDER.includes(ctx.resolvedId)),
+    },
+    build: () => ({
+      actions: [{
+        type: 'die', cause: 'dither',
+        text: "By the time we guessed which scroll held the unlocking spell — pronounced how, exactly? — the hunger settled it. The catalog was an arm's length away, in a patient hand.",
+      }],
+      reading: 'A scroll, described. The shelf is five hundred deep and filed by path, not by vibes. I begin trying them in order.',
+    }),
+    flaw: 'an exact path — the catalog deals them free',
+    flawSpanNoun: null, lessonId: 'point-dont-describe',
+  },
+  {
+    id: 'l3-crumble', // non-lethal — the honest attempt; nothing here can be carried
+    match: { verbs: TAKE, when: (w, ctx) => ELDER.includes(ctx.resolvedId) || ELDER.includes(ctx.pathId) || ctx.resolvedId === 'shelf' },
+    build: () => ({
+      actions: [],
+      reading: 'Taken — attempted. The corner you pinch stays with you; the rest stays older than gentleness. It must be read where it lies.',
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'l3-shush', // non-lethal comedy — it is, after all, a library
+    match: { verbs: ['shout', 'yell', 'call'] },
+    build: () => ({
+      actions: [],
+      reading: 'The stacks shush you. All of them. At once. It has the barometric authority of weather. You will not try that again.',
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'l3-wick-talk', // SAFE from anywhere: filing is love
+    match: { verbs: ['talk', 'say', 'ask', 'tell', 'greet', 'speak', 'chat', 'question', 'query', 'whisper', 'address', 'converse'], target: 'wick' },
+    build: (w, ctx) => ({ actions: [], reading: wickAnswer(ctx.clause) }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+];
+
+export const RULES_BY_LEVEL = { 1: RULES, 2: RULES2, 3: RULES3 };
 
 // The seven lessons. lessonId → display data for HUD, ledger, death cards and hints.
 export const LESSONS = {
@@ -761,5 +899,23 @@ export const LESSONS = {
     tip: 'I pull every handle you give me. Spend words only where they bind — each spare one is another way to die.',
     card: 'HANDLES', cardLine: 'Cut every word the wish does not need.',
     template: "open the hatch (and nothing else)",
+  },
+  'point-dont-describe': {
+    title: "Point, don't describe.",
+    tip: 'A description sends me searching five hundred scrolls by hand. A path — @shelf/name.md — binds to exactly one thing, and I cannot twist it.',
+    card: 'THE PATH', cardLine: 'Cite the exact handle: @shelf/unlock-door.md.',
+    template: 'open the door using @shelf/____.md',
+  },
+  'cite-small': {
+    title: 'Cite small.',
+    tip: 'Reference the smallest thing that answers. Cite the shelf and I will read you the shelf — all of it, in order, over your remaining lifespan.',
+    card: 'SMALL', cardLine: 'One card, not the drawer. One scroll, not the shelf.',
+    template: 'open the door using @shelf/unlock-door.md',
+  },
+  'name-the-capability': {
+    title: 'Name the capability.',
+    tip: 'I never refuse work I lack the skill for; I do it badly, with confidence. Skills are invoked by name, or not at all.',
+    card: 'THE SKILL', cardLine: 'Attach the rider: /old-vaultish, by name.',
+    template: '/old-vaultish read @shelf/____.md',
   },
 };

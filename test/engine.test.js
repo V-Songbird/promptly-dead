@@ -327,3 +327,14 @@ test('vault: attacking the chest is a safe beat', () => {
   assert.equal(world.status, 'playing');
   assert.match(events[0].text, /breathes slightly faster/);
 });
+
+test('spoken lock: the library door ignores hands and honors the validated read', () => {
+  const w = newWorld(3);
+  w.hero.zone = 'readingdesk';
+  const blocked = run(w, [{ type: 'open', target: 'exit-door' }]);
+  assert.equal(blocked.events[0].type, 'blocked');
+  assert.equal(blocked.world.status, 'playing');
+  const won = run(w, [{ type: 'open', target: 'exit-door', spoken: true }]);
+  assert.equal(won.world.status, 'won');
+  assert.equal(won.world.entities['exit-door'].open, true);
+});

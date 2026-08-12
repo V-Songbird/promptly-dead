@@ -10,6 +10,9 @@ commands — the same skill that makes prompts work on a real AI.
 Level 1, the Cell Block, teaches the basics. Level 2, the Vault of the
 Helpful Dead, takes the training wheels off: trust traps, false
 affordances, and a one-use resource — with every tell drawn in the scene.
+Level 3, the Stacks, teaches exact reference: cite scrolls by
+`@shelf/name.md` path, invoke the `/old-vaultish` reading skill by name,
+and never ask a genie to guess which scroll you meant.
 
 ## Status
 
