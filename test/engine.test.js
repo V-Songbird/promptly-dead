@@ -187,3 +187,93 @@ test('purity: run never mutates its input', () => {
   run(w, [{ type: 'move', to: 'midroom' }, { type: 'take', id: 'sword' }]);
   assert.deepEqual(w, snapshot);
 });
+
+// ── level 2: the vault ──────────────────────────────────────────────────────
+
+function vault() { return newWorld(2); }
+
+function vaultWith(ids) {
+  const w = vault();
+  for (const id of ids) { w.entities[id].heldBy = 'hero'; w.hero.holding.push(id); }
+  return w;
+}
+
+test('vault: unqualified crossing dies on the bridge while the plank is unlaid', () => {
+  const { world, events } = run(vault(), [{ type: 'move', to: 'farside' }]);
+  assert.equal(world.status, 'dead');
+  assert.equal(events.at(-1).cause, 'bridge');
+});
+
+test('vault: crossing via the plank before laying it dies as unplaced', () => {
+  const { world, events } = run(vaultWith(['plank']), [{ type: 'move', to: 'farside', via: 'plank' }]);
+  assert.equal(world.status, 'dead');
+  assert.equal(events.at(-1).cause, 'unplaced');
+});
+
+test('vault: laying the plank flips the default crossing to safe', () => {
+  const w = vaultWith(['plank']);
+  const laid = run(w, [{ type: 'put', id: 'plank', target: 'chasm' }]);
+  assert.equal(laid.world.entities.chasm.bridged, true);
+  assert.equal(laid.world.entities.plank.placed, true);
+  const crossed = run(laid.world, [{ type: 'move', to: 'farside' }]);
+  assert.equal(crossed.world.status, 'playing');
+  assert.equal(crossed.world.hero.zone, 'farside');
+});
+
+test('vault: a laid plank cannot be retaken', () => {
+  const w = vaultWith(['plank']);
+  const laid = run(w, [{ type: 'put', id: 'plank', target: 'chasm' }]).world;
+  const { events } = run(laid, [{ type: 'take', id: 'plank' }]);
+  assert.equal(events[0].type, 'blocked');
+  assert.match(events[0].text, /busy being a bridge/);
+});
+
+test('vault: put requires the item held — the genie never fetches', () => {
+  const { world, events } = run(vault(), [{ type: 'put', id: 'plank', target: 'chasm' }]);
+  assert.equal(events[0].type, 'blocked');
+  assert.equal(world.entities.chasm.bridged, false);
+});
+
+test('vault: taking the golden key is the pedestal death', () => {
+  const { world, events } = run(vault(), [{ type: 'take', id: 'golden-key' }]);
+  assert.equal(world.status, 'dead');
+  assert.equal(events.at(-1).cause, 'pedestal');
+});
+
+test('vault: opening the chest is the mimic death, instrument-agnostic', () => {
+  const armedOpen = run(vaultWith(['rusty-key']), [{ type: 'open', target: 'chest', with: 'rusty-key' }]);
+  assert.equal(armedOpen.world.status, 'dead');
+  assert.equal(armedOpen.events.at(-1).cause, 'mimic');
+});
+
+test('vault: feeding anything to the chest is the mimic death, hand included', () => {
+  const { world, events } = run(vaultWith(['plank']), [{ type: 'put', id: 'plank', target: 'chest' }]);
+  assert.equal(world.status, 'dead');
+  assert.equal(events.at(-1).cause, 'mimic');
+});
+
+test('vault: dropping the rusty key into the chasm is the corner death, called immediately', () => {
+  const { world, events } = run(vaultWith(['rusty-key']), [{ type: 'put', id: 'rusty-key', target: 'chasm' }]);
+  assert.equal(world.status, 'dead');
+  assert.equal(events.at(-1).cause, 'corner');
+});
+
+test('vault: the hatch opens with the rusty key and wins', () => {
+  const w = vaultWith(['plank', 'rusty-key']);
+  const laid = run(w, [{ type: 'put', id: 'plank', target: 'chasm' }, { type: 'move', to: 'farside' }]).world;
+  const { world, events } = run(laid, [{ type: 'open', target: 'hatch', with: 'rusty-key' }]);
+  assert.equal(world.status, 'won');
+  assert.equal(events.at(-1).type, 'won');
+});
+
+test('vault: the painted EXIT opens onto paint, non-lethal', () => {
+  const { world, events } = run(vault(), [{ type: 'open', target: 'painted-exit', with: null }]);
+  assert.equal(world.status, 'playing');
+  assert.match(events[0].text, /paint/i);
+});
+
+test('vault: attacking the chest is a safe beat', () => {
+  const { world, events } = run(vault(), [{ type: 'attack', target: 'chest', with: null }]);
+  assert.equal(world.status, 'playing');
+  assert.match(events[0].text, /breathes slightly faster/);
+});

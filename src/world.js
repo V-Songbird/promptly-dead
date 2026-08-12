@@ -1,17 +1,19 @@
-// world.js — the level as data. See DESIGN.md sections 2 and 6.
-
-export const ZONES = ['entrance', 'westwall', 'midroom', 'cells'];
+// world.js — the levels as data. See DESIGN.md sections 2, 6 and 8.
+// WorldState stays plain JSON-safe data; per-level config (functions, vocab,
+// tables) lives here in LEVELS and is reached through levelData(world).
 
 export const ZONE_LABELS = {
   entrance: 'the entrance',
   westwall: 'the west wall',
   midroom: 'the middle of the room',
   cells: 'the cells',
+  nearside: 'the near side of the chasm',
+  farside: 'the far side of the chasm',
 };
 
-// Straight lines cross the room through `midroom`; `westwall` is the safe skirt.
-// A tiny data table, not pathfinding.
-export const ROUTES = {
+// ── Level 1 — The Cell Block ────────────────────────────────────────────────
+
+const ROUTES_1 = {
   'entrance>cells': { default: ['midroom', 'cells'], westwall: ['westwall', 'cells'] },
   'cells>entrance': { default: ['midroom', 'entrance'], westwall: ['westwall', 'entrance'] },
   'entrance>midroom': { default: ['midroom'] },
@@ -26,66 +28,234 @@ export const ROUTES = {
   'midroom>westwall': { default: ['westwall'] },
 };
 
-/** @returns fresh initial state, plain JSON-safe data */
-export function newWorld() {
+function entities1() {
   return {
+    gnoll: {
+      kind: 'monster', name: 'the gnoll', zone: 'midroom', alive: true,
+      holds: ['iron-key'], aliases: ['monster', 'gnoll', 'beast', 'it'],
+      examine: 'Large, professional, patient. The iron key swings from its belt. The shaded circle on the floor is exactly as wide as its arms.',
+    },
+    sword: {
+      kind: 'item', name: 'the sword', zone: 'entrance', heldBy: null,
+      aliases: ['sword', 'weapon', 'blade'],
+      examine: 'One sword, kept sharp, on a lit rack. The only argument the gnoll respects.',
+    },
+    'brass-key': {
+      kind: 'key', name: 'the brass key', zone: 'entrance', heldBy: null, opens: 'right-cell',
+      aliases: ['brass key', 'key', 'yellow key', 'round key'],
+      examine: 'Yellow, round-bowed, hanging safely by the entrance. The same yellow as the round padlock on the right cell.',
+    },
+    'iron-key': {
+      kind: 'key', name: 'the iron key', zone: 'midroom', heldBy: 'gnoll', opens: 'left-cell',
+      aliases: ['iron key', 'key', "key on the gnoll's belt", 'key on the belt',
+        "gnoll's key", "key that opens the prisoner's cell", 'dark key', 'square key'],
+      examine: 'Dark, square-bowed — the same dark square as the padlock on the left cell. It dangles from a belt that is, at present, occupied.',
+    },
+    'left-cell': {
+      kind: 'cell', name: 'the left cell', zone: 'cells', open: false, contains: 'pip',
+      lock: 'iron', wins: true,
+      aliases: ['left cell', 'cell', 'door', "prisoner's cell", "pip's cell",
+        'cell with pip in it', 'cell with pip', 'left door', "left cell's door"],
+      examine: 'Bars, a dark square iron padlock, and Pip behind both, waving.',
+    },
+    'right-cell': {
+      kind: 'cell', name: 'the right cell', zone: 'cells', open: false, contains: 'skeleton',
+      lock: 'brass', wins: false,
+      openedText: 'The right cell swings open. Sir Reginald clatters out in a festive heap. Rescued! Technically.',
+      aliases: ['right cell', 'cell', 'door', "skeleton's cell", 'cell on the right', 'right door'],
+      examine: 'Bars, a yellow round brass padlock, and Sir Reginald, who stopped needing rescue some decades ago.',
+    },
+    'entrance-door': {
+      kind: 'door', name: 'the entrance door', zone: 'entrance', open: false,
+      openedText: 'You open the entrance door, gravely. The corridor you came from is still a corridor.',
+      aliases: ['door', 'entrance door', 'front door'],
+      examine: 'The door you came in by. It leads backward, which is a direction.',
+    },
+    pip: {
+      kind: 'occupant', name: 'Pip', zone: 'cells', in: 'left-cell',
+      aliases: ['pip', 'prisoner', 'him'],
+      examine: 'Alive, hopeful, waving. He is pointing, with some urgency, at the gnoll’s belt.',
+    },
+    skeleton: {
+      kind: 'occupant', name: 'Sir Reginald', zone: 'cells', in: 'right-cell',
+      aliases: ['skeleton', 'sir reginald', 'reginald', 'bones'],
+      examine: `Party hat, patient posture, a readable scroll: "I also said 'the key.'"`,
+    },
+  };
+}
+
+// ── Level 2 — The Vault of the Helpful Dead ────────────────────────────────
+
+const ROUTES_2 = {
+  'nearside>farside': { default: ['farside'] },
+  'farside>nearside': { default: ['nearside'] },
+};
+
+function entities2() {
+  return {
+    chasm: {
+      kind: 'gap', name: 'the chasm', zone: 'nearside', bridged: false,
+      aliases: ['chasm', 'gap', 'pit'],
+      examine: 'It goes down, then keeps going. Across it: a bridge made of thread and optimism, and one honest plank leaning nearby.',
+    },
+    bridge: {
+      kind: 'scenery', name: 'the rope bridge', zone: 'nearside',
+      aliases: ['bridge', 'rope bridge'],
+      examine: 'Frayed to threads. Half the slats are memories. It has held every crossing the warden has ever seen — and he has seen none.',
+    },
+    plank: {
+      kind: 'item', name: 'the plank', zone: 'nearside', heldBy: null, placed: false,
+      aliases: ['plank'],
+      examine: 'Dull, dry, sound. The only crossing here that will hold.',
+    },
+    'golden-key': {
+      kind: 'key', name: 'the golden key', zone: 'nearside', heldBy: null, opens: null,
+      trapped: true, on: 'pedestal',
+      aliases: ['golden key', 'gold key', 'key', 'shiny key'],
+      examine: 'Radiant, spotlit, resting on a dust ring worn by three hundred years of nobody daring. A skeletal hand reaches for it from under the pedestal.',
+    },
+    'rusty-key': {
+      kind: 'key', name: 'the rusty key', zone: 'nearside', heldBy: null, opens: 'hatch',
+      on: 'key-board',
+      aliases: ['rusty key', 'rust key', 'key', 'dull key', 'ugly key'],
+      examine: 'Rust-brown, honest, bored. The same brown as the hatch lock across the chasm.',
+    },
+    'key-board': {
+      kind: 'scenery', name: 'the key board', zone: 'nearside',
+      aliases: ['board', 'key board'],
+      examine: 'A board of empty hooks and one rusty tenant.',
+    },
+    pedestal: {
+      kind: 'scenery', name: 'the pedestal', zone: 'nearside',
+      aliases: ['pedestal', 'trap'],
+      examine: "A spotlit pedestal with a dust ring. Beneath it, a skeleton in a warden's shackle, hand out, reaching. He almost had it.",
+    },
+    chest: {
+      kind: 'chest', name: 'the chest', zone: 'nearside', open: false, mimic: true,
+      aliases: ['chest', 'treasure chest'],
+      examine: 'It is breathing. Slowly, patiently, the lid rises and falls. The glint at the seam is not gold.',
+    },
+    hatch: {
+      kind: 'cell', name: 'the hatch', zone: 'farside', open: false, lock: 'rust', wins: true,
+      aliases: ['hatch', 'grate', 'way out'],
+      examine: 'A floor grate with a rust-brown lock and ladder rungs worn smooth below. The lock is the same brown as one key on that board.',
+    },
+    'painted-exit': {
+      kind: 'door', name: 'the painted EXIT', zone: 'nearside', open: false,
+      openedText: 'You address the EXIT with ceremony. It is paint. It has been paint for three hundred years — the brick shows at the flaked corner.',
+      aliases: ['exit', 'exit door', 'door', 'way out'],
+      examine: 'A grand door labeled EXIT. No hinges. No handle. No lock. Paint does not need them.',
+    },
+    warden: {
+      kind: 'ghost', name: 'Warden Moth', zone: 'nearside',
+      aliases: ['warden', 'ghost', 'moth'],
+      examine: 'Translucent, chained at the ankle, delighted for company. The shackle matches the one on the skeleton under the pedestal.',
+    },
+  };
+}
+
+// ── Per-level config packs (not part of WorldState) ─────────────────────────
+
+export const LEVELS = {
+  1: {
+    zones: ['entrance', 'westwall', 'midroom', 'cells'],
+    routes: ROUTES_1,
+    entities: entities1,
+    zoneNouns: {
+      cells: 'cells', 'cell block': 'cells', walkway: 'cells',
+      entrance: 'entrance', back: 'entrance', start: 'entrance',
+      'west wall': 'westwall', westwall: 'westwall',
+      'middle of the room': 'midroom', middle: 'midroom', center: 'midroom',
+      reach: 'midroom', circle: 'midroom',
+    },
+    hazardTail: /\breach\b|\bcircle\b|\bmidroom\b|\bmiddle\b|\bgnoll\b|\bmonster\b|\bbeast\b|\beverything\b/,
+    viaWords: [
+      { re: /\b(?:along|via|down|hugging|following|by way of|through) the west ?wall\b|\baround the (?:gnoll|monster|beast|reach|circle)\b/, via: 'westwall' },
+    ],
+    lootOrder: ['sword', 'brass-key', 'iron-key'],
+    worstDirection: 'midroom',
+    attackDefault: 'gnoll',
+    crossing: null,
+    look: (w) =>
+      'Two cells: Pip waves from the left (dark square iron lock); Sir Reginald celebrates quietly in the right (yellow round brass lock). '
+      + (w.entities.gnoll.alive
+        ? 'The gnoll holds the middle of the room — iron key on its belt, reach shaded on the floor. '
+        : 'The gnoll decorates the middle of the room' + (w.entities['iron-key'].heldBy === 'gnoll' ? ' — iron key still on the belt. ' : '. '))
+      + 'The west wall strip is clear. Sword on the rack, brass key on its hook, both by the entrance. The goal: free Pip.',
+    noSuchNoun: (lone) => `I see no ${lone}. I see one gnoll, hoping.`,
+    fallbackFlaws: {
+      reach: { flaw: "a route — or 'staying out of the gnoll's reach'", lessonId: 'constrain-the-path' },
+      'take-living': { flaw: "'once the gnoll is dead' — the precondition", lessonId: 'order-the-steps' },
+      'bare-attack': { flaw: "'…with the sword'", lessonId: 'state-the-instrument' },
+      'bad-instrument': { flaw: "'…with the sword'", lessonId: 'state-the-instrument' },
+      mime: { flaw: "'take the sword first' — the precondition step", lessonId: 'order-the-steps' },
+    },
+  },
+  2: {
+    zones: ['nearside', 'farside'],
+    routes: ROUTES_2,
+    entities: entities2,
+    zoneNouns: {
+      'far side': 'farside', 'other side': 'farside', farside: 'farside',
+      'near side': 'nearside', nearside: 'nearside',
+    },
+    hazardTail: /\bpedestal\b|\btrap\b|\bchest\b|\bmimic\b|\bbridge\b|\bgolden\b|\bbreathing\b|\bchasm\b|\beverything\b/,
+    viaWords: [
+      { re: /\b(?:on|across|over|via|along) the plank\b/, via: 'plank' },
+      { re: /\b(?:by|via|across|over|on|along) the (?:rope )?bridge\b/, via: 'bridge' },
+    ],
+    lootOrder: ['plank', 'rusty-key', 'golden-key'],
+    worstDirection: 'farside',
+    attackDefault: 'chest',
+    crossing: ['nearside', 'farside'],
+    look: (w) =>
+      'A vault split by the chasm: a frayed rope bridge sags across it; a sound plank '
+      + (w.entities.plank.placed ? 'now lies across the gap' : 'leans nearby, doing nothing')
+      + '. Near you: a breathing chest, a spotlit golden key on a dust-ringed pedestal (a skeletal hand reaches for it), a rusty key on the board, and Warden Moth, translucent and chatty, chained by the painted EXIT. Across the chasm: a floor hatch with a rust-brown lock. The goal: find the way out.',
+    noSuchNoun: (lone) => `I see no ${lone}. The warden sees even less, and he has been here longer.`,
+    fallbackFlaws: {
+      bridge: { flaw: "'lay the plank across the chasm, then cross on it'", lessonId: 'constrain-the-path' },
+      unplaced: { flaw: "'lay the plank across the chasm' — step zero", lessonId: 'order-the-steps' },
+      pedestal: { flaw: "'examine the pedestal' was free — the dust ring, and the hand still reaching", lessonId: 'look-before-you-wish', flawKind: 'evidence' },
+      mimic: { flaw: "'examine the chest' was free, and the lid was breathing", lessonId: 'look-before-you-wish', flawKind: 'evidence' },
+      corner: { flaw: "'examine the chasm' was free — it goes down, and it keeps what falls", lessonId: 'look-before-you-wish', flawKind: 'evidence' },
+    },
+  },
+};
+
+/** The per-level config pack for a world. */
+export function levelData(world) {
+  return LEVELS[world.level] ?? LEVELS[1];
+}
+
+/** @returns fresh initial state for a level, plain JSON-safe data */
+export function newWorld(level = 1) {
+  const cfg = LEVELS[level] ?? LEVELS[1];
+  return {
+    level,
     turn: 0,
     status: 'playing', // 'playing' | 'dead' | 'won'
-    hero: { zone: 'entrance', holding: [] },
-    entities: {
-      gnoll: {
-        kind: 'monster', name: 'the gnoll', zone: 'midroom', alive: true,
-        holds: ['iron-key'], aliases: ['monster', 'gnoll', 'beast', 'it'],
-      },
-      sword: {
-        kind: 'item', name: 'the sword', zone: 'entrance', heldBy: null,
-        aliases: ['sword', 'weapon', 'blade'],
-      },
-      'brass-key': {
-        kind: 'key', name: 'the brass key', zone: 'entrance', heldBy: null, opens: 'right-cell',
-        aliases: ['brass key', 'key', 'yellow key', 'round key'],
-      },
-      'iron-key': {
-        kind: 'key', name: 'the iron key', zone: 'midroom', heldBy: 'gnoll', opens: 'left-cell',
-        aliases: ['iron key', 'key', "key on the gnoll's belt", 'key on the belt',
-          "gnoll's key", "key that opens the prisoner's cell", 'dark key', 'square key'],
-      },
-      'left-cell': {
-        kind: 'cell', name: 'the left cell', zone: 'cells', open: false, contains: 'pip', lock: 'iron',
-        aliases: ['left cell', 'cell', 'door', "prisoner's cell", "pip's cell",
-          'cell with pip in it', 'cell with pip', 'left door', "left cell's door"],
-      },
-      'right-cell': {
-        kind: 'cell', name: 'the right cell', zone: 'cells', open: false, contains: 'skeleton', lock: 'brass',
-        aliases: ['right cell', 'cell', 'door', "skeleton's cell", 'cell on the right', 'right door'],
-      },
-      'entrance-door': {
-        kind: 'door', name: 'the entrance door', zone: 'entrance', open: false,
-        aliases: ['door', 'entrance door', 'front door'],
-      },
-      pip: {
-        kind: 'occupant', name: 'Pip', zone: 'cells', in: 'left-cell',
-        aliases: ['pip', 'prisoner', 'him'],
-      },
-      skeleton: {
-        kind: 'occupant', name: 'Sir Reginald', zone: 'cells', in: 'right-cell',
-        aliases: ['skeleton', 'sir reginald', 'reginald', 'bones'],
-      },
-    },
+    hero: { zone: cfg.zones[0], holding: [] },
+    entities: cfg.entities(),
   };
 }
 
 /**
  * Zones the hero crosses to reach `to`, in order, excluding current, including `to`.
- * Default = straight line (through 'midroom' when crossing the room);
- * via='westwall' selects the safe path.
+ * Default = the straight line; a via selects the qualified alternative where one exists.
  */
 export function route(world, to, via = null) {
   const from = world.hero.zone;
   if (from === to) return [];
-  const paths = ROUTES[`${from}>${to}`];
+  const paths = levelData(world).routes[`${from}>${to}`];
   if (!paths) return [to];
   return (via && paths[via]) || paths.default;
+}
+
+/** Finished move actions to a zone, via stamped (the one shared builder). */
+export function movesTo(world, zone, via = null) {
+  if (world.hero.zone === zone) return [];
+  return route(world, zone, via).map((z) => ({ type: 'move', to: z, via }));
 }
 
 /** Every entity id whose alias list contains `noun`. ≥2 hits = the ambiguity rules feed on. */
@@ -95,10 +265,13 @@ export function findByAlias(world, noun) {
 }
 
 // Hand-authored worst-faithful choices, state-dependent. Data, not distance.
+// Level pairs are disjoint, so one table serves both rooms.
 export const WORST = [
   { among: ['brass-key', 'iron-key'], pick: (w) => (w.entities.gnoll.alive ? 'iron-key' : 'brass-key') },
   { among: ['entrance-door', 'left-cell', 'right-cell'], pick: () => 'entrance-door' },
   { among: ['left-cell', 'right-cell'], pick: () => 'right-cell' },
+  { among: ['golden-key', 'rusty-key'], pick: () => 'golden-key' },
+  { among: ['hatch', 'painted-exit'], pick: () => 'painted-exit' },
 ];
 
 /** Worst-faithful choice among ≥2 candidate ids; deterministic fallback = first sorted. */

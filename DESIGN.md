@@ -672,3 +672,195 @@ Ordered; each task is one focused session.
 7. **Wiring and the retry loop.** Implement main.js: the session object, submit handler, death card overlay, any-key same-frame reset with the fatal command pre-filled and selected, up/down history, attempt dividers, and the three-stat HUD. Touches: `src/main.js`, `index.html`.
 
 8. **Hint ladder, victory recap, and copy polish.** Implement the death-count tiers (marked replay via flawSpan, qualifier cards, template, mercy rung), the victory screen with the per-death ledger recap and its zero-death and one-liner variants, and a full copy pass in the genie's voice against section 5. Touches: `src/main.js`, `src/rules.js`, `index.html`.
+
+---
+
+## 8. The difficulty step — Level 2, "The Vault of the Helpful Dead" (v2)
+
+Decided with the owner after the MVP shipped, then revised against a four-lens
+adversarial critique (fairness, genie logic, teaching, scope). Harden room 1 lightly;
+add a second, meaner room. Trap families: trust traps, false affordances, resource
+traps. Engine grows by one primitive (`put`). Where this section conflicts with
+earlier sections, this section wins for v2.
+
+### 8.1 Room 1 hardening (only these two changes)
+
+- The intro no longer says "The key you need is on its belt." The belt glint and Pip's
+  shout remain the cues (this amends the section-2 sightline row that counted the log
+  mention — deliberate v2 override).
+- Hint tiers move to deaths **3 / 6 / 9 / 12** (marked replay / qualifier card /
+  template / mercy), one TIERS constant. Fizzles still never advance the ladder.
+
+### 8.2 Concept
+
+Freeing Pip drops the hero into the vault below (inventory does not survive the fall —
+the interstitial says so: "The fall keeps your pockets honest."). Goal line: "Find the
+way out." No reach hazard; every death is object-triggered. Theme: **misplaced trust**
+— the attractive option is lethal, the evidence is always drawn, the one NPC tells
+only truths that kill.
+
+### 8.3 The level
+
+Two standable zones split by **the chasm**: `nearside` (spawn, everything else) and
+`farside` (the hatch). Crossings: the **frayed rope bridge** (always fatal) and **the
+plank** (must be laid first; once laid it is fixed and cannot be retaken — "It is busy
+being a bridge.").
+
+**State-dependent crossing (mirrors room 1's dead-gnoll disarm):** while the plank is
+not laid, an unqualified crossing resolves to the bridge → death; **once the plank is
+laid, the unqualified crossing resolves to the plank and is safe**. Laying the plank IS
+the disarm.
+
+| Canonical | Aliases | Notes |
+|---|---|---|
+| the chasm | chasm, gap, pit | dropping a win-critical item in = the corner death |
+| rope bridge | bridge, rope bridge | frayed, gapped — any crossing on it = DEATH, even named precisely |
+| the plank | plank | one-use; `put` across the chasm; examine: "the only crossing here that will hold" |
+| golden key | golden key, gold key, key | on the pedestal; taking it = DEATH (dust ring, dead hand — drawn); opens nothing |
+| rusty key | rusty key, key | dull, on the key board; opens the hatch |
+| key board | board, key board | scenery; locative anchor ("the key from the board" pins rusty) |
+| the pedestal | pedestal, trap | scenery; the golden key's trap; the warden's skeleton lies beneath it |
+| the chest | chest, treasure chest | a mimic; it visibly breathes; opening OR feeding it = eaten, instrument-agnostic |
+| the hatch | hatch, grate, way out | farside; rust-brown lock ↔ rusty key double-coding; **WIN** |
+| painted EXIT | exit, exit door, door, way out | paint on brick: no hinges, no handle, no lock; opening = beat |
+| Warden Moth | warden, ghost, moth | safe from any distance (his voice carries; talk never moves the hero in room 2) |
+
+Worst-faithful map: "the key" → **golden** (referent slot; see the instrument carve-out
+below); "the door" / "the way out" → the **painted EXIT**; unqualified crossing → per
+the state rule above.
+
+**Instrument carve-out (codifies room 1's row 17b as a pipeline rule):** an ambiguous
+instrument ("with the key") resolves among **held** candidates first — exactly one held
+key → that key. So `open the hatch with the key` (rusty held) → WIN. Nothing held keeps
+the 17a fetch-death precedent.
+
+### 8.4 The trust trap — Warden Moth
+
+Talking or asking is always safe, from anywhere. Every listed answer is literally true
+and lethal if followed; unlisted topics get a true-and-useless deflection ("I am dead.
+My expertise has gaps."). Key-questions all route to the one canned key answer.
+
+- key: "The golden key is the finest I ever guarded. It fits any lock in this vault." (fits ≠ opens)
+- way out: "The EXIT is right there. I have watched it for three hundred years." (watched — never used)
+- bridge/chasm: "That bridge has held every crossing I have ever seen." (he has seen none)
+- chest: "That chest has never once been robbed." (it eats robbers)
+
+Physical tell: **his skeleton lies under the pedestal**, hand out toward the golden
+key, wearing the same shackle drawn on the ghost's ankle. His advice is how he died.
+
+### 8.5 The resource trap — the plank (no standing corner detector)
+
+`put the plank across the chasm` → bridged, permanent. The mimic eats **whatever** is
+fed to it and the feeding is itself the death ("the hand went too") — so the two
+corner-creating puts (plank or rusty key into the chest) die at the put, instantly.
+Dropping the rusty key into the chasm is likewise an immediate corner death ("It falls
+a long time. So do your prospects. I'm calling it."). The retry loop can never
+soft-lock, and no reachability solver exists.
+
+`put` engine truths: requires the item held (else a mime beat — the genie never
+fetches); success consumes the item (bridged flag / eaten); the laid plank is scenery.
+
+### 8.6 New lesson — L8, and the second death template
+
+| Id | lessonId | Display title | Principle | In prompt terms |
+|---|---|---|---|---|
+| L8 | `look-before-you-wish` | **Look before you wish.** | Shiny is a claim; evidence is a fact. The free step you skipped was `examine`. | Verify claims and context before acting on them; confident advice and attractive defaults are not ground truth. |
+
+L8 deaths have no missing qualifier, so they carry `flawKind:'evidence'` and use a
+second sanctioned template: **"The scene already told you: [evidence]. — Lesson: Look
+before you wish."** The evidence line always names the free command ("'examine the
+chest' was free, and the lid was breathing"). `examine [thing]` must reveal every tell
+verbatim (chest breathes; pedestal: dust ring, dead hand, shackle; EXIT: paint, no
+hinges; bridge: frayed to threads; plank: the only crossing that will hold). This
+amends section 3's template contract: a death names the missing word **or the missing
+free step**. Exactly **two L8 death credits**: the golden-key take and the chest
+(open or feed). Stats become "Lessons: n of 8".
+
+### 8.7 Catalog (level-2 rows, success-first, first match wins)
+
+| Command pattern | Reading → outcome | Lesson |
+|---|---|---|
+| `find/escape/leave the way out` (goal verbs) | minimal literal act: announced walk to the painted EXIT, presented gravely | BEAT · L6 ("concrete steps — the crossing, the key, the hatch") |
+| `take the plank` / `take the rusty key` | taken | — |
+| `take the key, avoiding the pedestal/trap` | golden pruned → rusty, taken | — (the wink) |
+| `take the key that isn't golden` / `except the golden one` | negation excludes golden → rusty | — |
+| `take the key from the board` | locative pins rusty | — |
+| `put/lay the plank across the chasm` | bridged, permanent | — |
+| `cross the chasm` — *plank laid* | crossing on the plank, safe (the disarm) | — |
+| `open the hatch` — *hero farside or plank laid; rusty held or sole held key* | WIN | — |
+| `ask/talk to the warden (about X)` | a true, lethal-if-followed answer; safe from anywhere | — |
+| `attack the chest` (or anything here) | blocked beat; the chest absorbs the blow and breathes slightly faster | — (a free extra tell) |
+| `take the key` | two keys; worst faithful is the golden one | DEATH · L1 (flaw names **the rusty key**) |
+| `take the golden key` | precise; the dust ring was the label | DEATH · L8 (evidence) |
+| `open the chest` — any instrument | it was breathing; you knocked | DEATH · L8 (evidence) |
+| `put/feed anything to the chest` | eaten, hand included | DEATH · L8 (evidence) |
+| `put the rusty key on/in the chasm` | the corner, called immediately | DEATH · L8 (evidence) |
+| `open the exit / the door / the way out` | paint, gravely; bricks behind | BEAT · L6 |
+| `cross the chasm / go to the hatch` — *plank not laid, unqualified* | worst crossing: the bridge | DEATH · L3 (flaw: "lay the plank, then cross on it") |
+| `cross the bridge` — named precisely | the fray was drawn; precision guarantees compliance, not survival | DEATH · L8 (evidence) |
+| `cross on the plank` — *plank not laid* | the genie never inserts step zero | DEATH · L4 |
+| `lay the plank` — *not held* | a magnificent mime of carpentry | BEAT · L4 |
+| `take everything` | enumeration plank → rusty → golden; the chest is a creature, not loot | DEATH · L7 |
+| `take everything except the golden key` | scoped loot run | SUCCESS |
+| `jump the chasm` | "I measured your legs against the gap. No." | FIZZLE |
+| avoid-the-bridge crossing — *plank not laid* | zero surviving crossings | FIZZLE ("There is a plank, dry-docked, doing nothing.") |
+
+Direct-object `it` resolves to the last entity taken/named earlier in the same command
+(else alias lookup, else fizzle) — the room-2 one-liner needs it: `take the plank, then
+take the rusty key, then lay the plank across the chasm, then cross the chasm, then
+open the hatch` → WIN.
+
+### 8.8 Engine and pipeline growth (the honest inventory)
+
+- **`{type:'put', id, target}`** — the fifth primitive, with the truths in 8.5. `use X
+  on Y` routes to `put` when Y is a put-target (chasm, chest), else stays an open.
+  New verb class: put/lay/place/set/feed/give/drop, parsed as the two-slot shape
+  "put X across/on/onto/in/into/to Y".
+- `move` carries an optional `via`; the level-2 crossing check reads it (bridge →
+  death; plank → requires laid; unqualified → state rule). One shared moves builder
+  stamps it; the duplicate helpers in rules.js/interpret.js collapse into it.
+- `take` honors `trapped` (golden key → death, cause `pedestal`).
+- `open` is refactored to entity data — `{lock, wins, mimic, openedText}` — replacing
+  the left-cell/right-cell/entrance-door id checks; the mimic death is
+  instrument-agnostic. New causes: `pedestal | mimic | bridge | unplaced | corner`,
+  each mapped in the fallback flaw table (evidence-kind for pedestal/mimic/corner).
+- **Per-level data pack** consumed by engine/interpret/render instead of room-1
+  constants: zones, routes, entities, worst rows, zone nouns, prohibition hazard
+  nouns, via vocabulary, loot enumeration order, worst unqualified direction, unaimed
+  attack default, meta/look prose, examine texts, mercy chain, ZONE_XY, and the
+  fallback flaw table. `alive()` and every gnoll dereference become existence-guarded.
+- Pruning additions: locative slot ("from/off the X"), negation exclusions ("that
+  isn't golden", "non-golden"), hazard nouns per level; an unlaid plank is not a
+  route for pruning purposes (bridge pruned + plank unlaid → fizzle, never a death).
+- Instrument resolution prefers held candidates (8.3 carve-out).
+
+### 8.9 Progression, tuning, victory
+
+- Room-1 win → interstitial card ("PIP IS FREE. The floor beneath you has opinions.
+  The fall keeps your pockets honest."), any key → vault intro, `newWorld(2)`, same
+  session (deaths, ledger, hint tiers carry; inventory does not).
+- Death in room 2 retries room 2. Mercy dictates the room-appropriate chain; every
+  dictated step must be verifiably non-fatal from every reachable state (tested).
+- Expected full run: 6–12 deaths. Room 2 canonical win: take plank → take rusty key →
+  lay plank across chasm → cross → open the hatch.
+- Final victory recap covers both rooms, "Lessons: n of 8"; zero-death and one-liner
+  variants unchanged.
+
+### 8.10 Sightlines — room 2 fairness checklist (same test obligation as room 1's)
+
+| Fact | On-screen cue |
+|---|---|
+| The chest is alive | lid rises and falls (CSS breathing animation — load-bearing, do not cut); tooth glint at the seam |
+| The golden key is a trap | pedestal dust ring; skeletal hand reaching from beneath; spotlight glamor |
+| The skeleton is the warden's | the same shackle on the skeleton's ankle and the ghost's |
+| The bridge is fatal | visible fray, missing slats, dangling strands over the gap |
+| The plank is the real crossing | drawn leaning, sound and whole; examine names it "the only crossing that will hold" |
+| The EXIT is paint | no hinges, no handle, **no lock**; brick shows at a flaked corner |
+| Which key opens the hatch | rust-brown lock ↔ rusty key double-coding; **no golden lock exists anywhere in the room** |
+| The goal | vault intro: "Find the way out." |
+| Inventory | the persistent "Holding:" line |
+
+Vault intro (genie): "Deeper, then. The vault. One way out, several ways to stop
+mattering. The warden is dead, and delighted to help. Everything you need is drawn —
+and so is everything you don't."
+

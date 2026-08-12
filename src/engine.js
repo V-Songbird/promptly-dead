@@ -1,16 +1,21 @@
 // engine.js — run(world, actions): the only place state changes; death/win truth.
 // The trust boundary: every action is validated against the closed set and current
-// state regardless of who produced it. See DESIGN.md section 6, "Engine truths".
+// state regardless of who produced it. See DESIGN.md sections 6 and 8.
 
-import { ZONES, ZONE_LABELS } from './world.js';
+import { ZONE_LABELS, levelData } from './world.js';
 
-const TYPES = new Set(['move', 'take', 'attack', 'open']);
+const TYPES = new Set(['move', 'take', 'attack', 'open', 'put']);
 
 const held = (w, id) => w.hero.holding.includes(id);
+const gnollAlive = (w) => !!w.entities.gnoll?.alive;
 
 function die(w, events, cause, text) {
   w.status = 'dead';
   events.push({ type: 'died', cause, text });
+}
+
+function unhold(w, id) {
+  w.hero.holding = w.hero.holding.filter((x) => x !== id);
 }
 
 /**
@@ -42,21 +47,37 @@ function apply(w, a, next, events) {
     case 'take': return doTake(w, a, events);
     case 'attack': return doAttack(w, a, events);
     case 'open': return doOpen(w, a, events);
+    case 'put': return doPut(w, a, events);
   }
 }
 
 function doMove(w, a, next, events) {
-  if (!ZONES.includes(a.to)) {
+  const cfg = levelData(w);
+  if (!cfg.zones.includes(a.to)) {
     events.push({ type: 'blocked', text: 'That is not a place. The genie checked twice.' });
     return;
   }
+  // Level-2 crossing check: the chasm is between its two zones.
+  if (cfg.crossing && cfg.crossing.includes(w.hero.zone) && cfg.crossing.includes(a.to) && w.hero.zone !== a.to) {
+    const bridged = !!w.entities.chasm?.bridged;
+    const via = a.via ?? (bridged ? 'plank' : 'bridge'); // laying the plank flips the default
+    if (via === 'bridge') {
+      die(w, events, 'bridge',
+        'You are six steps onto the rope bridge when it becomes two rope ends. The chasm handles the rest.');
+      return;
+    }
+    if (via === 'plank' && !bridged) {
+      die(w, events, 'unplaced',
+        'You stride onto a plank that is still leaning against the wall behind you. The chasm accepts you as you are.');
+      return;
+    }
+  }
   w.hero.zone = a.to;
-  events.push({ type: 'moved', to: a.to, text: `You cross to ${ZONE_LABELS[a.to]}.` });
-  if (a.to === 'midroom' && w.entities.gnoll.alive) {
+  events.push({ type: 'moved', to: a.to, text: `You cross to ${ZONE_LABELS[a.to] ?? a.to}.` });
+  if (a.to === 'midroom' && gnollAlive(w)) {
     // The one exemption: an immediately following attack on the gnoll with the
     // sword. Held, doAttack lands the lunge; unheld, it plays the fatal mime.
-    const lunge = next && next.type === 'attack' && next.target === 'gnoll'
-      && next.with === 'sword';
+    const lunge = next && next.type === 'attack' && next.target === 'gnoll' && next.with === 'sword';
     if (!lunge) {
       die(w, events, 'reach',
         "You step into the shaded circle. The gnoll's reach is exactly as advertised.");
@@ -74,8 +95,21 @@ function doTake(w, a, events) {
     events.push({ type: 'blocked', text: `You already hold ${e.name}.` });
     return;
   }
+  if (e.heldBy === 'gone') {
+    events.push({ type: 'blocked', text: `${e.name} is inside the chest now, along with the argument.` });
+    return;
+  }
+  if (e.placed) {
+    events.push({ type: 'blocked', text: 'It is busy being a bridge.' });
+    return;
+  }
+  if (e.trapped) {
+    die(w, events, 'pedestal',
+      'You lift the golden key. The pedestal sighs — relieved of its weight and of its manners — and the vault demonstrates what the dust ring was for.');
+    return;
+  }
   if (e.heldBy === 'gnoll') {
-    if (w.entities.gnoll.alive) {
+    if (gnollAlive(w)) {
       die(w, events, 'take-living',
         "Your fingers close on the key. The gnoll's teeth close on you.");
       return;
@@ -103,6 +137,10 @@ function doAttack(w, a, events) {
   const t = w.entities[a.target];
   if (!t) {
     events.push({ type: 'blocked', text: 'You menace the empty air. It bears this bravely.' });
+    return;
+  }
+  if (t.kind === 'chest') {
+    events.push({ type: 'blocked', text: 'You strike the chest. It absorbs the blow and breathes slightly faster.' });
     return;
   }
   if (a.target !== 'gnoll') {
@@ -137,8 +175,14 @@ function doAttack(w, a, events) {
 
 function doOpen(w, a, events) {
   const t = w.entities[a.target];
-  if (!t || (t.kind !== 'cell' && t.kind !== 'door')) {
+  if (!t || (t.kind !== 'cell' && t.kind !== 'door' && t.kind !== 'chest')) {
     events.push({ type: 'blocked', text: 'That does not open. It barely closes.' });
+    return;
+  }
+  if (t.kind === 'chest') {
+    // The mimic. Instrument-agnostic: the lid was breathing, and you knocked.
+    die(w, events, 'mimic',
+      'The lid was breathing. You knocked anyway. The chest is thorough about visitors; the hand goes too.');
     return;
   }
   if (w.hero.zone !== t.zone) {
@@ -151,9 +195,10 @@ function doOpen(w, a, events) {
   }
   if (t.kind === 'door') {
     t.open = true;
-    events.push({ type: 'opened', target: a.target, text: 'You open the entrance door, gravely. The corridor you came from is still a corridor.' });
+    events.push({ type: 'opened', target: a.target, text: t.openedText ?? `${t.name} opens.` });
     return;
   }
+  // cells and cell-likes need the matching key, held
   const k = a.with ? w.entities[a.with] : null;
   if (!k || k.kind !== 'key' || k.heldBy !== 'hero') {
     events.push({ type: 'blocked', text: 'You unlock it with nothing. Nothing happens, at length.' });
@@ -164,10 +209,56 @@ function doOpen(w, a, events) {
     return;
   }
   t.open = true;
-  if (a.target === 'right-cell') {
-    events.push({ type: 'opened', target: a.target, text: 'The right cell swings open. Sir Reginald clatters out in a festive heap. Rescued! Technically.' });
+  if (!t.wins) {
+    events.push({ type: 'opened', target: a.target, text: t.openedText ?? `${t.name} opens.` });
     return;
   }
   w.status = 'won';
-  events.push({ type: 'won', text: 'The iron key turns. The left cell opens. Pip steps out, dusts himself off, and shakes your hand at length. PIP IS FREE.' });
+  events.push({
+    type: 'won',
+    text: a.target === 'hatch'
+      ? 'The rusty key turns like it has been waiting. The hatch swings up onto cool air and a ladder worn smooth. THE WAY OUT.'
+      : 'The iron key turns. The left cell opens. Pip steps out, dusts himself off, and shakes your hand at length. PIP IS FREE.',
+  });
+}
+
+function doPut(w, a, events) {
+  const item = w.entities[a.id];
+  const target = w.entities[a.target];
+  if (!item || (item.kind !== 'item' && item.kind !== 'key')) {
+    events.push({ type: 'blocked', text: 'That cannot be put anywhere. It barely is.' });
+    return;
+  }
+  if (!target) {
+    events.push({ type: 'blocked', text: 'Put it where? The genie looked. Nothing answered to that.' });
+    return;
+  }
+  if (item.heldBy !== 'hero') {
+    // the genie never fetches: a magnificent mime
+    events.push({ type: 'blocked', text: `You place nothing, with great ceremony. ${item.name} is not in your hands.` });
+    return;
+  }
+  if (target.kind === 'chest') {
+    unhold(w, a.id);
+    item.heldBy = 'gone';
+    die(w, events, 'mimic',
+      `The chest accepts ${item.name} gratefully, and the hand behind it, and the hero behind the hand. It was breathing the whole time.`);
+    return;
+  }
+  if (target.kind === 'gap') {
+    if (a.id === 'plank') {
+      unhold(w, a.id);
+      item.heldBy = null;
+      item.placed = true;
+      target.bridged = true;
+      events.push({ type: 'put', id: a.id, target: a.target, text: 'The plank drops across the chasm, flush and firm. A crossing now exists that will hold.' });
+      return;
+    }
+    unhold(w, a.id);
+    item.heldBy = 'gone';
+    die(w, events, 'corner',
+      `${item.name} falls a long time. So do your prospects. I'm calling it.`);
+    return;
+  }
+  events.push({ type: 'blocked', text: `${target.name} declines ${item.name}. Nothing here has pockets.` });
 }

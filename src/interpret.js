@@ -1,45 +1,37 @@
 // interpret.js — the genie. interpret(command, world) → Interpretation.
 // Pure, deterministic, total: never throws, never mutates its input.
-// Pipeline per DESIGN.md section 3: normalize → clause split → verb classing →
-// noun resolution → qualifier slots → pruning → ordered first-match → fallbacks.
+// Pipeline per DESIGN.md sections 3 and 8: normalize → clause split → verb
+// classing → noun resolution → qualifier slots → pruning → ordered first-match
+// over the level's RULES → per-level fallbacks.
 
-import { route, findByAlias, worstChoice } from './world.js';
+import { route, movesTo, findByAlias, worstChoice, levelData, ZONE_LABELS } from './world.js';
 import { run } from './engine.js';
-import { RULES } from './rules.js';
+import { RULES_BY_LEVEL } from './rules.js';
 
 // ── verb data ───────────────────────────────────────────────────────────────
 const VERB_CLASSES = {
   attack: ['attack', 'kill', 'hit', 'fight', 'strike', 'stab', 'slay', 'punch', 'smite', 'slash', 'murder'],
   take: ['take', 'grab', 'get', 'pick up', 'steal', 'loot', 'fetch', 'collect', 'snatch'],
   open: ['open', 'unlock', 'use'],
-  move: ['go', 'walk', 'head', 'approach', 'enter', 'move', 'stroll', 'march', 'cross', 'run', 'flee', 'sneak', 'tiptoe', 'creep'],
+  move: ['go', 'walk', 'head', 'approach', 'enter', 'move', 'stroll', 'march', 'cross', 'run', 'flee', 'sneak', 'tiptoe', 'creep', 'jump', 'leap', 'vault', 'hop', 'climb'],
   talk: ['talk', 'say', 'ask', 'tell', 'greet', 'speak', 'shout', 'yell', 'chat', 'call'],
   meta: ['look', 'examine', 'help', 'hint', 'inventory', 'where', 'what', 'read', 'inspect', 'check'],
   wait: ['wait', 'rest', 'stand', 'stay', 'do nothing'],
-  goal: ['free', 'rescue', 'save', 'liberate', 'release', 'handle'],
+  goal: ['free', 'rescue', 'save', 'liberate', 'release', 'handle', 'find', 'escape', 'leave', 'exit', 'get out'],
   hide: ['hide', 'crouch', 'duck', 'cower'],
+  put: ['put', 'lay', 'place', 'set', 'feed', 'give', 'drop', 'insert', 'lean', 'throw'],
 };
 const SHOUT_VERBS = ['shout', 'yell', 'call'];
 const CLASS_OF = {};
 for (const [cls, verbs] of Object.entries(VERB_CLASSES)) for (const v of verbs) CLASS_OF[v] = cls;
 
 const KNOWN_VERBS_LINE =
-  "I answer to: take, go, open, unlock, attack, talk, free, look, wait — and to precision above all.";
+  'I answer to: take, go, open, unlock, put, attack, talk, ask, free, look, examine, wait — and to precision above all.';
 
-// Nouns that are places, not entities.
-const ZONE_NOUNS = {
-  cells: 'cells', 'cell block': 'cells', walkway: 'cells',
-  entrance: 'entrance', back: 'entrance', start: 'entrance',
-  'west wall': 'westwall', westwall: 'westwall',
-  'middle of the room': 'midroom', middle: 'midroom', center: 'midroom',
-  reach: 'midroom', circle: 'midroom',
-};
 const ALL_NOUNS = ['everything', 'all', 'everyone'];
 
 const held = (w, id) => w.hero.holding.includes(id);
-const alive = (w) => w.entities.gnoll.alive;
-const movesTo = (w, zone, via = null) =>
-  w.hero.zone === zone ? [] : route(w, zone, via).map((z) => ({ type: 'move', to: z }));
+const alive = (w) => !!w.entities.gnoll?.alive;
 
 // ── small helpers ───────────────────────────────────────────────────────────
 function normalize(cmd) {
@@ -72,33 +64,45 @@ function splitClauses(s) {
   return clauses;
 }
 
-function extractSlots(text) {
-  const slots = { instrument: null, via: null, avoid: false, distance: null, exclusion: null, order: false, requireDead: false };
+function extractSlots(text, world) {
+  const cfg = levelData(world);
+  const slots = { instrument: null, via: null, avoid: false, distance: null, exclusion: null, locative: null, order: false, requireDead: false };
   let t = ' ' + text + ' ';
 
   const precond = /\b(?:once|when|after) the (?:gnoll|monster|beast|it) is (?:dead|slain|killed)\b/;
   if (precond.test(t)) { slots.requireDead = true; t = t.replace(precond, ' '); }
   slots.order = /\b(?:first|then|once|after|before|next)\b/.test(t);
 
-  const viaRe = /\b(?:along|via|down|hugging|following|by way of|through) the west ?wall\b|\baround the (?:gnoll|monster|beast|reach|circle)\b/;
-  if (viaRe.test(t)) { slots.via = 'westwall'; t = t.replace(viaRe, ' '); }
+  for (const v of cfg.viaWords) {
+    if (v.re.test(t)) { slots.via = v.via; t = t.replace(v.re, ' '); break; }
+  }
 
-  // Prohibitions: a hazard noun plus an avoidance phrase; strip from the keyword on.
-  const prohibRe = /\b(?:stay(?:ing)?|keep(?:ing)?) (?:out of|away from|clear of)\b|\bwithout (?:entering|going|stepping|crossing|touching)\b|\bavoid(?:ing)?\b|\bnever enter(?:ing)?\b|\bdo(?:n't| not) enter\b|\bsteering clear\b/;
+  // Prohibitions: a level hazard noun plus an avoidance phrase; strip from the keyword on.
+  const prohibRe = /\b(?:stay(?:ing)?|keep(?:ing)?) (?:out of|away from|clear of|off)\b|\bwithout (?:entering|going|stepping|crossing|touching|using)\b|\bavoid(?:ing)?\b|\bnever enter(?:ing)?\b|\bdo(?:n't| not) (?:enter|touch|use)\b|\bsteering clear\b/;
   const pm = prohibRe.exec(t);
   if (pm) {
     const tail = t.slice(pm.index);
-    if (/\breach\b|\bcircle\b|\bmidroom\b|\bmiddle\b|\bgnoll\b|\bmonster\b|\bbeast\b|\beverything\b/.test(tail)) {
+    if (cfg.hazardTail.test(tail)) {
       slots.avoid = true;
       t = t.slice(0, pm.index) + ' ';
     }
   }
 
+  // Exclusions: connectives plus negated descriptions ("that isn't golden", "non-golden").
   const exRe = /\b(?:except|but not|excluding|apart from)\b/;
   const em = exRe.exec(t);
   if (em) { slots.exclusion = t.slice(em.index).replace(exRe, '').trim(); t = t.slice(0, em.index) + ' '; }
+  const neg = t.match(/\b(?:that (?:isn't|is not|ain't)|which (?:isn't|is not)|not the|other than the|non-)\s*([a-z][a-z ]*?)(?:\s+one)?\s*$/);
+  if (neg) {
+    slots.exclusion = ((slots.exclusion ?? '') + ' ' + neg[1]).trim();
+    t = t.replace(neg[0], ' ');
+  }
 
-  const distRe = /\bfrom (?:here|where (?:i|you) (?:stand|am|are)|the (?:entrance|doorway)|a distance|afar)\b|\bat a distance\b/;
+  // Locative: "from/off the board" pins referents to what actually sits there.
+  const loc = t.match(/\b(?:from|off) the ([a-z][a-z ]*?)(?= with | using |,|$)/);
+  if (loc && !/\bhere\b/.test(loc[1])) { slots.locative = loc[1].trim(); t = t.replace(loc[0], ' '); }
+
+  const distRe = /\bfrom (?:here|where (?:i|you) (?:stand|am|are)|a distance|afar)\b|\bat a distance\b/;
   if (distRe.test(t)) { slots.distance = 'here'; t = t.replace(distRe, ' '); }
 
   const wi = Math.max(t.lastIndexOf(' with '), t.lastIndexOf(' using '));
@@ -117,13 +121,14 @@ function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
 /** Longest-alias-first scan; returns matches in reading order, non-overlapping. */
 function scanNouns(world, text) {
+  const cfg = levelData(world);
   const byAlias = new Map();
   for (const e of Object.values(world.entities)) {
     for (const a of e.aliases) if (!byAlias.has(a)) byAlias.set(a, findByAlias(world, a));
   }
   const keys = [
     ...[...byAlias.keys()].map((a) => ({ alias: a, kind: 'entity' })),
-    ...Object.keys(ZONE_NOUNS).map((a) => ({ alias: a, kind: 'zone' })),
+    ...Object.keys(cfg.zoneNouns).map((a) => ({ alias: a, kind: 'zone' })),
     ...ALL_NOUNS.map((a) => ({ alias: a, kind: 'all' })),
   ].sort((x, y) => y.alias.length - x.alias.length);
 
@@ -139,14 +144,14 @@ function scanNouns(world, text) {
       found.push({
         alias: k.alias, kind: k.kind, index: s,
         ids: k.kind === 'entity' ? byAlias.get(k.alias) : [],
-        zone: k.kind === 'zone' ? ZONE_NOUNS[k.alias] : null,
+        zone: k.kind === 'zone' ? cfg.zoneNouns[k.alias] : null,
       });
     }
   }
   return found.sort((a, b) => a.index - b.index);
 }
 
-const STOPWORDS = new Set(['the', 'a', 'an', 'to', 'at', 'on', 'in', 'into', 'of', 'from', 'up', 'out', 'around', 'away', 'over', 'back', 'past', 'by', 'for', 'me', 'my', 'room', 'that', 'this', 'there', 'here', 'again']);
+const STOPWORDS = new Set(['the', 'a', 'an', 'to', 'at', 'on', 'in', 'into', 'of', 'from', 'up', 'out', 'around', 'away', 'over', 'back', 'past', 'by', 'for', 'me', 'my', 'room', 'that', 'this', 'there', 'here', 'again', 'across', 'it']);
 
 function leftoverNoun(text, nouns) {
   let t = text;
@@ -157,7 +162,7 @@ function leftoverNoun(text, nouns) {
 
 const FIZZLE_TAIL = ' Look around. Everything you need is drawn.';
 function fizzle(reading) {
-  return { actions: [], reading: reading + FIZZLE_TAIL, flaw: null, lessonId: null, flawSpan: null, ambiguous: false, fizzle: true };
+  return { actions: [], reading: reading + FIZZLE_TAIL, flaw: null, lessonId: null, flawKind: null, flawSpan: null, ambiguous: false, fizzle: true };
 }
 
 function spanIn(raw, needle) {
@@ -169,67 +174,71 @@ function spanIn(raw, needle) {
 // ── meta verbs: always safe, always free ────────────────────────────────────
 function metaReading(world, verb, rest) {
   const t = `${verb} ${rest}`;
-  if (/scroll/.test(t)) return `Sir Reginald's scroll, legible through the bars: "I also said 'the key.'"`;
+  if (world.level === 1 && /scroll/.test(t)) return `Sir Reginald's scroll, legible through the bars: "I also said 'the key.'"`;
   if (verb === 'inventory' || /holding|carry|have/.test(t)) {
     const names = world.hero.holding.map((id) => world.entities[id].name);
     return names.length ? `Holding: ${names.join(', ')}.` : 'You hold nothing. Both hands free for gesturing.';
   }
   if (verb === 'help' || verb === 'hint') {
-    return `The goal: free Pip. Speak plainly, completely, and in single steps. ${KNOWN_VERBS_LINE}`;
+    return `${world.level === 1 ? 'The goal: free Pip.' : 'The goal: find the way out.'} Speak plainly, completely, and in single steps. ${KNOWN_VERBS_LINE}`;
   }
-  if (verb === 'where') return `You stand at ${world.hero.zone === 'westwall' ? 'the west wall' : 'the ' + world.hero.zone.replace('midroom', 'middle of the room')}.`;
-  return 'Two cells: Pip waves from the left (dark square iron lock); Sir Reginald celebrates quietly in the right (yellow round brass lock). '
-    + (alive(world)
-      ? 'The gnoll holds the middle of the room — iron key on its belt, reach shaded on the floor. '
-      : 'The gnoll decorates the middle of the room' + (world.entities['iron-key'].heldBy === 'gnoll' ? ' — iron key still on the belt. ' : '. '))
-    + 'The west wall strip is clear. Sword on the rack, brass key on its hook, both by the entrance. The goal: free Pip.';
+  if (verb === 'where') return `You stand at ${ZONE_LABELS[world.hero.zone] ?? world.hero.zone}.`;
+  // examine a named thing: the tells are free, always
+  const nouns = scanNouns(world, rest).filter((n) => n.kind === 'entity');
+  if (nouns.length && verb !== 'look') {
+    const id = nouns[0].ids.length > 1 ? worstChoice(world, nouns[0].ids) : nouns[0].ids[0];
+    const e = world.entities[id];
+    return e.examine ?? `${e.name}. It is what it looks like.`;
+  }
+  if (nouns.length && verb === 'look' && /\bat\b/.test(rest)) {
+    const id = nouns[0].ids.length > 1 ? worstChoice(world, nouns[0].ids) : nouns[0].ids[0];
+    const e = world.entities[id];
+    return e.examine ?? `${e.name}. It is what it looks like.`;
+  }
+  return levelData(world).look(world);
 }
 
-// ── the fallback tables (verb-class simulation, DESIGN section 3) ───────────
-const FALLBACK_FLAWS = {
-  reach: { flaw: "a route — or 'staying out of the gnoll's reach'", lessonId: 'constrain-the-path' },
-  'take-living': { flaw: "'once the gnoll is dead' — the precondition", lessonId: 'order-the-steps' },
-  'bare-attack': { flaw: "'…with the sword'", lessonId: 'state-the-instrument' },
-  'bad-instrument': { flaw: "'…with the sword'", lessonId: 'state-the-instrument' },
-  mime: { flaw: "'take the sword first' — the precondition step", lessonId: 'order-the-steps' },
-};
-
+// ── fallback flaw assignment (per-level cause tables) ───────────────────────
 function withFallbackFlaw(world, out, hint = null) {
   const sim = run(world, out.actions);
   if (sim.world.status === 'dead') {
     const cause = sim.events.findLast((e) => e.type === 'died')?.cause;
     const fatalFetch = cause === 'take-living' || cause === 'reach';
     if (hint === 'ambiguous-key' && fatalFetch) {
-      return { ...out, flaw: "'the brass key' — two keys were visible, and 'the key' names neither", lessonId: 'name-your-referent' };
+      return { ...out, flaw: "'the brass key' — two keys were visible, and 'the key' names neither", lessonId: 'name-your-referent', flawKind: 'said' };
     }
     if (hint === 'iron-order' && fatalFetch) {
-      return { ...out, flaw: "'once the gnoll is dead' — the precondition", lessonId: 'order-the-steps' };
+      return { ...out, flaw: "'once the gnoll is dead' — the precondition", lessonId: 'order-the-steps', flawKind: 'said' };
     }
-    const f = FALLBACK_FLAWS[cause];
-    if (f) return { ...out, ...f };
+    const f = levelData(world).fallbackFlaws[cause];
+    if (f) return { ...out, flaw: f.flaw, lessonId: f.lessonId, flawKind: f.flawKind ?? 'said' };
   }
-  return { ...out, flaw: out.flaw ?? null, lessonId: out.lessonId ?? null };
+  return { ...out, flaw: out.flaw ?? null, lessonId: out.lessonId ?? null, flawKind: out.flawKind ?? null };
 }
 
 function buildFallback(world, ctx) {
+  const cfg = levelData(world);
   const { cls, resolvedId, targetZone, instrumentId, slots, nouns } = ctx;
   const e = resolvedId ? world.entities[resolvedId] : null;
 
   if (cls === 'move') {
-    // no target → toward the gnoll (the worst faithful direction), unless a stated
-    // route or prohibition implies the far side of the room
-    const to = targetZone ?? (slots.via || slots.avoid ? 'cells' : 'midroom');
+    const to = targetZone ?? (slots.via || slots.avoid ? cfg.zones.at(-1) : cfg.worstDirection);
     const reading = targetZone
-      ? `You head for ${to === 'westwall' ? 'the west wall' : 'the ' + to.replace('midroom', 'middle of the room')}, by the ${slots.via || slots.avoid ? 'west wall' : 'straight line, as unspecified'}.`
-      : 'No destination named. The interesting direction, then: toward the gnoll.';
-    return withFallbackFlaw(world, { actions: movesTo(world, to, slots.via || (slots.avoid ? 'westwall' : null)), reading });
+      ? `You head for ${ZONE_LABELS[to] ?? to}, ${slots.via ? 'by the way you named' : 'by the way things stand'}.`
+      : (world.level === 1
+        ? 'No destination named. The interesting direction, then: toward the gnoll.'
+        : 'No destination named. The interesting direction, then: toward the far side.');
+    return withFallbackFlaw(world, { actions: movesTo(world, to, slots.via), reading });
   }
 
   if (cls === 'take') {
     const items = [];
     for (const n of nouns) {
       if (n.kind === 'all') {
-        for (const id of ['sword', 'brass-key', 'iron-key']) if (!ctx.excludedIds.includes(id) && world.entities[id].heldBy !== 'hero') items.push(id);
+        for (const id of cfg.lootOrder) {
+          const it = world.entities[id];
+          if (!ctx.excludedIds.includes(id) && it.heldBy !== 'hero' && it.heldBy !== 'gone' && !it.placed) items.push(id);
+        }
       } else if (n.ids.length) {
         const surviving = n.ids.filter((id) => !ctx.excludedIds.includes(id));
         if (surviving.length) items.push(surviving.length > 1 ? worstChoice(world, surviving) : surviving[0]);
@@ -243,7 +252,7 @@ function buildFallback(world, ctx) {
       const at = it.heldBy === 'gnoll' ? world.entities.gnoll.zone : it.zone;
       if (at !== zone) {
         const fake = structuredClone(world); fake.hero.zone = zone;
-        actions.push(...route(fake, at, slots.via).map((z) => ({ type: 'move', to: z })));
+        actions.push(...route(fake, at, slots.via).map((z) => ({ type: 'move', to: z, via: slots.via ?? null })));
         zone = at;
       }
       actions.push({ type: 'take', id });
@@ -257,41 +266,56 @@ function buildFallback(world, ctx) {
   }
 
   if (cls === 'open') {
-    if (!e || (e.kind !== 'cell' && e.kind !== 'door')) {
-      return { actions: [], reading: `${e ? e.name : 'That'} does not open. It barely closes.`, flaw: null, lessonId: null };
+    if (!e || (e.kind !== 'cell' && e.kind !== 'door' && e.kind !== 'chest')) {
+      return { actions: [], reading: `${e ? e.name : 'That'} does not open. It barely closes.`, flaw: null, lessonId: null, flawKind: null };
     }
-    const withKey = instrumentId ?? ['brass-key', 'iron-key'].find((k) => held(world, k) && world.entities[k].opens === resolvedId) ?? null;
+    const withKey = instrumentId
+      ?? Object.keys(world.entities).find((k) => world.entities[k].kind === 'key' && held(world, k) && world.entities[k].opens === resolvedId)
+      ?? null;
     return withFallbackFlaw(world, {
-      actions: [...movesTo(world, e.zone, slots.via || (slots.avoid ? 'westwall' : null)), { type: 'open', target: resolvedId, with: withKey }],
+      actions: [...movesTo(world, e.zone, slots.via), { type: 'open', target: resolvedId, with: withKey }],
       reading: `Opening ${e.name}${withKey ? `, with ${world.entities[withKey].name}` : ', with what you carry for the purpose, which is nothing'}.`,
     });
   }
 
   if (cls === 'attack') {
-    const target = resolvedId ?? 'gnoll';
+    const target = resolvedId ?? cfg.attackDefault;
     return withFallbackFlaw(world, {
       actions: [{ type: 'attack', target, with: instrumentId ?? null }],
-      reading: alive(world) || target !== 'gnoll'
-        ? `Violence, aimed at ${world.entities[target]?.name ?? 'nothing in particular'}${instrumentId ? `, with ${world.entities[instrumentId].name}` : ', bare-handed'}.`
-        : 'The gnoll is already dead. I administer one professional poke.',
+      reading: `Violence, aimed at ${world.entities[target]?.name ?? 'nothing in particular'}${instrumentId ? `, with ${world.entities[instrumentId].name}` : ', bare-handed'}.`,
+    });
+  }
+
+  if (cls === 'put') {
+    const item = ctx.putId ? world.entities[ctx.putId] : null;
+    const target = ctx.putTargetId ? world.entities[ctx.putTargetId] : null;
+    if (!item) return fizzle('Put what? Your hands and the floor disagree about contents.');
+    if (!target) return fizzle('Put it where? The room is listening.');
+    return withFallbackFlaw(world, {
+      actions: [...movesTo(world, target.zone ?? world.hero.zone, slots.via), { type: 'put', id: ctx.putId, target: ctx.putTargetId }],
+      reading: `Putting ${item.name} onto ${target.name}. As stated.`,
     });
   }
 
   if (cls === 'talk') {
     if (!e) return fizzle('You address the room. The room, being a room, says nothing.');
+    if (e.kind === 'ghost') {
+      // the warden's voice carries; talk never moves the hero in the vault
+      return { actions: [], reading: ctx.wardenLine ?? 'The warden smiles, ready to help. Ask him about something.', flaw: null, lessonId: null, flawKind: null, flawSpan: null, ambiguous: false };
+    }
     if (slots.distance) {
-      if (resolvedId === 'skeleton') return { actions: [], reading: `You call out to Sir Reginald. His scroll answers for him: "I also said 'the key.'"`, flaw: null, lessonId: null, flawSpan: null, ambiguous: false };
-      return { actions: [], reading: `You call out to ${e.name} from where you stand. No reply, no regrets.`, flaw: null, lessonId: null, flawSpan: null, ambiguous: false };
+      if (resolvedId === 'skeleton') return { actions: [], reading: `You call out to Sir Reginald. His scroll answers for him: "I also said 'the key.'"`, flaw: null, lessonId: null, flawKind: null, flawSpan: null, ambiguous: false };
+      return { actions: [], reading: `You call out to ${e.name} from where you stand. No reply, no regrets.`, flaw: null, lessonId: null, flawKind: null, flawSpan: null, ambiguous: false };
     }
     const zone = e.kind === 'occupant' ? 'cells' : (e.heldBy === 'gnoll' ? 'midroom' : e.zone);
     return withFallbackFlaw(world, {
-      actions: movesTo(world, zone, slots.via || (slots.avoid ? 'westwall' : null)),
+      actions: movesTo(world, zone, slots.via),
       reading: `Talking means chatting distance — I walk you to ${e.name} first, as contracted.`,
     });
   }
 
   if (cls === 'goal') {
-    return { actions: [], reading: `'${ctx.verb}' is a wish. I deal in deeds: take, go, open, attack.`, flaw: 'a concrete action verb', lessonId: 'avoid-vague-verbs', flawSpan: null, ambiguous: false };
+    return { actions: [], reading: `'${ctx.verb}' is a wish. I deal in deeds: take, go, open, put, attack.`, flaw: 'a concrete action verb', lessonId: 'avoid-vague-verbs', flawKind: 'said', flawSpan: null, ambiguous: false };
   }
 
   return fizzle(`I do a great many things, but that is not yet among them. ${KNOWN_VERBS_LINE}`);
@@ -325,6 +349,7 @@ function ruleMatches(rule, world, ctx) {
 
 // ── one clause ──────────────────────────────────────────────────────────────
 function interpretClause(clause, world, raw, carry) {
+  const cfg = levelData(world);
   const lead = leadVerb(clause);
   if (!lead) {
     return fizzle(`I do a great many things, but '${clause}' is not yet among them. Try 'help'. ${KNOWN_VERBS_LINE}`);
@@ -332,26 +357,55 @@ function interpretClause(clause, world, raw, carry) {
   let { verb, cls, rest } = lead;
 
   if (cls === 'wait') {
-    return { actions: [], reading: 'Time passes. The gnoll is a professional and stays put. Somewhere, a skeleton gets slightly older.', flaw: null, lessonId: null, flawSpan: null, ambiguous: false };
+    return { actions: [], reading: 'Time passes. Nothing here is in a hurry, least of all the dead. Somewhere, a skeleton gets slightly older.', flaw: null, lessonId: null, flawKind: null, flawSpan: null, ambiguous: false };
   }
   if (cls === 'meta') {
-    return { actions: [], reading: metaReading(world, verb, rest), flaw: null, lessonId: null, flawSpan: null, ambiguous: false };
+    return { actions: [], reading: metaReading(world, verb, rest), flaw: null, lessonId: null, flawKind: null, flawSpan: null, ambiguous: false };
   }
 
-  // 'use X on Y' rewrites to an open with an instrument
+  // 'use X on Y': put when Y is a put-target, else an open with an instrument
   if (verb === 'use') {
     const m = rest.match(/^(.+?) (?:on|against|to open|to unlock) (.+)$/);
-    if (m) rest = `${m[2]} with ${m[1].replace(/^the |^my |^a /, '')}`;
-    else rest = `the door with ${rest.replace(/^the |^my |^a /, '')}`;
+    if (m) {
+      const yHit = scanNouns(world, m[2]).find((n) => n.kind === 'entity');
+      const yKind = yHit ? world.entities[yHit.ids.length > 1 ? worstChoice(world, yHit.ids) : yHit.ids[0]].kind : null;
+      if (yKind === 'gap' || yKind === 'chest') {
+        verb = 'put'; cls = 'put'; rest = `${m[1].replace(/^the |^my |^a /, '')} on ${m[2]}`;
+      } else {
+        rest = `${m[2]} with ${m[1].replace(/^the |^my |^a /, '')}`;
+      }
+    } else {
+      rest = `the door with ${rest.replace(/^the |^my |^a /, '')}`;
+    }
   }
 
-  const { slots, stripped } = extractSlots(rest);
+  const { slots, stripped } = extractSlots(rest, world);
   if (SHOUT_VERBS.includes(verb)) slots.distance = 'here';
-  if (slots.requireDead && alive(world)) {
-    return fizzle('The gnoll declines to be dead on schedule. That wish waits for a world that does not exist yet.');
+  if (slots.requireDead) {
+    if (!world.entities.gnoll) return fizzle('That precondition lives a floor above, and stays there.');
+    if (alive(world)) return fizzle('The gnoll declines to be dead on schedule. That wish waits for a world that does not exist yet.');
   }
 
-  // instrument resolution
+  // the put shape: "put X across/on/in Y"
+  let putId = null;
+  let putTargetId = null;
+  if (cls === 'put') {
+    const pm = stripped.match(/^(.+?)\s+(?:across|over|onto|on|into|in|to|at|by|beside)\s+(.+)$/);
+    const objPhrase = pm ? pm[1] : stripped;
+    const targetPhrase = pm ? pm[2] : null;
+    if (/^(?:the |a )?it$|^it$/.test(objPhrase.trim())) {
+      putId = carry.lastTaken ?? null;
+    } else {
+      const hit = scanNouns(world, objPhrase).find((n) => n.kind === 'entity');
+      if (hit) putId = hit.ids.length > 1 ? worstChoice(world, hit.ids) : hit.ids[0];
+    }
+    if (targetPhrase) {
+      const hit = scanNouns(world, targetPhrase).find((n) => n.kind === 'entity');
+      if (hit) putTargetId = hit.ids.length > 1 ? worstChoice(world, hit.ids) : hit.ids[0];
+    }
+  }
+
+  // instrument resolution — held candidates outrank the worst-choice table (17b as pipeline rule)
   let instrumentId = null;
   let instrumentAlias = null;
   if (slots.instrument) {
@@ -365,45 +419,99 @@ function interpretClause(clause, world, raw, carry) {
       const hits = scanNouns(world, phrase).filter((n) => n.kind === 'entity');
       if (hits.length) {
         instrumentAlias = hits[0].alias;
-        instrumentId = hits[0].ids.length > 1 ? worstChoice(world, hits[0].ids) : hits[0].ids[0];
+        const ids = hits[0].ids;
+        const heldOnes = ids.filter((id) => held(world, id));
+        if (heldOnes.length === 1) instrumentId = heldOnes[0];
+        else instrumentId = ids.length > 1 ? worstChoice(world, ids) : ids[0];
       }
     }
   }
 
   // noun resolution
   const nouns = scanNouns(world, stripped);
-  const primary = nouns[0] ?? null;
+  let primary = nouns[0] ?? null;
   const displayAlias = primary?.alias ?? null; // as typed, for flawSpan underlining
   let aliasStr = primary?.alias ?? null;
   let candidates = primary?.kind === 'entity' ? [...primary.ids] : [];
+  // same-command anaphora: a bare 'it' binds to the last thing taken this command
+  if (!primary && /\bit\b/.test(stripped) && carry.lastTaken) {
+    candidates = [carry.lastTaken];
+    aliasStr = 'it';
+    primary = { alias: 'it', kind: 'entity', ids: candidates, index: 0, zone: null };
+  }
   let targetZone = primary?.kind === 'zone' ? primary.zone : null;
   if (primary?.kind === 'all') aliasStr = '*all*';
   if (primary?.kind === 'entity' && cls === 'move') {
     const e0 = world.entities[candidates.length > 1 ? worstChoice(world, candidates) : candidates[0]];
-    targetZone = e0.kind === 'occupant' ? 'cells' : (e0.heldBy === 'gnoll' ? 'midroom' : e0.zone);
-    if (/\b(?:past|beyond)\b/.test(clause)) targetZone = 'cells';
+    if (e0.kind === 'gap' || (world.level === 2 && e0.aliases.includes('bridge'))) {
+      // crossing the chasm means the other side
+      targetZone = world.hero.zone === 'nearside' ? 'farside' : 'nearside';
+    } else {
+      targetZone = e0.kind === 'occupant' ? 'cells' : (e0.heldBy === 'gnoll' ? 'midroom' : e0.zone);
+    }
+    if (/\b(?:past|beyond)\b/.test(clause)) targetZone = world.level === 1 ? 'cells' : 'farside';
+  }
+  if (cls === 'move' && !targetZone && /\bchasm|\bgap\b|\bacross\b/.test(stripped)) {
+    targetZone = world.hero.zone === 'nearside' ? 'farside' : (world.level === 2 ? 'nearside' : targetZone);
   }
   const preCount = candidates.length;
 
-  // exclusions
+  // exclusions: whole-alias matches first ('the golden key' → that key only);
+  // adjective words apply only to what the alias scan left unclaimed
   const excludedIds = [];
   if (slots.exclusion) {
-    if (/gnoll|monster|beast|alive|wearing|belt/.test(slots.exclusion)) excludedIds.push(...world.entities.gnoll.holds, 'gnoll');
-    for (const n of scanNouns(world, slots.exclusion)) if (n.kind === 'entity') excludedIds.push(...n.ids);
+    if (/gnoll|monster|beast|alive|wearing|belt/.test(slots.exclusion) && world.entities.gnoll) {
+      excludedIds.push(...world.entities.gnoll.holds, 'gnoll');
+    }
+    const hits = scanNouns(world, slots.exclusion);
+    for (const n of hits) {
+      if (n.kind !== 'entity') continue;
+      excludedIds.push(...(n.ids.length > 1 ? [worstChoice(world, n.ids)] : n.ids));
+    }
+    let residual = slots.exclusion;
+    for (const n of hits) residual = residual.replace(new RegExp(`\\b${escapeRe(n.alias)}\\b`), ' ');
+    for (const word of residual.split(/[^a-z]+/)) {
+      if (!word || STOPWORDS.has(word)) continue;
+      for (const [id, e] of Object.entries(world.entities)) {
+        if (e.aliases.some((al) => al.split(' ').includes(word))) excludedIds.push(id);
+      }
+    }
   }
 
   // pruning: constraints remove referents and routes — never supply anything
   let pruned = false;
-  if (slots.avoid && alive(world)) {
-    excludedIds.push(...world.entities.gnoll.holds); // in-reach items leave every enumeration
+
+  // locative: "from the board" keeps only what sits there
+  if (slots.locative && candidates.length > 1) {
+    const anchor = scanNouns(world, slots.locative).find((n) => n.kind === 'entity');
+    if (anchor) {
+      const anchorId = anchor.ids[0];
+      const before = candidates.length;
+      candidates = candidates.filter((id) => world.entities[id].on === anchorId);
+      if (candidates.length === 0) {
+        return fizzle(`Nothing answering to '${aliasStr}' sits on ${world.entities[anchorId].name}. I looked twice.`);
+      }
+      pruned = pruned || candidates.length < before;
+    }
+  }
+  if (slots.avoid) {
+    if (alive(world)) excludedIds.push(...world.entities.gnoll.holds);
     const before = candidates.length;
     candidates = candidates.filter((id) => {
       const en = world.entities[id];
-      return !(id === 'gnoll' || en.heldBy === 'gnoll' || (en.zone === 'midroom' && en.kind !== 'occupant'));
+      if (world.level === 1) {
+        return !(id === 'gnoll' || en.heldBy === 'gnoll' || (en.zone === 'midroom' && en.kind !== 'occupant'));
+      }
+      return !(en.trapped || en.mimic);
     });
     pruned = candidates.length < before;
-    if (targetZone === 'midroom') {
+    if (world.level === 2) excludedIds.push('golden-key');
+    if (targetZone === 'midroom' && world.level === 1) {
       return fizzle('You ask for the middle of the room while forbidding the middle of the room. I admire the paradox and do nothing.');
+    }
+    if (world.level === 2 && targetZone && targetZone !== world.hero.zone && !world.entities.chasm.bridged) {
+      // an unlaid plank is not a route; bridge pruned → zero survivors
+      return fizzle('No crossing survives your terms. There is a plank, dry-docked, doing nothing.');
     }
     if (before > 0 && candidates.length === 0) {
       const keyish = aliasStr && aliasStr.includes('key');
@@ -427,20 +535,22 @@ function interpretClause(clause, world, raw, carry) {
   else if (candidates.length > 1) { resolvedId = worstChoice(world, candidates); ambiguous = true; }
 
   // unknown noun (fair play: never lethal, for every verb class)
-  if (!primary) {
+  if (!primary && cls !== 'put') {
     const lone = leftoverNoun(stripped, nouns);
-    if (lone) return fizzle(`I see no ${lone}. I see one gnoll, hoping.`);
-    if (cls === 'take') return fizzle('Take what? The room offers a sword, two keys, and one large opinion.');
-    if (cls === 'open') return fizzle('Open what? Three doors would love to volunteer.');
+    if (lone) return fizzle(cfg.noSuchNoun(lone));
+    if (cls === 'take') return fizzle('Take what? The room is short on unattended property.');
+    if (cls === 'open') return fizzle('Open what? Several things here would love to volunteer. One of them is breathing.');
     if (cls === 'talk') return fizzle('You address the room. The room, being a room, says nothing.');
-    if (cls === 'attack') resolvedId = 'gnoll'; // 'attack', unaimed: the only fight in the room
+    if (cls === 'attack') resolvedId = cfg.attackDefault;
   }
 
   const ctx = {
     verb, cls, alias: aliasStr, candidates, preCount, resolvedId, targetZone,
     instrumentId, instrumentAlias, slots, pruned, excludedIds, nouns,
+    putId, putTargetId,
     adverb: (clause.match(/\b(carefully|quietly|slowly|gently|cautiously|bravely)\b/) ?? [])[1] ?? null,
     lastTaken: carry.lastTaken ?? null,
+    clause,
   };
 
   // A noun list under one take verb never fits a single-object curated row;
@@ -449,19 +559,20 @@ function interpretClause(clause, world, raw, carry) {
     && nouns.filter((n) => n.kind === 'entity' || n.kind === 'all').length > 1;
 
   if (!multiTake) {
-    for (const rule of RULES) {
+    for (const rule of RULES_BY_LEVEL[world.level] ?? []) {
       if (!ruleMatches(rule, world, ctx)) continue;
       const out = rule.build(world, ctx);
       // A success row whose actions still die must name the qualifier the
       // world rule generated — every death teaches, curated or not.
-      const flawed = rule.flaw !== null
-        ? { ...out, flaw: rule.flaw, lessonId: rule.lessonId }
+      const flawed = rule.flaw !== null && rule.flaw !== undefined
+        ? { ...out, flaw: rule.flaw, lessonId: rule.lessonId, flawKind: rule.flawKind ?? 'said' }
         : withFallbackFlaw(world, out);
       return {
         actions: flawed.actions,
         reading: flawed.reading,
         flaw: flawed.flaw,
         lessonId: flawed.lessonId,
+        flawKind: flawed.flawKind ?? null,
         flawSpan: flawed.flaw ? spanIn(raw, rule.flawSpanNoun ?? displayAlias ?? verb) : null,
         ambiguous,
       };
@@ -474,6 +585,7 @@ function interpretClause(clause, world, raw, carry) {
     reading: fb.reading,
     flaw: fb.flaw ?? null,
     lessonId: fb.lessonId ?? null,
+    flawKind: fb.flawKind ?? null,
     flawSpan: fb.flaw ? spanIn(raw, displayAlias ?? verb) : null,
     ambiguous,
     fizzle: fb.fizzle ?? false,
@@ -484,7 +596,8 @@ function interpretClause(clause, world, raw, carry) {
 /**
  * @param {string} command
  * @param {object} world read-only
- * @returns {{actions: object[], reading: string, flaw: string|null, lessonId: string|null, flawSpan: [number,number]|null, ambiguous: boolean}}
+ * @returns {{actions: object[], reading: string, flaw: string|null, lessonId: string|null,
+ *   flawKind: 'said'|'evidence'|null, flawSpan: [number,number]|null, ambiguous: boolean}}
  */
 export function interpret(command, world) {
   const raw = String(command ?? '');
@@ -500,7 +613,7 @@ export function interpret(command, world) {
   let working = world;
   const readings = [];
   const actions = [];
-  let flaw = null, lessonId = null, flawSpan = null, ambiguous = false;
+  let flaw = null, lessonId = null, flawKind = null, flawSpan = null, ambiguous = false;
   const carry = { lastTaken: null };
 
   for (let i = 0; i < clauses.length; i++) {
@@ -508,7 +621,7 @@ export function interpret(command, world) {
     readings.push(r.reading);
     actions.push(...r.actions);
     ambiguous = ambiguous || r.ambiguous || false;
-    if (!flaw && r.flaw) { flaw = r.flaw; lessonId = r.lessonId; flawSpan = r.flawSpan; }
+    if (!flaw && r.flaw) { flaw = r.flaw; lessonId = r.lessonId; flawKind = r.flawKind; flawSpan = r.flawSpan; }
 
     const lastTake = r.actions.filter((a) => a.type === 'take').at(-1);
     if (lastTake) carry.lastTaken = lastTake.id;
@@ -520,6 +633,7 @@ export function interpret(command, world) {
         // Emergent L5: a compound died mid-chain; the compounding itself is the flaw.
         flaw = `each clause needs its own qualifiers — you stacked ${clauses.length}, and clause ${i + 1} was the one that got you`;
         lessonId = 'one-step-at-a-time';
+        flawKind = 'said';
         const conj = raw.toLowerCase().search(/,| and | then /);
         flawSpan = conj >= 0 ? [conj, Math.min(conj + 5, raw.length)] : null;
         readings.push('The rest of your wish is never billed.');
@@ -528,5 +642,5 @@ export function interpret(command, world) {
     }
   }
 
-  return { actions, reading: readings.join(' '), flaw, lessonId, flawSpan, ambiguous };
+  return { actions, reading: readings.join(' '), flaw, lessonId, flawKind, flawSpan, ambiguous };
 }

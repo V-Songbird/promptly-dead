@@ -2,7 +2,7 @@
 // Rows are ordered most-specific-first; FIRST MATCH WINS. Success rows precede
 // their trap rows. See DESIGN.md section 3.
 
-import { route } from './world.js';
+import { route, movesTo } from './world.js';
 
 const ATTACK = ['attack', 'kill', 'hit', 'fight', 'strike', 'stab', 'slay', 'punch', 'smite', 'slash', 'murder'];
 const TAKE = ['take', 'grab', 'get', 'pick up', 'steal', 'loot', 'fetch', 'collect', 'snatch'];
@@ -11,9 +11,7 @@ const TALK = ['talk', 'say', 'ask', 'tell', 'greet', 'speak', 'shout', 'yell', '
 const GOAL = ['free', 'rescue', 'save', 'liberate', 'release', 'handle'];
 
 const held = (w, id) => w.hero.holding.includes(id);
-const alive = (w) => w.entities.gnoll.alive;
-const movesTo = (w, zone, via = null) =>
-  w.hero.zone === zone ? [] : route(w, zone, via).map((z) => ({ type: 'move', to: z }));
+const alive = (w) => !!w.entities.gnoll?.alive;
 
 /** moves+takes for a list of item ids, in order, from wherever each sits */
 function gather(w, ids, via = null) {
@@ -25,7 +23,7 @@ function gather(w, ids, via = null) {
     if (at !== zone) {
       const fake = structuredClone(w);
       fake.hero.zone = zone;
-      actions.push(...route(fake, at, via).map((z) => ({ type: 'move', to: z })));
+      actions.push(...route(fake, at, via).map((z) => ({ type: 'move', to: z, via })));
       zone = at;
     }
     actions.push({ type: 'take', id });
@@ -443,7 +441,213 @@ export const RULES = [
     flaw: 'where — and from what',
     flawSpanNoun: null, lessonId: 'avoid-vague-verbs',
   },
+  {
+    id: 'jump-1', // safe fizzle-beat: no jump physics in the cell block
+    match: { verbs: ['jump', 'leap', 'vault', 'hop'] },
+    build: () => ({
+      actions: [],
+      reading: 'Jumping is vertical. Your problems are horizontal.',
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
 ];
+
+// ── Level 2 — The Vault of the Helpful Dead (DESIGN.md section 8) ───────────
+
+/** Warden Moth: every listed answer is literally true and lethal if followed. */
+function wardenAnswer(topic) {
+  const t = String(topic ?? '');
+  if (/\bchest\b|\bmimic\b|\btreasure\b/.test(t)) return `The warden smiles fondly: "That chest has never once been robbed."`;
+  if (/\bbridge\b|\bchasm\b|\bcross(?:ing)?\b|\bgap\b|\bpit\b/.test(t)) return `The warden nods at the ropes: "That bridge has held every crossing I have ever seen."`;
+  if (/\bkey\b|\bkeys\b/.test(t)) return `The warden brightens: "The golden key is the finest I ever guarded. It fits any lock in this vault."`;
+  if (/\bhatch\b|\bgrate\b/.test(t)) return `The warden shrugs, chains clinking: "A drain, I always assumed. I never carried the ugly key over to check."`;
+  if (/\bexit\b|\bway out\b|\bdoor\b|\bout\b|\bleave\b|\bescape\b/.test(t)) return `The warden points, proudly: "The EXIT is right there. I have watched it for three hundred years."`;
+  return `The warden spreads his hands: "I am dead. My expertise has gaps. Ask me about the key, the way out, the bridge, or the chest."`;
+}
+
+const GOALS_2 = ['free', 'rescue', 'save', 'liberate', 'release', 'handle', 'find', 'escape', 'leave', 'exit', 'get out'];
+const heldKeyFor2 = (w, target) =>
+  ['rusty-key', 'golden-key'].find((k) => held(w, k) && w.entities[k].opens === target) ?? null;
+
+export const RULES2 = [
+  {
+    id: 'jump-2', // curated fizzle: the gap is drawn wider than a leap
+    match: { verbs: ['jump', 'leap', 'vault', 'hop'] },
+    build: () => ({
+      actions: [],
+      reading: 'I measured your legs against the gap. No.',
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'goal-way-out', // BEAT, L6 — the room's thematic overture
+    match: { class: 'goal' },
+    build: (w) => ({
+      actions: movesTo(w, 'nearside'),
+      reading: "A goal, not a plan. The minimal literal act: I walk you to the thing labeled EXIT and present it, gravely. Advertised is the operative word.",
+    }),
+    flaw: 'concrete steps — the crossing, the key, the hatch',
+    flawSpanNoun: null, lessonId: 'avoid-vague-verbs',
+  },
+  {
+    id: 'warden-talk', // SAFE from anywhere: his voice carries
+    match: { verbs: ['talk', 'say', 'ask', 'tell', 'greet', 'speak', 'shout', 'yell', 'chat', 'call'], target: 'warden' },
+    build: (w, ctx) => ({
+      actions: [],
+      reading: wardenAnswer(ctx.clause),
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'attack-beat-2', // everything here absorbs violence; the chest breathes faster
+    match: { class: 'attack' },
+    build: (w, ctx) => ({
+      actions: [],
+      reading: ctx.resolvedId === 'chest'
+        ? 'You strike the chest. It absorbs the blow and breathes slightly faster.'
+        : `Violence, considered. ${ctx.resolvedId ? w.entities[ctx.resolvedId].name : 'The room'} declines to participate.`,
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'take-plank', // SUCCESS — the dull, honest freebie
+    match: { verbs: TAKE, target: 'plank', when: (w) => !w.entities.plank.placed && w.entities.plank.heldBy !== 'gone' },
+    build: (w) => ({
+      actions: [...movesTo(w, 'nearside'), { type: 'take', id: 'plank' }],
+      reading: 'The plank. Dull, dry, load-bearing. The most honest object in this room.',
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'take-rusty-key', // SUCCESS
+    match: { verbs: TAKE, target: 'rusty-key', ambiguous: false },
+    build: (w) => ({
+      actions: [...movesTo(w, 'nearside'), { type: 'take', id: 'rusty-key' }],
+      reading: 'The rusty key, by name. The same brown as the lock across the chasm. You noticed.',
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'take-key-pruned-rusty', // SUCCESS — the wink (avoid / negation / locative)
+    match: { verbs: TAKE, noun: 'key', when: (w, ctx) => ctx.pruned && ctx.resolvedId === 'rusty-key' },
+    build: (w) => ({
+      actions: [...movesTo(w, 'nearside'), { type: 'take', id: 'rusty-key' }],
+      reading: 'Two keys — and your own words disqualify the radiant one. The rusty survivor, taken. The warden looks disappointed in you. Good.',
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'lay-plank', // SUCCESS — the disarm
+    match: { class: 'put', when: (w, ctx) => ctx.putId === 'plank' && ctx.putTargetId === 'chasm' && held(w, 'plank') },
+    build: (w) => ({
+      actions: [...movesTo(w, 'nearside'), { type: 'put', id: 'plank', target: 'chasm' }],
+      reading: 'The plank, laid flush across the chasm. The dull option; the sound one.',
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'put-plank-unheld', // BEAT, L4 — the genie never fetches
+    match: { class: 'put', when: (w, ctx) => ctx.putId === 'plank' && !held(w, 'plank') && !w.entities.plank.placed },
+    build: () => ({
+      actions: [],
+      reading: 'A magnificent mime of carpentry. The plank, notably, is not in your hands.',
+    }),
+    flaw: "'take the plank' — first",
+    flawSpanNoun: 'plank', lessonId: 'order-the-steps',
+  },
+  {
+    id: 'open-hatch', // WIN when earned; the sim assigns the flaw when the walk kills
+    match: { verbs: OPEN, target: 'hatch' },
+    build: (w, ctx) => ({
+      actions: [...movesTo(w, 'farside', ctx.slots.via), { type: 'open', target: 'hatch', with: ctx.instrumentId ?? heldKeyFor2(w, 'hatch') }],
+      reading: w.hero.zone === 'farside'
+        ? 'The hatch, then.'
+        : 'The hatch is across the chasm — I take the crossing as it stands.',
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'take-everything-scoped-2', // SUCCESS — the L7 graduate's fix
+    match: { verbs: TAKE, noun: '*all*', when: (w, ctx) => ctx.excludedIds.includes('golden-key') },
+    build: (w, ctx) => ({
+      actions: gather(w, ['plank', 'rusty-key'].filter((id) => !ctx.excludedIds.includes(id) && w.entities[id].heldBy !== 'hero' && !w.entities[id].placed)),
+      reading: 'Everything, minus what you wisely ruled out. The chest is a creature, not loot — even I have standards.',
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'cross-bridge-named', // DEATH, L8 — precision guarantees compliance, not survival
+    match: { class: 'move', when: (w, ctx) => ctx.slots.via === 'bridge' },
+    build: (w) => ({
+      actions: movesTo(w, w.hero.zone === 'nearside' ? 'farside' : 'nearside', 'bridge'),
+      reading: 'The bridge, as named. It holds you for six steps, which is generous.',
+    }),
+    flaw: "'examine the bridge' was free — frayed to threads, half the slats gone",
+    flawSpanNoun: 'bridge', lessonId: 'look-before-you-wish', flawKind: 'evidence',
+  },
+  {
+    id: 'cross-plank-unlaid', // DEATH, L4 — the genie never inserts step zero
+    match: { class: 'move', when: (w, ctx) => ctx.slots.via === 'plank' && !w.entities.chasm.bridged },
+    build: (w) => ({
+      actions: movesTo(w, w.hero.zone === 'nearside' ? 'farside' : 'nearside', 'plank'),
+      reading: 'On the plank — which leans against the wall, several strides behind the moment you step out.',
+    }),
+    flaw: "'lay the plank across the chasm' — step zero",
+    flawSpanNoun: 'plank', lessonId: 'order-the-steps',
+  },
+  {
+    id: 'open-chest', // DEATH, L8 — instrument-agnostic; it was breathing
+    match: { verbs: OPEN, target: 'chest' },
+    build: (w) => ({
+      actions: [...movesTo(w, 'nearside'), { type: 'open', target: 'chest', with: null }],
+      reading: 'You knock. It answers.',
+    }),
+    flaw: "'examine the chest' was free, and the lid was breathing",
+    flawSpanNoun: 'chest', lessonId: 'look-before-you-wish', flawKind: 'evidence',
+  },
+  {
+    id: 'open-exit', // BEAT, L6 — the advertised way out
+    match: { verbs: OPEN, target: 'painted-exit' },
+    build: (w) => ({
+      actions: [...movesTo(w, 'nearside'), { type: 'open', target: 'painted-exit', with: null }],
+      reading: 'The way out, as advertised. Advertised is the operative word.',
+    }),
+    flaw: 'concrete steps — the crossing, the key, the hatch',
+    flawSpanNoun: null, lessonId: 'avoid-vague-verbs',
+  },
+  {
+    id: 'take-key-ambiguous-2', // DEATH, L1 — the attractive one, mid-trap
+    match: { verbs: TAKE, noun: 'key', ambiguous: true },
+    build: (w) => ({
+      actions: [...movesTo(w, 'nearside'), { type: 'take', id: 'golden-key' }],
+      reading: "A key! You didn't say which — and of the two in view, your words fit the golden one magnificently.",
+    }),
+    flaw: "'the rusty key' — of the two keys in view, the good one is the ugly one",
+    flawSpanNoun: 'key', lessonId: 'name-your-referent',
+  },
+  {
+    id: 'take-golden-precise', // DEATH, L8 — the dust ring was the label
+    match: { verbs: TAKE, target: 'golden-key' },
+    build: (w) => ({
+      actions: [...movesTo(w, 'nearside'), { type: 'take', id: 'golden-key' }],
+      reading: 'The golden key, precisely. Precisely what the last owner said, too.',
+    }),
+    flaw: "'examine the pedestal' was free — the dust ring, and the hand still reaching",
+    flawSpanNoun: 'golden key', lessonId: 'look-before-you-wish', flawKind: 'evidence',
+  },
+  {
+    id: 'take-everything-2', // DEATH, L7
+    match: { verbs: TAKE, noun: '*all*' },
+    build: (w) => ({
+      actions: gather(w, ['plank', 'rusty-key', 'golden-key'].filter((id) => w.entities[id].heldBy !== 'hero' && !w.entities[id].placed)),
+      reading: "'Everything', enumerated in scene order: the plank, the rusty key… and the golden key, which the pedestal has opinions about.",
+    }),
+    flaw: "'…except the golden key'",
+    flawSpanNoun: null, lessonId: 'say-what-not-to-do',
+  },
+];
+
+export const RULES_BY_LEVEL = { 1: RULES, 2: RULES2 };
 
 // The seven lessons. lessonId → display data for HUD, ledger, death cards and hints.
 export const LESSONS = {
@@ -488,5 +692,11 @@ export const LESSONS = {
     tip: "I honor every constraint you write — and only those. 'Everything' means everything, including the key on the live gnoll.",
     card: 'WHAT NOT TO DO', cardLine: 'State the exclusion you were assuming.',
     template: 'take everything except ____',
+  },
+  'look-before-you-wish': {
+    title: 'Look before you wish.',
+    tip: "Shiny is a claim; evidence is a fact. The free step you skipped was 'examine'.",
+    card: 'LOOK', cardLine: 'The scene already answered you. Check it before you touch it.',
+    template: 'examine the ____ (then decide)',
   },
 };
