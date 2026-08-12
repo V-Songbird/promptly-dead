@@ -864,3 +864,127 @@ Vault intro (genie): "Deeper, then. The vault. One way out, several ways to stop
 mattering. The warden is dead, and delighted to help. Everything you need is drawn —
 and so is everything you don't."
 
+
+### 8.11 The v2.1 tightening — hide the plank, arm the key (owner feedback)
+
+Owner verdict on v2: the vault reads too straightforward — the plank announces
+itself and the rusty key is free. v2.1 re-grounds the room in the current
+context-engineering curriculum (context rot / smallest high-signal tokens,
+just-in-time retrieval, process constraints, strategic question-asking,
+blind-spot passes) and in what assay and foreman stand for (instructions that
+bind exactly where intended; decomposed, verifiable steps). Where 8.11
+conflicts with 8.3–8.10, 8.11 wins.
+
+**The shelf (the hidden plank).** The standalone leaning plank is gone. The
+crossing is mounted on the wall in plain sight as furniture: **the oak shelf**
+(same entity id `plank`; display name "the oak shelf"; aliases shelf, plank,
+board, oak shelf), bracketed to the wall, wearing hooks, holding the decoy key.
+No label says "plank". `examine the shelf`: "A single stout oak plank,
+bracketed to the wall, wearing hooks. Sound enough to walk on. Wasted here."
+Taking it knocks the shelf key to the floor (it stays takeable). This is
+just-in-time retrieval made physical: the solution is not labeled; the scene
+must be interrogated. The bridge stays the only labeled crossing, and stays fatal.
+
+**Three keys, two rusty.** The rust color stops being unique:
+
+| id | Where | Bow | Opens | Risk |
+|---|---|---|---|---|
+| `golden-key` | pedestal top | — | nothing | taking = pedestal DEATH (unchanged) |
+| `board-key` | hook on the shelf | rust, **round** | nothing | free to take; clunks at the hatch (setback) |
+| `warden-key` | the skeleton's hand, at the pedestal's base | rust, **square** | the hatch | unqualified grab brushes the trap = DEATH; safe only with a process prohibition |
+
+The hatch's keyhole is drawn **square** (and examine names it). Room 1 trained
+the shape deduction; the room-1 inversion is deliberate: here the safe-looking
+key is the decoy and the true key must be taken from the dead hand beside the
+trap — dead things don't mind (the exact opposite of the gnoll's belt).
+
+- `take the key` → three candidates, worst = golden → pedestal DEATH · L1
+- `take the rusty key` → two candidates, worst = the decoy → SETBACK · L1
+  (flaw names "the warden's key — the one in the dead hand")
+- `take the warden's key` (precise, no constraint) → the grab brushes the
+  pedestal → DEATH · L3, flaw "'without touching the pedestal' — the grab
+  needed a guardrail" (negative constraints on the *process*, verbatim L3 doctrine)
+- `take the warden's key without touching the pedestal` → SUCCESS (`careful` take)
+- pruning semantics: `avoid` prunes what *cannot* be reached under the
+  constraint (the golden key, on the pedestal; the chest) — the warden's key
+  CAN be reached carefully, so the constraint selects the careful method
+  instead of pruning it. `take the key without touching the pedestal` →
+  golden pruned, two survivors, worst = decoy → safe SETBACK.
+- locative: "the key from the shelf/board" pins the decoy; "the key from the
+  skeleton / the dead hand" pins the warden's key (still needs the constraint).
+
+**Engine:** `take` gains an optional `careful` flag; entity flag
+`guarded:'pedestal'` on the warden's key — unqualified take dies (cause
+`pedestal`), careful take succeeds. Taking the shelf drops the shelf key to
+the floor. Everything else unchanged.
+
+**L9 — the context-rot lesson.**
+
+| Id | lessonId | Title | Principle | In prompt terms |
+|---|---|---|---|---|
+| L9 | `every-word-a-handle` | **Every word is a handle.** | I pull every handle you give me. Spend words only where they bind — each spare one is another way to die. | Context is a finite budget; irrelevant constraints and flourishes create failure modes; the smallest set of high-signal tokens wins. |
+
+Rows: `open the hatch with the golden key` → the stated-but-unneeded
+instrument is honored: announced fetch of the golden key → pedestal DEATH ·
+L9, with a third death-template kind (`flawKind:'excess'`): "You said one word
+too many: <flaw>." And a standing verbose wink: any command that *succeeds*
+while spending more than 14 words gets the genie's needle appended to the
+reading: it counts your words and names the spares as handles it chose, this
+time, not to pull.
+
+**The warden learns two topics.** shelf → true-and-useless with a smirk
+("Lovely shelf. Held my keys for three centuries and never once complained.").
+And the blind-spot pass, rewarded: ask him about his **regret** (regret /
+differently / mistake / advice) → the one honest answer in the room: "For
+once, plainly: I would have reached for nothing pretty, and I would have
+measured the furniture before trusting the bridge." Strategic question-asking
+pays; every other topic still answers in truthful traps.
+
+**Take-everything, rearmed.** Enumeration: shelf → shelf key → warden's key →
+golden key. Unscoped `take everything` now dies at the warden's key (brush) ·
+L7. `take everything except the golden key` still dies there — the exclusion
+was right but the process constraint was missing (L3). Only
+`take everything, staying away from the pedestal` (or equivalent prohibition)
+survives, taking shelf + shelf key + a careful warden's key, golden excluded.
+
+**Canonical win (v2.1):** `take the shelf` → `lay the shelf across the chasm`
+→ `take the warden's key without touching the pedestal` → `cross the chasm` →
+`open the hatch`. Expected vault deaths: 4–8.
+
+**Sightline additions (same test obligation):**
+
+| Fact | On-screen cue |
+|---|---|
+| The shelf is a plank | drawn as one bracketed board, straight and sound; examine says walkable |
+| Two rusty keys exist | decoy on the shelf hook (round bow), warden's in the skeletal hand (square bow) |
+| Which rusty key is true | hatch keyhole drawn square; square bow in the dead hand; round bow on the hook |
+| The warden's key is dangerous to grab | it lies against the trapped pedestal's base, inside the dust ring's shadow |
+| The regret is askable | the warden's intro line mentions "one regret" |
+
+
+### 8.12 v2.1 verdicts applied (three-lens panel, 34 findings, 8 blockers)
+
+- **Trap mechanism unified as proximity**: the pedestal fires when a hand crosses
+  the dust ring (never "weight"); the drawn ring on the floor visibly encloses the
+  dead hand and its key (sightline row). Engine causes split: `pedestal` (the
+  golden lift, L8 evidence) vs `brush` (the guarded grab, L3 said).
+- **Instrument phrases never escape held candidates**: any held match wins over an
+  unheld one; two held rusty keys resolve worst-among-held (the decoy) — so
+  `open the hatch with the key` at the win state clunks, never fetches the golden.
+- **L9 recredited**: `open the hatch with the golden key` is an L8 trust death
+  (the warden's "fits any lock" against the drawn square keyhole). L9's row is the
+  redundant instrument: with both rusty keys held, naming "the rusty key" reopens
+  a choice the bare `open the hatch` had already settled → decoy clunk, excess
+  template, and deleting the phrase wins. The verbose needle fires only on
+  single-clause successes over 15 words — compounds are decomposition, exempt.
+- **Guardrails must name the hazard**: `without touching the pedestal` (touch
+  mode, pedestal named) arms the careful grab; `without touching the chest` is
+  spare words and the brush still kills; `staying away from the pedestal`
+  (distance mode) renounces BOTH pedestal items — honest partial loot, and the
+  solo warden-key take under it fizzles as zero survivors.
+- **The corner death is win-critical only**: the decoy into the chasm is a splash
+  beat. The L7 flaw and template now dictate the surviving form ("without
+  touching the ____").
+- **Shelf prose swept**: no surviving text stages a leaning plank; the JIT nudge
+  is "Nothing here is called a plank. Something here is one." Dismantling verbs
+  (pry / remove / detach / unhook) parse as takes. Lessons count 9 everywhere.

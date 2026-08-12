@@ -241,9 +241,25 @@ test('vault: taking the golden key is the pedestal death', () => {
 });
 
 test('vault: opening the chest is the mimic death, instrument-agnostic', () => {
-  const armedOpen = run(vaultWith(['rusty-key']), [{ type: 'open', target: 'chest', with: 'rusty-key' }]);
+  const armedOpen = run(vaultWith(['warden-key']), [{ type: 'open', target: 'chest', with: 'warden-key' }]);
   assert.equal(armedOpen.world.status, 'dead');
   assert.equal(armedOpen.events.at(-1).cause, 'mimic');
+});
+
+test('vault: the guarded key dies to a plain grab and yields to a careful one', () => {
+  const plain = run(vault(), [{ type: 'take', id: 'warden-key' }]);
+  assert.equal(plain.world.status, 'dead');
+  assert.equal(plain.events.at(-1).cause, 'brush');
+  const careful = run(vault(), [{ type: 'take', id: 'warden-key', careful: true }]);
+  assert.equal(careful.world.status, 'playing');
+  assert.ok(careful.world.hero.holding.includes('warden-key'));
+});
+
+test('vault: taking the shelf knocks the shelf key to the floor, still takeable', () => {
+  const { world, events } = run(vault(), [{ type: 'take', id: 'plank' }, { type: 'take', id: 'board-key' }]);
+  assert.equal(world.status, 'playing');
+  assert.match(events[0].text, /clatters to the floor/);
+  assert.ok(world.hero.holding.includes('board-key'));
 });
 
 test('vault: feeding anything to the chest is the mimic death, hand included', () => {
@@ -252,16 +268,19 @@ test('vault: feeding anything to the chest is the mimic death, hand included', (
   assert.equal(events.at(-1).cause, 'mimic');
 });
 
-test('vault: dropping the rusty key into the chasm is the corner death, called immediately', () => {
-  const { world, events } = run(vaultWith(['rusty-key']), [{ type: 'put', id: 'rusty-key', target: 'chasm' }]);
+test("vault: dropping the warden's key into the chasm is the corner death, called immediately", () => {
+  const { world, events } = run(vaultWith(['warden-key']), [{ type: 'put', id: 'warden-key', target: 'chasm' }]);
   assert.equal(world.status, 'dead');
   assert.equal(events.at(-1).cause, 'corner');
 });
 
-test('vault: the hatch opens with the rusty key and wins', () => {
-  const w = vaultWith(['plank', 'rusty-key']);
+test("vault: the hatch opens with the warden's key and wins; the decoy clunks", () => {
+  const w = vaultWith(['plank', 'warden-key', 'board-key']);
   const laid = run(w, [{ type: 'put', id: 'plank', target: 'chasm' }, { type: 'move', to: 'farside' }]).world;
-  const { world, events } = run(laid, [{ type: 'open', target: 'hatch', with: 'rusty-key' }]);
+  const clunk = run(laid, [{ type: 'open', target: 'hatch', with: 'board-key' }]);
+  assert.equal(clunk.events.at(-1).type, 'blocked');
+  assert.equal(clunk.world.status, 'playing');
+  const { world, events } = run(laid, [{ type: 'open', target: 'hatch', with: 'warden-key' }]);
   assert.equal(world.status, 'won');
   assert.equal(events.at(-1).type, 'won');
 });

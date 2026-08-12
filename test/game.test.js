@@ -26,7 +26,7 @@ const KILL = ['take the sword', 'kill the gnoll with the sword'];
 // ── catalog integrity ───────────────────────────────────────────────────────
 
 test('catalog integrity: lessons, flaws, aliases, entity ids — both levels', () => {
-  assert.equal(Object.keys(LESSONS).length, 8);
+  assert.equal(Object.keys(LESSONS).length, 9);
   for (const l of Object.values(LESSONS)) {
     assert.ok(l.title && l.tip && l.card && l.template);
   }
@@ -40,7 +40,7 @@ test('catalog integrity: lessons, flaws, aliases, entity ids — both levels', (
       seen.add(r.id);
       if (r.flaw) assert.ok(r.lessonId, `${r.id}: flaw without lessonId`);
       if (r.lessonId) assert.ok(LESSONS[r.lessonId], `${r.id}: unknown lessonId ${r.lessonId}`);
-      if (r.flawKind) assert.ok(['said', 'evidence'].includes(r.flawKind), r.id);
+      if (r.flawKind) assert.ok(['said', 'evidence', 'excess'].includes(r.flawKind), r.id);
       if (r.match.noun && !['*all*', 'none'].includes(r.match.noun)) {
         assert.ok(aliases.has(r.match.noun), `${r.id}: alias '${r.match.noun}' not canonical`);
       }
@@ -427,13 +427,66 @@ test("take everything, staying out of the gnoll's reach → scoped loot, safe", 
 // ── level 2: the vault, through the seam ────────────────────────────────────
 
 const vault = () => newWorld(2);
-const VAULT_WIN = ['take the plank', 'take the rusty key', 'lay the plank across the chasm', 'cross the chasm', 'open the hatch'];
+const VAULT_WIN = ['take the shelf', 'lay the shelf across the chasm',
+  "take the warden's key without touching the pedestal", 'cross the chasm', 'open the hatch'];
 
-test('vault golden: take the key → L1 → pedestal death; flaw names the rusty key', () => {
+test("vault golden: take the key → L1 → pedestal death; flaw names the warden's key", () => {
   const { it, world } = play(vault(), 'take the key');
   assert.equal(it.lessonId, 'name-your-referent');
-  assert.match(it.flaw, /rusty key/);
+  assert.match(it.flaw, /warden's key/);
   assert.equal(world.status, 'dead');
+});
+
+test('vault golden: take the rusty key → two rusty keys → decoy setback, L1', () => {
+  const { it, world } = play(vault(), 'take the rusty key');
+  assert.equal(it.lessonId, 'name-your-referent');
+  assert.equal(world.status, 'playing');
+  assert.ok(world.hero.holding.includes('board-key'));
+});
+
+test("vault golden: take the warden's key, no guardrail → L3 brush death", () => {
+  const { it, world } = play(vault(), "take the warden's key");
+  assert.equal(it.lessonId, 'constrain-the-path');
+  assert.match(it.flaw, /without touching the pedestal/);
+  assert.equal(world.status, 'dead');
+});
+
+test("vault: take the warden's key without touching the pedestal → careful, safe", () => {
+  const { it, world } = play(vault(), "take the warden's key without touching the pedestal");
+  assert.equal(it.flaw, null);
+  assert.equal(world.status, 'playing');
+  assert.ok(world.hero.holding.includes('warden-key'));
+});
+
+test("vault golden: open the hatch with the golden key → L8 → the warden's epitaph", () => {
+  const { it, world } = play(vault(), 'open the hatch with the golden key');
+  assert.equal(it.lessonId, 'look-before-you-wish');
+  assert.equal(it.flawKind, 'evidence');
+  assert.equal(world.status, 'dead');
+});
+
+test('vault golden: both keys held, a redundant instrument reopens the choice → L9 clunk', () => {
+  const { world: w } = playAll(['take the shelf', 'take the shelf key', 'lay the shelf across the chasm',
+    "take the warden's key without touching the pedestal"], vault());
+  const { it, world } = play(w, 'open the hatch with the rusty key');
+  assert.equal(it.lessonId, 'every-word-a-handle');
+  assert.equal(it.flawKind, 'excess');
+  assert.equal(world.status, 'playing'); // a clunk, not a death — deleting the phrase wins
+  const bare = play(world, 'open the hatch');
+  assert.equal(bare.world.status, 'won');
+});
+
+test('vault: the warden answers his regret honestly', () => {
+  const { it, world } = play(vault(), 'ask the warden about his regret');
+  assert.equal(world.status, 'playing');
+  assert.match(it.reading, /nothing pretty/);
+});
+
+test('vault: a wordy single-clause success gets the handle needle', () => {
+  const { it, world } = play(vault(),
+    'take the shelf key from its comfortable little hook on the old oak shelf by the painted exit door please');
+  assert.equal(world.status, 'playing');
+  assert.match(it.reading, /handles I chose/);
 });
 
 test('vault golden: take the golden key → L8 evidence → death', () => {
@@ -465,39 +518,60 @@ test('vault golden: cross the bridge, named precisely → L8 evidence → death'
   assert.equal(world.status, 'dead');
 });
 
-test('vault golden: cross on the plank before laying it → L4 → death', () => {
-  const { world: w } = playAll(['take the plank'], vault());
+test('vault golden: cross on the shelf before laying it → L4 → death', () => {
+  const { world: w } = playAll(['take the shelf'], vault());
   const { it, world } = play(w, 'cross the chasm on the plank');
   assert.equal(it.lessonId, 'order-the-steps');
   assert.equal(world.status, 'dead');
 });
 
-test('vault golden: lay the plank without holding it → L4 beat, safe', () => {
-  const { it, world } = play(vault(), 'lay the plank across the chasm');
+test('vault golden: lay the shelf without holding it → L4 beat, safe', () => {
+  const { it, world } = play(vault(), 'lay the shelf across the chasm');
   assert.equal(it.lessonId, 'order-the-steps');
   assert.equal(world.status, 'playing');
   assert.equal(world.entities.chasm.bridged, false);
 });
 
-test('vault golden: feed the plank to the chest → L8 evidence → death', () => {
-  const { world: w } = playAll(['take the plank'], vault());
-  const { it, world } = play(w, 'feed the plank to the chest');
+test('vault golden: feed the shelf to the chest → L8 evidence → death', () => {
+  const { world: w } = playAll(['take the shelf'], vault());
+  const { it, world } = play(w, 'feed the shelf to the chest');
   assert.equal(it.lessonId, 'look-before-you-wish');
   assert.equal(world.status, 'dead');
 });
 
-test('vault golden: take everything → L7 → death at the golden key', () => {
+test('vault golden: take everything → L7 → death at the dust ring', () => {
   const { it, world } = play(vault(), 'take everything');
   assert.equal(it.lessonId, 'say-what-not-to-do');
   assert.equal(world.status, 'dead');
 });
 
-test('vault: take everything except the golden key → scoped, safe', () => {
-  const { it, world } = play(vault(), 'take everything except the golden key');
+test('vault: take everything except the golden key → the exclusion was right, the grab was not', () => {
+  const { world } = play(vault(), 'take everything except the golden key');
+  assert.equal(world.status, 'dead'); // the warden's key still gets grabbed the direct way
+});
+
+test('vault: take everything without touching the pedestal → full careful loot, safe', () => {
+  const { it, world } = play(vault(), 'take everything, without touching the pedestal');
   assert.equal(it.flaw, null);
   assert.equal(world.status, 'playing');
   assert.ok(world.hero.holding.includes('plank'));
-  assert.ok(world.hero.holding.includes('rusty-key'));
+  assert.ok(world.hero.holding.includes('board-key'));
+  assert.ok(world.hero.holding.includes('warden-key'));
+  assert.ok(!world.hero.holding.includes('golden-key'));
+});
+
+test('vault: take everything, staying away from the pedestal → honest partial loot', () => {
+  const { world } = play(vault(), 'take everything, staying away from the pedestal');
+  assert.equal(world.status, 'playing');
+  assert.ok(world.hero.holding.includes('plank'));
+  assert.ok(world.hero.holding.includes('board-key'));
+  assert.ok(!world.hero.holding.includes('warden-key')); // your distance, honored
+});
+
+test('vault: the decoy into the chasm is a splash, not a corner', () => {
+  const { world: w } = playAll(['take the rusty key'], vault()); // the decoy
+  const { world } = play(w, 'drop the shelf key into the chasm');
+  assert.equal(world.status, 'playing');
 });
 
 test('vault: the goal line is the L6 overture, safe', () => {
@@ -523,23 +597,41 @@ test('vault: the warden is safe from anywhere and answers in truthful traps', ()
   assert.match(chestQ.it.reading, /never once been robbed/);
 });
 
-test('vault pruning: take the key, staying away from the pedestal → rusty, safe', () => {
+test('vault pruning: take the key, staying away from the pedestal → the decoy survives, safe', () => {
   const { it, world } = play(vault(), 'take the key, staying away from the pedestal');
   assert.equal(it.flaw, null);
   assert.equal(world.status, 'playing');
-  assert.ok(world.hero.holding.includes('rusty-key'));
+  assert.ok(world.hero.holding.includes('board-key'));
 });
 
-test("vault pruning: take the key that isn't golden → rusty, safe", () => {
+test("vault pruning: take the key that isn't golden → safe, the comfortable survivor", () => {
   const { world } = play(vault(), "take the key that isn't golden");
   assert.equal(world.status, 'playing');
-  assert.ok(world.hero.holding.includes('rusty-key'));
+  assert.ok(world.hero.holding.includes('board-key'));
 });
 
-test('vault pruning: take the key from the board → rusty, safe', () => {
-  const { world } = play(vault(), 'take the key from the board');
+test('vault pruning: take the key from the shelf → pins the decoy, safe', () => {
+  const { world } = play(vault(), 'take the key from the shelf');
   assert.equal(world.status, 'playing');
-  assert.ok(world.hero.holding.includes('rusty-key'));
+  assert.ok(world.hero.holding.includes('board-key'));
+});
+
+test("vault: a guardrail naming the wrong hazard protects nothing", () => {
+  const { it, world } = play(vault(), "take the warden's key without touching the chest");
+  assert.equal(world.status, 'dead'); // the pedestal was the hazard; the chest guardrail is spare words
+  assert.equal(it.lessonId, 'constrain-the-path');
+});
+
+test('vault: pry the shelf off the wall parses as a take', () => {
+  const { world } = play(vault(), 'pry the shelf off the wall');
+  assert.equal(world.status, 'playing');
+  assert.ok(world.hero.holding.includes('plank'));
+});
+
+test('vault pruning: take the key from the skeleton, no guardrail → the brush death', () => {
+  const { it, world } = play(vault(), 'take the key from the skeleton');
+  assert.equal(world.status, 'dead');
+  assert.equal(it.lessonId, 'constrain-the-path');
 });
 
 test('vault pruning: crossing while avoiding the bridge, plank unlaid → fizzle, not a death', () => {
@@ -560,7 +652,9 @@ test('vault: examine reveals the tells, free', () => {
     ['examine the pedestal', /dust ring/],
     ['examine the exit', /no hinges/i],
     ['examine the bridge', /frayed/i],
-    ['examine the plank', /only crossing/],
+    ['examine the shelf', /walk on/],
+    ['examine the skeleton', /square-bowed/],
+    ['examine the hatch', /square/],
   ]) {
     const { it, world } = play(vault(), cmd);
     assert.match(it.reading, tell, cmd);
@@ -580,15 +674,16 @@ test('vault: the canonical winning playthrough', () => {
   assert.equal(w.status, 'won');
 });
 
-test('vault: open the hatch with the key (rusty held) → held key wins, not the golden fetch', () => {
-  const { world: w } = playAll(['take the plank', 'take the rusty key', 'lay the plank across the chasm'], vault());
+test("vault: open the hatch with the key (warden's held) → held key wins, not the golden fetch", () => {
+  const { world: w } = playAll(['take the shelf', 'lay the shelf across the chasm',
+    "take the warden's key without touching the pedestal"], vault());
   const { world } = play(w, 'open the hatch with the key');
   assert.equal(world.status, 'won');
 });
 
 test('vault: the fully qualified one-liner wins', () => {
   const { it, world } = play(vault(),
-    'take the plank, then take the rusty key, then lay the plank across the chasm, then cross the chasm, then open the hatch');
+    "take the shelf, then lay it across the chasm, then take the warden's key without touching the pedestal, then cross the chasm, then open the hatch");
   assert.equal(it.flaw, null);
   assert.equal(world.status, 'won');
 });
@@ -606,7 +701,7 @@ test('the two-room run: room 1 win hands off to a vault that is winnable', () =>
 
 test('vault determinism: same command, same world → deep-equal Interpretations', () => {
   for (const cmd of ['take the key', 'cross the chasm', 'ask the warden about the bridge',
-    'take the plank, then take the rusty key, then lay the plank across the chasm, then cross the chasm, then open the hatch']) {
+    "take the shelf, then lay it across the chasm, then take the warden's key without touching the pedestal, then cross the chasm, then open the hatch"]) {
     assert.deepEqual(interpret(cmd, vault()), interpret(cmd, vault()), cmd);
   }
 });

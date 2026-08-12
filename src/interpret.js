@@ -11,7 +11,7 @@ import { RULES_BY_LEVEL } from './rules.js';
 // ── verb data ───────────────────────────────────────────────────────────────
 const VERB_CLASSES = {
   attack: ['attack', 'kill', 'hit', 'fight', 'strike', 'stab', 'slay', 'punch', 'smite', 'slash', 'murder'],
-  take: ['take', 'grab', 'get', 'pick up', 'steal', 'loot', 'fetch', 'collect', 'snatch'],
+  take: ['take', 'grab', 'get', 'pick up', 'steal', 'loot', 'fetch', 'collect', 'snatch', 'pry', 'remove', 'detach', 'unhook', 'unmount'],
   open: ['open', 'unlock', 'use'],
   move: ['go', 'walk', 'head', 'approach', 'enter', 'move', 'stroll', 'march', 'cross', 'run', 'flee', 'sneak', 'tiptoe', 'creep', 'jump', 'leap', 'vault', 'hop', 'climb'],
   talk: ['talk', 'say', 'ask', 'tell', 'greet', 'speak', 'shout', 'yell', 'chat', 'call'],
@@ -66,7 +66,7 @@ function splitClauses(s) {
 
 function extractSlots(text, world) {
   const cfg = levelData(world);
-  const slots = { instrument: null, via: null, avoid: false, distance: null, exclusion: null, locative: null, order: false, requireDead: false };
+  const slots = { instrument: null, via: null, avoid: false, avoidMode: null, avoidNouns: null, distance: null, exclusion: null, locative: null, order: false, requireDead: false };
   let t = ' ' + text + ' ';
 
   const precond = /\b(?:once|when|after) the (?:gnoll|monster|beast|it) is (?:dead|slain|killed)\b/;
@@ -78,12 +78,16 @@ function extractSlots(text, world) {
   }
 
   // Prohibitions: a level hazard noun plus an avoidance phrase; strip from the keyword on.
-  const prohibRe = /\b(?:stay(?:ing)?|keep(?:ing)?) (?:out of|away from|clear of|off)\b|\bwithout (?:entering|going|stepping|crossing|touching|using)\b|\bavoid(?:ing)?\b|\bnever enter(?:ing)?\b|\bdo(?:n't| not) (?:enter|touch|use)\b|\bsteering clear\b/;
+  // 'without touching X' constrains the METHOD (careful); 'staying away from X'
+  // constrains the TERRITORY (prunes everything at X).
+  const prohibRe = /\b(?:stay(?:ing)?|keep(?:ing)?) (?:out of|away from|clear of|off)\b|\bwithout (?:entering|going|stepping|crossing|touching|grazing|disturbing|using)\b|\bavoid(?:ing)?\b|\bnever enter(?:ing)?\b|\bdo(?:n't| not) (?:enter|touch|use)\b|\bsteering clear\b/;
   const pm = prohibRe.exec(t);
   if (pm) {
     const tail = t.slice(pm.index);
     if (cfg.hazardTail.test(tail)) {
       slots.avoid = true;
+      slots.avoidMode = /touch|graz|disturb/.test(pm[0]) ? 'touch' : 'distance';
+      slots.avoidNouns = tail;
       t = t.slice(0, pm.index) + ' ';
     }
   }
@@ -255,7 +259,10 @@ function buildFallback(world, ctx) {
         actions.push(...route(fake, at, slots.via).map((z) => ({ type: 'move', to: z, via: slots.via ?? null })));
         zone = at;
       }
-      actions.push({ type: 'take', id });
+      // a touch prohibition NAMING the guard arms the grab with care; guarding
+      // the wrong thing protects nothing
+      const armed = it.guarded && slots.avoidMode === 'touch' && /pedestal|trap|skeleton|hand/.test(slots.avoidNouns ?? '');
+      actions.push(armed ? { type: 'take', id, careful: true } : { type: 'take', id });
     }
     const reading = items.length
       ? `Taking: ${items.map((id) => world.entities[id].name).join(', ')}. As worded.`
@@ -421,7 +428,9 @@ function interpretClause(clause, world, raw, carry) {
         instrumentAlias = hits[0].alias;
         const ids = hits[0].ids;
         const heldOnes = ids.filter((id) => held(world, id));
+        // an instrument phrase never escapes held candidates to an unheld one
         if (heldOnes.length === 1) instrumentId = heldOnes[0];
+        else if (heldOnes.length > 1) instrumentId = worstChoice(world, heldOnes);
         else instrumentId = ids.length > 1 ? worstChoice(world, ids) : ids[0];
       }
     }
@@ -497,12 +506,14 @@ function interpretClause(clause, world, raw, carry) {
   if (slots.avoid) {
     if (alive(world)) excludedIds.push(...world.entities.gnoll.holds);
     const before = candidates.length;
+    const distanceFromTrap = slots.avoidMode === 'distance' && /pedestal|trap|skeleton|hand/.test(slots.avoidNouns ?? '');
     candidates = candidates.filter((id) => {
       const en = world.entities[id];
       if (world.level === 1) {
         return !(id === 'gnoll' || en.heldBy === 'gnoll' || (en.zone === 'midroom' && en.kind !== 'occupant'));
       }
-      return !(en.trapped || en.mimic);
+      // 'staying away from the pedestal' also renounces the key lying against it
+      return !(en.trapped || en.mimic || (distanceFromTrap && en.guarded));
     });
     pruned = candidates.length < before;
     if (world.level === 2) excludedIds.push('golden-key');
@@ -511,7 +522,7 @@ function interpretClause(clause, world, raw, carry) {
     }
     if (world.level === 2 && targetZone && targetZone !== world.hero.zone && !world.entities.chasm.bridged) {
       // an unlaid plank is not a route; bridge pruned → zero survivors
-      return fizzle('No crossing survives your terms. There is a plank, dry-docked, doing nothing.');
+      return fizzle('No crossing survives your terms. Nothing here is called a plank — though something here is one.');
     }
     if (before > 0 && candidates.length === 0) {
       const keyish = aliasStr && aliasStr.includes('key');
@@ -639,6 +650,15 @@ export function interpret(command, world) {
         readings.push('The rest of your wish is never billed.');
       }
       break;
+    }
+  }
+
+  // The context-rot needle: a single-clause wish that succeeds while spending
+  // spare words gets counted. Decomposed compounds are exempt — that is craft.
+  if (!flaw && actions.length && clauses.length === 1) {
+    const wc = norm.split(' ').length;
+    if (wc > 15) {
+      readings.push(`(Granted — though I needed perhaps six of those ${wc} words. The spares are handles I chose, this once, not to pull.)`);
     }
   }
 

@@ -68,7 +68,7 @@ function doMove(w, a, next, events) {
     }
     if (via === 'plank' && !bridged) {
       die(w, events, 'unplaced',
-        'You stride onto a plank that is still leaning against the wall behind you. The chasm accepts you as you are.');
+        'You stride out over a crossing that is still bracketed to the wall behind you. The chasm accepts you as you are.');
       return;
     }
   }
@@ -105,7 +105,12 @@ function doTake(w, a, events) {
   }
   if (e.trapped) {
     die(w, events, 'pedestal',
-      'You lift the golden key. The pedestal sighs — relieved of its weight and of its manners — and the vault demonstrates what the dust ring was for.');
+      'Your hand crosses the dust ring. The pedestal has counted trespassers for three hundred years, and the ceiling keeps its ledger.');
+    return;
+  }
+  if (e.guarded && !a.careful) {
+    die(w, events, 'brush',
+      "You reach into the dust ring's shadow, the direct way. Your sleeve grazes the pedestal — hair-trigger, as the dust ring warned — and it has waited three hundred years for exactly this.");
     return;
   }
   if (e.heldBy === 'gnoll') {
@@ -130,7 +135,21 @@ function doTake(w, a, events) {
   }
   e.heldBy = 'hero';
   w.hero.holding.push(a.id);
-  events.push({ type: 'took', id: a.id, text: `Taken: ${e.name}.` });
+  if (e.guarded) {
+    events.push({ type: 'took', id: a.id, text: 'You slide the key from the dead hand without disturbing so much as the dust. The skeleton seems, if anything, relieved.' });
+    return;
+  }
+  let text = `Taken: ${e.name}.`;
+  if (a.id === 'plank') {
+    // unshelving knocks the hook's tenant loose
+    for (const other of Object.values(w.entities)) {
+      if (other.on === 'plank' && other.heldBy === null) {
+        other.on = null;
+        text += ` ${other.name[0].toUpperCase()}${other.name.slice(1)} clatters to the floor, indignant.`;
+      }
+    }
+  }
+  events.push({ type: 'took', id: a.id, text });
 }
 
 function doAttack(w, a, events) {
@@ -251,13 +270,18 @@ function doPut(w, a, events) {
       item.heldBy = null;
       item.placed = true;
       target.bridged = true;
-      events.push({ type: 'put', id: a.id, target: a.target, text: 'The plank drops across the chasm, flush and firm. A crossing now exists that will hold.' });
+      events.push({ type: 'put', id: a.id, target: a.target, text: 'The oak shelf drops across the chasm, flush and firm. A crossing now exists that will hold.' });
       return;
     }
     unhold(w, a.id);
     item.heldBy = 'gone';
-    die(w, events, 'corner',
-      `${item.name} falls a long time. So do your prospects. I'm calling it.`);
+    // only losing a win-critical item is the corner; trash gets a splash
+    if (item.opens && w.entities[item.opens]?.wins) {
+      die(w, events, 'corner',
+        `${item.name} falls a long time. So do your prospects. I'm calling it.`);
+    } else {
+      events.push({ type: 'blocked', text: `${item.name} falls a long time. The vault is not poorer.` });
+    }
     return;
   }
   events.push({ type: 'blocked', text: `${target.name} declines ${item.name}. Nothing here has pockets.` });

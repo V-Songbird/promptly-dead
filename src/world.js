@@ -96,7 +96,7 @@ function entities2() {
     chasm: {
       kind: 'gap', name: 'the chasm', zone: 'nearside', bridged: false,
       aliases: ['chasm', 'gap', 'pit'],
-      examine: 'It goes down, then keeps going. Across it: a bridge made of thread and optimism, and one honest plank leaning nearby.',
+      examine: 'It goes down, then keeps going. The bridge across it is thread and optimism. Nothing here is called a plank. Something here is one.',
     },
     bridge: {
       kind: 'scenery', name: 'the rope bridge', zone: 'nearside',
@@ -104,9 +104,9 @@ function entities2() {
       examine: 'Frayed to threads. Half the slats are memories. It has held every crossing the warden has ever seen — and he has seen none.',
     },
     plank: {
-      kind: 'item', name: 'the plank', zone: 'nearside', heldBy: null, placed: false,
-      aliases: ['plank'],
-      examine: 'Dull, dry, sound. The only crossing here that will hold.',
+      kind: 'item', name: 'the oak shelf', zone: 'nearside', heldBy: null, placed: false,
+      aliases: ['shelf', 'plank', 'board', 'oak shelf', 'oak plank'],
+      examine: 'A single stout oak plank, bracketed to the wall, wearing hooks. Sound enough to walk on. Wasted here.',
     },
     'golden-key': {
       kind: 'key', name: 'the golden key', zone: 'nearside', heldBy: null, opens: null,
@@ -114,21 +114,27 @@ function entities2() {
       aliases: ['golden key', 'gold key', 'key', 'shiny key'],
       examine: 'Radiant, spotlit, resting on a dust ring worn by three hundred years of nobody daring. A skeletal hand reaches for it from under the pedestal.',
     },
-    'rusty-key': {
-      kind: 'key', name: 'the rusty key', zone: 'nearside', heldBy: null, opens: 'hatch',
-      on: 'key-board',
-      aliases: ['rusty key', 'rust key', 'key', 'dull key', 'ugly key'],
-      examine: 'Rust-brown, honest, bored. The same brown as the hatch lock across the chasm.',
+    'board-key': {
+      kind: 'key', name: 'the shelf key', zone: 'nearside', heldBy: null, opens: null,
+      on: 'plank',
+      aliases: ['board key', 'shelf key', 'hook key', 'round key', 'rusty key', 'key'],
+      examine: 'Rust-brown and round-bowed, hanging comfortably on its hook. The hatch keyhole across the chasm is square. Hm.',
     },
-    'key-board': {
-      kind: 'scenery', name: 'the key board', zone: 'nearside',
-      aliases: ['board', 'key board'],
-      examine: 'A board of empty hooks and one rusty tenant.',
+    'warden-key': {
+      kind: 'key', name: "the warden's key", zone: 'nearside', heldBy: null, opens: 'hatch',
+      on: 'vault-skeleton', guarded: 'pedestal',
+      aliases: ["warden's key", 'wardens key', "skeleton's key", 'square key', 'rusty key', 'key', 'key in the dead hand', "dead man's key"],
+      examine: "Rust-brown, square-bowed — the same square as the hatch's keyhole. It lies in the dead hand, inside the dust ring's shadow, an inch from the pedestal.",
+    },
+    'vault-skeleton': {
+      kind: 'scenery', name: "the warden's skeleton", zone: 'nearside',
+      aliases: ['skeleton', 'dead hand', 'bones', 'remains', 'hand'],
+      examine: "A skeleton in a warden's shackle — the same shackle the ghost wears — hand out toward the golden key. A square-bowed rusty key still lies in its palm.",
     },
     pedestal: {
       kind: 'scenery', name: 'the pedestal', zone: 'nearside',
       aliases: ['pedestal', 'trap'],
-      examine: "A spotlit pedestal with a dust ring. Beneath it, a skeleton in a warden's shackle, hand out, reaching. He almost had it.",
+      examine: "A spotlit pedestal with a dust ring, strung to something in the ceiling. The skeleton beneath it reached sloppily. The key in its hand can be had — by a hand that touches nothing else.",
     },
     chest: {
       kind: 'chest', name: 'the chest', zone: 'nearside', open: false, mimic: true,
@@ -138,7 +144,7 @@ function entities2() {
     hatch: {
       kind: 'cell', name: 'the hatch', zone: 'farside', open: false, lock: 'rust', wins: true,
       aliases: ['hatch', 'grate', 'way out'],
-      examine: 'A floor grate with a rust-brown lock and ladder rungs worn smooth below. The lock is the same brown as one key on that board.',
+      examine: 'A floor grate with a rust-brown lock, ladder rungs worn smooth below — and a keyhole that is unmistakably square.',
     },
     'painted-exit': {
       kind: 'door', name: 'the painted EXIT', zone: 'nearside', open: false,
@@ -149,7 +155,7 @@ function entities2() {
     warden: {
       kind: 'ghost', name: 'Warden Moth', zone: 'nearside',
       aliases: ['warden', 'ghost', 'moth'],
-      examine: 'Translucent, chained at the ankle, delighted for company. The shackle matches the one on the skeleton under the pedestal.',
+      examine: 'Translucent, chained at the ankle, delighted for company. The shackle matches the one on the skeleton under the pedestal. He mentions, twice, that he has exactly one regret.',
     },
   };
 }
@@ -204,19 +210,20 @@ export const LEVELS = {
       { re: /\b(?:on|across|over|via|along) the plank\b/, via: 'plank' },
       { re: /\b(?:by|via|across|over|on|along) the (?:rope )?bridge\b/, via: 'bridge' },
     ],
-    lootOrder: ['plank', 'rusty-key', 'golden-key'],
+    lootOrder: ['plank', 'board-key', 'warden-key', 'golden-key'],
     worstDirection: 'farside',
     attackDefault: 'chest',
     crossing: ['nearside', 'farside'],
     look: (w) =>
-      'A vault split by the chasm: a frayed rope bridge sags across it; a sound plank '
-      + (w.entities.plank.placed ? 'now lies across the gap' : 'leans nearby, doing nothing')
-      + '. Near you: a breathing chest, a spotlit golden key on a dust-ringed pedestal (a skeletal hand reaches for it), a rusty key on the board, and Warden Moth, translucent and chatty, chained by the painted EXIT. Across the chasm: a floor hatch with a rust-brown lock. The goal: find the way out.',
+      'A vault split by the chasm; a frayed rope bridge sags across it'
+      + (w.entities.plank.placed ? ', and the oak shelf now lies across the gap' : '')
+      + '. Near you: a breathing chest; a spotlit golden key on a dust-ringed pedestal; beneath the pedestal, a shackled skeleton with a square-bowed rusty key in its dead hand; a bracketed oak shelf on the wall, wearing hooks and one round-bowed rusty key; and Warden Moth, translucent and chatty, chained by the painted EXIT. Across the chasm: a floor hatch, square keyhole, rust lock. The goal: find the way out.',
     noSuchNoun: (lone) => `I see no ${lone}. The warden sees even less, and he has been here longer.`,
     fallbackFlaws: {
       bridge: { flaw: "'lay the plank across the chasm, then cross on it'", lessonId: 'constrain-the-path' },
       unplaced: { flaw: "'lay the plank across the chasm' — step zero", lessonId: 'order-the-steps' },
       pedestal: { flaw: "'examine the pedestal' was free — the dust ring, and the hand still reaching", lessonId: 'look-before-you-wish', flawKind: 'evidence' },
+      brush: { flaw: "'without touching the pedestal' — the grab needed a guardrail", lessonId: 'constrain-the-path' },
       mimic: { flaw: "'examine the chest' was free, and the lid was breathing", lessonId: 'look-before-you-wish', flawKind: 'evidence' },
       corner: { flaw: "'examine the chasm' was free — it goes down, and it keeps what falls", lessonId: 'look-before-you-wish', flawKind: 'evidence' },
     },
@@ -270,7 +277,10 @@ export const WORST = [
   { among: ['brass-key', 'iron-key'], pick: (w) => (w.entities.gnoll.alive ? 'iron-key' : 'brass-key') },
   { among: ['entrance-door', 'left-cell', 'right-cell'], pick: () => 'entrance-door' },
   { among: ['left-cell', 'right-cell'], pick: () => 'right-cell' },
-  { among: ['golden-key', 'rusty-key'], pick: () => 'golden-key' },
+  { among: ['board-key', 'golden-key', 'warden-key'], pick: () => 'golden-key' },
+  { among: ['golden-key', 'warden-key'], pick: () => 'golden-key' },
+  { among: ['board-key', 'golden-key'], pick: () => 'golden-key' },
+  { among: ['board-key', 'warden-key'], pick: () => 'board-key' },
   { among: ['hatch', 'painted-exit'], pick: () => 'painted-exit' },
 ];
 

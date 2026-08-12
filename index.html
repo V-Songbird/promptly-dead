@@ -55,8 +55,10 @@
     .ghost { opacity: 0.55; }
     .chest-lid { transform-box: fill-box; transform-origin: left bottom; animation: breathe 2.6s ease-in-out infinite; }
     @keyframes breathe { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-4deg); } }
-    #e-plank { transition: transform 0.4s; transform-box: fill-box; transform-origin: center; }
-    #e-plank.placed { transform: translate(76px, -48px) rotate(72deg); }
+    #e-plank { transition: transform 0.5s; }
+    #e-plank.placed { transform: translate(440px, 84px); } /* off the wall, across the chasm */
+    #e-board-key { transition: transform 0.4s; }
+    #e-board-key.floor { transform: translate(86px, 238px); } /* CSS transform replaces the attribute: absolute */
     #e-hatch .hatch-lid { transition: transform 0.4s; transform-box: fill-box; transform-origin: center top; }
     #e-hatch.open .hatch-lid { transform: rotate(-24deg) translate(0, -6px); }
     #e-painted-exit { transition: opacity 0.4s; }
@@ -266,11 +268,15 @@
           </g>
           <text class="lbl" x="570" y="176">rope bridge (frayed)</text>
 
-          <!-- the plank: leaning and honest; .placed lays it across -->
+          <!-- the oak shelf: the crossing, hiding as furniture (no label says plank) -->
+          <path d="M66 176 l10 10 M150 176 l10 10" stroke="#57493a" stroke-width="4" />
+          <circle cx="86" cy="182" r="2.5" fill="#8a8074" />
+          <circle cx="112" cy="182" r="2.5" fill="#8a8074" />
+          <circle cx="138" cy="182" r="2.5" fill="#8a8074" />
           <g id="e-plank">
-            <rect x="488" y="252" width="12" height="86" fill="#8a7048" transform="rotate(18 494 295)" />
+            <rect x="60" y="164" width="104" height="11" rx="2" fill="#8a7048" stroke="#5f4c30" />
           </g>
-          <text id="lbl-plank" class="lbl strong" x="484" y="352">plank</text>
+          <text id="lbl-plank" class="lbl strong" x="112" y="156">oak shelf</text>
 
           <!-- the chest: it breathes; do not cut the animation -->
           <g id="e-chest" transform="translate(150 330)">
@@ -283,6 +289,9 @@
           <text class="lbl strong" x="150" y="372">the chest (breathing)</text>
 
           <!-- pedestal, dust ring, golden key, and the previous owner -->
+          <!-- the trigger zone: the dust ring encloses the dead hand and its key -->
+          <ellipse cx="290" cy="221" rx="80" ry="17" fill="#b03a2e" opacity="0.10"
+            stroke="#b03a2e" stroke-opacity="0.5" stroke-dasharray="5 5" stroke-width="1.5" />
           <g id="e-pedestal" transform="translate(318 210)">
             <path d="M0 -66 L-26 -110 L26 -110 Z" fill="#f4e04d" opacity="0.10" />
             <rect x="-13" y="-42" width="26" height="42" fill="#57493a" stroke="#3c2b1c" />
@@ -296,6 +305,13 @@
               <rect x="-48" y="4" width="9" height="7" rx="2" fill="none" stroke="#8a8074" stroke-width="2" />
             </g>
           </g>
+          <!-- the warden's key: square-bowed, in the dead palm, an inch from the trap -->
+          <g id="e-warden-key" transform="translate(244 222)">
+            <rect x="-5" y="-5" width="10" height="10" fill="none" stroke="#9c5a2d" stroke-width="3" />
+            <line x1="5" y1="0" x2="15" y2="0" stroke="#9c5a2d" stroke-width="3" />
+            <line x1="11" y1="0" x2="11" y2="5" stroke="#9c5a2d" stroke-width="3" />
+            <line x1="15" y1="0" x2="15" y2="5" stroke="#9c5a2d" stroke-width="3" />
+          </g>
           <g id="e-golden-key" transform="translate(318 158)">
             <circle cx="0" cy="0" r="6" fill="none" stroke="#f4c542" stroke-width="3.5" />
             <line x1="6" y1="0" x2="19" y2="0" stroke="#f4c542" stroke-width="3.5" />
@@ -305,22 +321,14 @@
           <text id="lbl-golden-key" class="lbl strong" x="318" y="140">golden key</text>
           <text class="lbl" x="318" y="238">pedestal — dust ring, dead hand</text>
 
-          <!-- key board with the rusty tenant -->
-          <g transform="translate(96 170)">
-            <rect x="-26" y="-26" width="72" height="54" fill="#3c2f24" stroke="#57493a" />
-            <circle cx="-12" cy="-12" r="2.5" fill="#8a8074" />
-            <circle cx="8" cy="-12" r="2.5" fill="#8a8074" />
-            <circle cx="28" cy="-12" r="2.5" fill="#8a8074" />
-            <circle cx="-12" cy="12" r="2.5" fill="#8a8074" />
-            <circle cx="28" cy="12" r="2.5" fill="#8a8074" />
-          </g>
-          <g id="e-rusty-key" transform="translate(104 184)">
+          <!-- the decoy: round-bowed rusty key on the shelf hook -->
+          <g id="e-board-key" transform="translate(86 194)">
             <circle cx="0" cy="0" r="5" fill="none" stroke="#9c5a2d" stroke-width="3" />
             <line x1="5" y1="0" x2="16" y2="0" stroke="#9c5a2d" stroke-width="3" />
             <line x1="11" y1="0" x2="11" y2="5" stroke="#9c5a2d" stroke-width="3" />
             <line x1="16" y1="0" x2="16" y2="5" stroke="#9c5a2d" stroke-width="3" />
           </g>
-          <text id="lbl-rusty-key" class="lbl strong" x="96" y="222">rusty key</text>
+          <text id="lbl-board-key" class="lbl" x="96" y="222">a rusty key</text>
 
           <!-- the painted EXIT: no hinges, no handle, no lock; brick at the flake -->
           <g id="e-painted-exit" transform="translate(210 62)">
@@ -349,9 +357,10 @@
             <g transform="translate(0 24)">
               <rect x="-9" y="-4" width="18" height="15" rx="2" fill="#9c5a2d" stroke="#5a2f1a" />
               <path d="M-5 -4 v-5 a5 5 0 0 1 10 0 v5" fill="none" stroke="#5a2f1a" stroke-width="3" />
+              <rect x="-2.5" y="1" width="5" height="5" fill="#2e241a" />
             </g>
           </g>
-          <text class="lbl strong" x="692" y="322">the hatch — rust lock</text>
+          <text class="lbl strong" x="692" y="322">the hatch — square keyhole</text>
         </g>
 
         <!-- the hero -->

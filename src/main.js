@@ -24,7 +24,7 @@ const INTRO = 'I am the genie in the walls, and your hero does exactly what you 
 const INTRO_2 = "Deeper, then. The vault. One way out, several ways to stop mattering. The warden is dead, and delighted to help. Everything you need is drawn — and so is everything you don't.";
 
 function stats() {
-  $('stats').textContent = `Deaths ${session.deaths} · Commands ${session.commands} · Lessons ${session.lessons.size} of 8`;
+  $('stats').textContent = `Deaths ${session.deaths} · Commands ${session.commands} · Lessons ${session.lessons.size} of 9`;
 }
 
 // ── death card and the any-key retry ────────────────────────────────────────
@@ -155,7 +155,7 @@ function onVictory() {
     if (repeats.length) line(`— Death${repeats.length > 1 ? 's' : ''} ${repeats.join(', ')} · tuition, repeated`);
   }
 
-  p(`Deaths: ${session.deaths} · Commands: ${session.commands} · Lessons: ${session.lessons.size} of 8`, 'said');
+  p(`Deaths: ${session.deaths} · Commands: ${session.commands} · Lessons: ${session.lessons.size} of 9`, 'said');
   if (session.commands === 1) {
     p('One wish. One perfect, paranoid, fully qualified wish. You have understood everything I stand against.');
   }
@@ -182,9 +182,11 @@ function freshRun() {
 
 function nextStep(w) {
   if (w.level === 2) {
-    if (!w.entities.chasm.bridged && !w.hero.holding.includes('plank')) return 'take the plank';
-    if (!w.hero.holding.includes('rusty-key') && w.entities['rusty-key'].heldBy !== 'gone' && w.hero.zone === 'nearside') return 'take the rusty key';
-    if (!w.entities.chasm.bridged) return 'lay the plank across the chasm';
+    if (!w.entities.chasm.bridged && !w.hero.holding.includes('plank')) return 'take the shelf';
+    if (!w.hero.holding.includes('warden-key') && w.entities['warden-key'].heldBy !== 'gone' && w.hero.zone === 'nearside') {
+      return "take the warden's key without touching the pedestal";
+    }
+    if (!w.entities.chasm.bridged) return 'lay the shelf across the chasm';
     if (w.hero.zone !== 'farside') return 'cross the chasm';
     return 'open the hatch';
   }
@@ -240,7 +242,9 @@ form.addEventListener('submit', async (e) => {
   if (it.flaw && world.status !== 'won') {
     const line = it.flawKind === 'evidence'
       ? `The scene already told you: ${it.flaw}. — Lesson: ${LESSONS[it.lessonId].title}`
-      : `You never said ${it.flaw}. — Lesson: ${LESSONS[it.lessonId].title}`;
+      : it.flawKind === 'excess'
+        ? `You said one word too many: ${it.flaw}. — Lesson: ${LESSONS[it.lessonId].title}`
+        : `You never said ${it.flaw}. — Lesson: ${LESSONS[it.lessonId].title}`;
     log(line, 'lesson');
     if (it.lessonId) session.lessons.add(it.lessonId);
   }

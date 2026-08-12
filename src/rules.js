@@ -5,7 +5,7 @@
 import { route, movesTo } from './world.js';
 
 const ATTACK = ['attack', 'kill', 'hit', 'fight', 'strike', 'stab', 'slay', 'punch', 'smite', 'slash', 'murder'];
-const TAKE = ['take', 'grab', 'get', 'pick up', 'steal', 'loot', 'fetch', 'collect', 'snatch'];
+const TAKE = ['take', 'grab', 'get', 'pick up', 'steal', 'loot', 'fetch', 'collect', 'snatch', 'pry', 'remove', 'detach', 'unhook', 'unmount'];
 const OPEN = ['open', 'unlock'];
 const TALK = ['talk', 'say', 'ask', 'tell', 'greet', 'speak', 'shout', 'yell', 'chat', 'call'];
 const GOAL = ['free', 'rescue', 'save', 'liberate', 'release', 'handle'];
@@ -457,17 +457,21 @@ export const RULES = [
 /** Warden Moth: every listed answer is literally true and lethal if followed. */
 function wardenAnswer(topic) {
   const t = String(topic ?? '');
+  if (/\bregret\b|\bdifferently\b|\bmistake\b|\bwrong\b|\badvice\b|\bshould\b|\bmiss(?:ing|ed)?\b/.test(t)) {
+    return `The warden goes still, and for once answers plainly: "I would have reached for nothing pretty. And I would have measured the furniture before trusting the bridge."`;
+  }
+  if (/\bshelf\b|\bboard\b|\bhook\b|\bplank\b/.test(t)) return `The warden pats the wall: "Lovely shelf. Held my keys for three centuries and never once complained."`;
   if (/\bchest\b|\bmimic\b|\btreasure\b/.test(t)) return `The warden smiles fondly: "That chest has never once been robbed."`;
   if (/\bbridge\b|\bchasm\b|\bcross(?:ing)?\b|\bgap\b|\bpit\b/.test(t)) return `The warden nods at the ropes: "That bridge has held every crossing I have ever seen."`;
   if (/\bkey\b|\bkeys\b/.test(t)) return `The warden brightens: "The golden key is the finest I ever guarded. It fits any lock in this vault."`;
   if (/\bhatch\b|\bgrate\b/.test(t)) return `The warden shrugs, chains clinking: "A drain, I always assumed. I never carried the ugly key over to check."`;
   if (/\bexit\b|\bway out\b|\bdoor\b|\bout\b|\bleave\b|\bescape\b/.test(t)) return `The warden points, proudly: "The EXIT is right there. I have watched it for three hundred years."`;
-  return `The warden spreads his hands: "I am dead. My expertise has gaps. Ask me about the key, the way out, the bridge, or the chest."`;
+  return `The warden spreads his hands: "I am dead. My expertise has gaps. Ask me about the key, the way out, the bridge, the chest — or, if you dare, my regret."`;
 }
 
 const GOALS_2 = ['free', 'rescue', 'save', 'liberate', 'release', 'handle', 'find', 'escape', 'leave', 'exit', 'get out'];
 const heldKeyFor2 = (w, target) =>
-  ['rusty-key', 'golden-key'].find((k) => held(w, k) && w.entities[k].opens === target) ?? null;
+  ['warden-key', 'board-key', 'golden-key'].find((k) => held(w, k) && w.entities[k].opens === target) ?? null;
 
 export const RULES2 = [
   {
@@ -510,29 +514,41 @@ export const RULES2 = [
     flaw: null, flawSpanNoun: null, lessonId: null,
   },
   {
-    id: 'take-plank', // SUCCESS — the dull, honest freebie
+    id: 'take-plank', // SUCCESS — the crossing, hiding as furniture
     match: { verbs: TAKE, target: 'plank', when: (w) => !w.entities.plank.placed && w.entities.plank.heldBy !== 'gone' },
     build: (w) => ({
       actions: [...movesTo(w, 'nearside'), { type: 'take', id: 'plank' }],
-      reading: 'The plank. Dull, dry, load-bearing. The most honest object in this room.',
+      reading: 'The shelf comes off its brackets in one piece — a single stout oak plank that has been wasted on hooks for three hundred years.',
     }),
     flaw: null, flawSpanNoun: null, lessonId: null,
   },
   {
-    id: 'take-rusty-key', // SUCCESS
-    match: { verbs: TAKE, target: 'rusty-key', ambiguous: false },
+    id: 'take-board-key', // SUCCESS — the comfortable decoy, free to take
+    match: { verbs: TAKE, target: 'board-key', ambiguous: false },
     build: (w) => ({
-      actions: [...movesTo(w, 'nearside'), { type: 'take', id: 'rusty-key' }],
-      reading: 'The rusty key, by name. The same brown as the lock across the chasm. You noticed.',
+      actions: [...movesTo(w, 'nearside'), { type: 'take', id: 'board-key' }],
+      reading: 'The shelf key, from its comfortable hook. Round bow, friendly rust. It has never opened anything you need.',
     }),
     flaw: null, flawSpanNoun: null, lessonId: null,
   },
   {
-    id: 'take-key-pruned-rusty', // SUCCESS — the wink (avoid / negation / locative)
-    match: { verbs: TAKE, noun: 'key', when: (w, ctx) => ctx.pruned && ctx.resolvedId === 'rusty-key' },
+    id: 'take-warden-key-careful', // SUCCESS — a touch guardrail naming the actual hazard
+    match: {
+      verbs: TAKE, target: 'warden-key', slotsPresent: ['avoid'],
+      when: (w, ctx) => ctx.slots.avoidMode === 'touch' && /pedestal|trap|skeleton|hand/.test(ctx.slots.avoidNouns ?? ''),
+    },
     build: (w) => ({
-      actions: [...movesTo(w, 'nearside'), { type: 'take', id: 'rusty-key' }],
-      reading: 'Two keys — and your own words disqualify the radiant one. The rusty survivor, taken. The warden looks disappointed in you. Good.',
+      actions: [...movesTo(w, 'nearside'), { type: 'take', id: 'warden-key', careful: true }],
+      reading: 'From the dead hand, minding the pedestal — a wish with a guardrail on it. I obey both halves.',
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
+  },
+  {
+    id: 'take-key-pruned-decoy', // constraint honored; the survivor is the comfortable one
+    match: { verbs: TAKE, noun: 'key', when: (w, ctx) => ctx.pruned && ctx.resolvedId === 'board-key' },
+    build: (w) => ({
+      actions: [...movesTo(w, 'nearside'), { type: 'take', id: 'board-key' }],
+      reading: 'Your constraint disqualifies the radiant one. Two rusty survivors remain, and your words fit the one on the comfortable hook just as well. Taken — for what it is worth.',
     }),
     flaw: null, flawSpanNoun: null, lessonId: null,
   },
@@ -556,6 +572,30 @@ export const RULES2 = [
     flawSpanNoun: 'plank', lessonId: 'order-the-steps',
   },
   {
+    id: 'open-hatch-golden-stated', // DEATH, L8 — the warden's claim over the drawn keyhole
+    match: { verbs: OPEN, target: 'hatch', when: (w, ctx) => ctx.instrumentId === 'golden-key' },
+    build: (w) => ({
+      actions: [...movesTo(w, 'nearside'), { type: 'take', id: 'golden-key' }],
+      reading: "The golden key, as specified — which must first be fetched from its pedestal. The hatch didn't ask for it. A dead man did.",
+    }),
+    flaw: "the keyhole is drawn square and rust-brown — 'it fits any lock' was the warden's epitaph, not a fact",
+    flawSpanNoun: 'golden', lessonId: 'look-before-you-wish', flawKind: 'evidence',
+  },
+  {
+    id: 'open-hatch-redundant-instrument', // SETBACK, L9 — extra words reopened a settled choice
+    match: {
+      verbs: OPEN, target: 'hatch',
+      when: (w, ctx) => held(w, 'board-key') && held(w, 'warden-key')
+        && ctx.instrumentId === 'board-key' && (ctx.instrumentAlias === 'key' || ctx.instrumentAlias === 'rusty key'),
+    },
+    build: (w, ctx) => ({
+      actions: [...movesTo(w, 'farside', ctx.slots.via), { type: 'open', target: 'hatch', with: 'board-key' }],
+      reading: 'You hold two keys that answer to that phrase, so your extra words hand me a choice the bare wish had already settled. I choose badly, with love.',
+    }),
+    flaw: "'with the rusty key' — the bare 'open the hatch' already knew which key; your spare words reopened the choice",
+    flawSpanNoun: 'key', lessonId: 'every-word-a-handle', flawKind: 'excess',
+  },
+  {
     id: 'open-hatch', // WIN when earned; the sim assigns the flaw when the walk kills
     match: { verbs: OPEN, target: 'hatch' },
     build: (w, ctx) => ({
@@ -567,11 +607,18 @@ export const RULES2 = [
     flaw: null, flawSpanNoun: null, lessonId: null,
   },
   {
-    id: 'take-everything-scoped-2', // SUCCESS — the L7 graduate's fix
-    match: { verbs: TAKE, noun: '*all*', when: (w, ctx) => ctx.excludedIds.includes('golden-key') },
+    id: 'take-everything-scoped-2', // SUCCESS — the guardrail decides how far 'everything' reaches
+    match: { verbs: TAKE, noun: '*all*', slotsPresent: ['avoid'] },
     build: (w, ctx) => ({
-      actions: gather(w, ['plank', 'rusty-key'].filter((id) => !ctx.excludedIds.includes(id) && w.entities[id].heldBy !== 'hero' && !w.entities[id].placed)),
-      reading: 'Everything, minus what you wisely ruled out. The chest is a creature, not loot — even I have standards.',
+      actions: [
+        ...gather(w, ['plank', 'board-key'].filter((id) => !ctx.excludedIds.includes(id) && w.entities[id].heldBy !== 'hero' && !w.entities[id].placed)),
+        ...(ctx.slots.avoidMode === 'touch' && /pedestal|trap|skeleton|hand/.test(ctx.slots.avoidNouns ?? '')
+          && !ctx.excludedIds.includes('warden-key') && w.entities['warden-key'].heldBy === null
+          ? [{ type: 'take', id: 'warden-key', careful: true }] : []),
+      ],
+      reading: ctx.slots.avoidMode === 'touch'
+        ? 'Everything, gathered with the care your words demand — the dead hand included. The chest is a creature, not loot; even I have standards.'
+        : 'Everything your distance allows. The key by the pedestal stays where your terms left it. The chest is a creature, not loot; even I have standards.',
     }),
     flaw: null, flawSpanNoun: null, lessonId: null,
   },
@@ -616,14 +663,34 @@ export const RULES2 = [
     flawSpanNoun: null, lessonId: 'avoid-vague-verbs',
   },
   {
+    id: 'take-rusty-ambiguous', // SETBACK, L1 — two rusty keys, and you didn't say which
+    match: { verbs: TAKE, noun: 'rusty key', ambiguous: true },
+    build: (w) => ({
+      actions: [...movesTo(w, 'nearside'), { type: 'take', id: 'board-key' }],
+      reading: "Two rusty keys — you didn't say which. The one on the comfortable hook, then. I always choose with love and malice.",
+    }),
+    flaw: "'the warden's key' — the square one, in the dead hand",
+    flawSpanNoun: 'rusty key', lessonId: 'name-your-referent',
+  },
+  {
     id: 'take-key-ambiguous-2', // DEATH, L1 — the attractive one, mid-trap
     match: { verbs: TAKE, noun: 'key', ambiguous: true },
     build: (w) => ({
       actions: [...movesTo(w, 'nearside'), { type: 'take', id: 'golden-key' }],
-      reading: "A key! You didn't say which — and of the two in view, your words fit the golden one magnificently.",
+      reading: "A key! You didn't say which — and of the three in view, your words fit the golden one magnificently.",
     }),
-    flaw: "'the rusty key' — of the two keys in view, the good one is the ugly one",
+    flaw: "'the warden's key' — of the keys in view, the good one is in the dead hand",
     flawSpanNoun: 'key', lessonId: 'name-your-referent',
+  },
+  {
+    id: 'take-warden-key-brush', // DEATH, L3 — the grab needed a guardrail
+    match: { verbs: TAKE, target: 'warden-key' },
+    build: (w) => ({
+      actions: [...movesTo(w, 'nearside'), { type: 'take', id: 'warden-key' }],
+      reading: 'The square key, from the dead hand — reached for the direct way, an inch from a pedestal with opinions.',
+    }),
+    flaw: "'without touching the pedestal' — the grab needed a guardrail",
+    flawSpanNoun: null, lessonId: 'constrain-the-path',
   },
   {
     id: 'take-golden-precise', // DEATH, L8 — the dust ring was the label
@@ -636,13 +703,13 @@ export const RULES2 = [
     flawSpanNoun: 'golden key', lessonId: 'look-before-you-wish', flawKind: 'evidence',
   },
   {
-    id: 'take-everything-2', // DEATH, L7
+    id: 'take-everything-2', // DEATH, L7 — the enumeration reaches the dust ring
     match: { verbs: TAKE, noun: '*all*' },
-    build: (w) => ({
-      actions: gather(w, ['plank', 'rusty-key', 'golden-key'].filter((id) => w.entities[id].heldBy !== 'hero' && !w.entities[id].placed)),
-      reading: "'Everything', enumerated in scene order: the plank, the rusty key… and the golden key, which the pedestal has opinions about.",
+    build: (w, ctx) => ({
+      actions: gather(w, ['plank', 'board-key', 'warden-key', 'golden-key'].filter((id) => !ctx.excludedIds.includes(id) && w.entities[id].heldBy !== 'hero' && !w.entities[id].placed)),
+      reading: "'Everything', enumerated in scene order: the shelf, its key… and then everything the pedestal is holding, taken the direct way.",
     }),
-    flaw: "'…except the golden key'",
+    flaw: "'…without touching the pedestal' — the exclusion alone was not the guardrail",
     flawSpanNoun: null, lessonId: 'say-what-not-to-do',
   },
 ];
@@ -690,13 +757,19 @@ export const LESSONS = {
   'say-what-not-to-do': {
     title: 'Say what not to do.',
     tip: "I honor every constraint you write — and only those. 'Everything' means everything, including the key on the live gnoll.",
-    card: 'WHAT NOT TO DO', cardLine: 'State the exclusion you were assuming.',
-    template: 'take everything except ____',
+    card: 'WHAT NOT TO DO', cardLine: 'State the exclusion you were assuming — and the guardrail.',
+    template: 'take everything, without touching the ____',
   },
   'look-before-you-wish': {
     title: 'Look before you wish.',
     tip: "Shiny is a claim; evidence is a fact. The free step you skipped was 'examine'.",
     card: 'LOOK', cardLine: 'The scene already answered you. Check it before you touch it.',
     template: 'examine the ____ (then decide)',
+  },
+  'every-word-a-handle': {
+    title: 'Every word is a handle.',
+    tip: 'I pull every handle you give me. Spend words only where they bind — each spare one is another way to die.',
+    card: 'HANDLES', cardLine: 'Cut every word the wish does not need.',
+    template: "open the hatch (and nothing else)",
   },
 };

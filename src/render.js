@@ -40,13 +40,16 @@ export function render(world) {
     $('e-pip').classList.toggle('out', world.entities['left-cell'].open);
     $('e-skeleton').classList.toggle('out', world.entities['right-cell'].open);
   } else {
-    for (const id of ['plank', 'golden-key', 'rusty-key']) {
+    for (const id of ['plank', 'golden-key', 'board-key', 'warden-key']) {
       const e = world.entities[id];
       const gone = e.heldBy === 'hero' || e.heldBy === 'gone';
       $(`e-${id}`).toggleAttribute('hidden', gone && !e.placed);
-      $(`lbl-${id}`).toggleAttribute('hidden', gone || !!e.placed);
+      const lbl = $(`lbl-${id}`);
+      if (lbl) lbl.toggleAttribute('hidden', gone || !!e.placed);
     }
     $('e-plank').classList.toggle('placed', !!world.entities.plank.placed);
+    $('e-board-key').classList.toggle('floor',
+      world.entities['board-key'].on === null && world.entities['board-key'].heldBy === null);
     $('e-hatch').classList.toggle('open', world.entities.hatch.open);
     $('e-painted-exit').classList.toggle('open', world.entities['painted-exit'].open);
   }
