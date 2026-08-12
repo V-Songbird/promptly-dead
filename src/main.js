@@ -243,6 +243,22 @@ form.addEventListener('submit', async (e) => {
   const cmd = input.value.trim();
   if (!cmd) return;
 
+  // The songbird flies between floors; walls do not apply to it. Undocumented
+  // on purpose — no card, no help line, no hint. You found it here. Hello.
+  const warp = cmd.match(/^\/songbird(?:\s+(?:level\s*)?([123]))?\s*$/i);
+  if (warp) {
+    const lvl = Number(warp[1] ?? 1);
+    world = newWorld(lvl);
+    log(cmd, 'you');
+    log('— somewhere above, a songbird —', 'divider');
+    log([INTRO, INTRO_2, INTRO_3][lvl - 1], 'genie');
+    log(lvl === 1 ? 'Free Pip.' : lvl === 2 ? 'Find the way out.' : 'Say the way out.', 'meta');
+    render(world);
+    stats();
+    input.value = '';
+    return;
+  }
+
   session.commands += 1;
   session.history.push(cmd);
   session.histIdx = session.history.length;
