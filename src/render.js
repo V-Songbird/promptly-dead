@@ -715,19 +715,21 @@ function buildLevel3() {
     ['scroll-unlock', '@shelf/unlock-door.md', 0],
     ['scroll-fire', '@shelf/open-door.md', 0.9],
     ['scroll-hymn', '@shelf/inventory-hymn.md', 2.6],
+    ['scroll-readme', '@shelf/readme-first.md', 3.8],
   ];
   for (const [id, path, z] of SCROLLS) {
     const sg = new THREE.Group();
     sg.position.set(-7.35, 1.25, z);
     const m = id === 'scroll-fire'
-      ? new THREE.MeshLambertMaterial({ color: 0xa08a5e, emissive: 0x4a2410, emissiveIntensity: 0.7, flatShading: true })
+      ? new THREE.MeshLambertMaterial({ color: 0x8a6a42, emissive: 0x6a2c0c, emissiveIntensity: 0.9, flatShading: true })
       : new THREE.MeshLambertMaterial({ color: 0xb3a274, emissive: 0x3a3222, emissiveIntensity: 0.5, flatShading: true });
     add(sg, new THREE.CylinderGeometry(0.09, 0.09, 0.34, 7), m).rotation.z = Math.PI / 2;
     box(sg, 0.3, 0.1, 0.03, 0x57493a, 0, -0.28, 0.12);
     hitProxy(sg, 0.42, 0.05, 0, 0);
     g.add(sg);
     E[id] = { g: sg };
-    pickable(sg, path, 3, label(path, 3, sg, 0.15, 0.4, 0));
+    const text = id === 'scroll-fire' ? `${path} (singed)` : path;
+    pickable(sg, path, 3, label(text, 3, sg, 0.15, 0.4, 0));
   }
 
   // reading desk, candle, catalog, lectern

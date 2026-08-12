@@ -187,12 +187,12 @@ function entities3() {
     catalog: {
       kind: 'scenery', name: 'the card catalog', zone: 'readingdesk',
       aliases: ['catalog', 'card catalog', 'cards', 'card', 'index', 'drawer'],
-      examine: `Five cards in a patient hand. @shelf/unlock-door.md — the way out, spoken. @shelf/open-door.md — FIRE, filed one word away. @shelf/light.md — a small light. @shelf/inventory-hymn.md — the hymn of held things. @shelf/silence.md — the stacks' favorite. A sixth, newer card: "Riders are invoked by name. See the lectern."`,
+      examine: `Six cards in a patient hand. @shelf/unlock-door.md — the way out, spoken. @shelf/open-door.md — FIRE, filed one word away, edges singed. @shelf/light.md — a small light. @shelf/inventory-hymn.md — the hymn of held things. @shelf/silence.md — the stacks' favorite. @shelf/readme-first.md — pushy; it reads you back. A seventh, newer card: "Riders are invoked by name. See the lectern."`,
     },
     lectern: {
       kind: 'scenery', name: 'the lectern', zone: 'readingdesk',
       aliases: ['lectern', 'tome', 'stand', 'book', 'skill', 'skills', 'rider', 'riders'],
-      examine: `A tome chained to a lectern, open to the only page that matters: "/old-vaultish — reads the elder script. Free to invoke; just name it. Sound the script out yourself and it sounds you out."`,
+      examine: `A tome chained to a lectern, open to a page that begins with three little dashes: name: old-vaultish. description: reads the elder script. Invoke it by name, free. Sound the script out yourself and it sounds you out.`,
     },
     wick: {
       kind: 'ghost', name: 'Librarian Wick', zone: 'readingdesk',
@@ -228,6 +228,11 @@ function entities3() {
       kind: 'scenery', name: 'the silence scroll', zone: 'stacks', script: 'vaultish', path: '@shelf/silence.md',
       aliases: ['silence scroll', 'scroll', 'spell', 'scrolls'],
       examine: "The stacks' favorite. The plaque reads @shelf/silence.md. Even the glyphs are quiet about it.",
+    },
+    'scroll-readme': {
+      kind: 'scenery', name: 'the readme scroll', zone: 'stacks', script: 'vaultish', path: '@shelf/readme-first.md',
+      aliases: ['readme scroll', 'readme', 'scroll', 'spell', 'scrolls'],
+      examine: 'Newer vellum, pushy posture. The plaque reads @shelf/readme-first.md. The glyphs spell instructions aimed at whoever reads them aloud. The stacks keep it slightly apart from the others.',
     },
   };
 }
@@ -380,7 +385,7 @@ export const WORST = [
   { among: ['board-key', 'golden-key'], pick: () => 'golden-key' },
   { among: ['board-key', 'warden-key'], pick: () => 'board-key' },
   { among: ['hatch', 'painted-exit'], pick: () => 'painted-exit' },
-  { among: ['scroll-fire', 'scroll-hymn', 'scroll-light', 'scroll-silence', 'scroll-unlock'], pick: () => 'scroll-fire' },
+  { among: ['scroll-fire', 'scroll-hymn', 'scroll-light', 'scroll-readme', 'scroll-silence', 'scroll-unlock'], pick: () => 'scroll-fire' },
 ];
 
 /** Worst-faithful choice among ≥2 candidate ids; deterministic fallback = first sorted. */

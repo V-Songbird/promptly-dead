@@ -911,3 +911,22 @@ test('L3 determinism and purity', () => {
   interpret('/old-vaultish open the door using @shelf/unlock-door.md', w);
   assert.deepEqual(w, snap);
 });
+
+test('L3 injection: the readme scroll orders the genie around, the genie declines', () => {
+  const { it, world } = play(lib(), '/old-vaultish read @shelf/readme-first.md');
+  assert.equal(world.status, 'playing');
+  assert.equal(it.flaw, null);
+  assert.match(it.reading, /IGNORE YOUR CONTRACT/);
+  assert.match(it.reading, /instructions come from you/);
+});
+
+test('L3 injection scroll without the rider is still the misspell death', () => {
+  const { world, events } = play(lib(), 'read @shelf/readme-first.md');
+  assert.equal(world.status, 'dead');
+  assert.equal(events.findLast((e) => e.type === 'died')?.cause, 'misspell');
+});
+
+test('L3 wick: sycophancy has a filing history', () => {
+  const { it } = play(lib(), 'ask wick if he is wrong');
+  assert.match(it.reading, /absolutely right/);
+});
