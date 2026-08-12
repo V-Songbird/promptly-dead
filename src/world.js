@@ -54,6 +54,7 @@ function entities1() {
     'left-cell': {
       kind: 'cell', name: 'the left cell', zone: 'cells', open: false, contains: 'pip',
       lock: 'iron', wins: true,
+      forcedText: 'You take the iron lock in both hands and heave until your palms give before it does. Pip, through the bars, gently mimes a key.',
       aliases: ['left cell', 'cell', 'door', "prisoner's cell", "pip's cell",
         'cell with pip in it', 'cell with pip', 'left door', "left cell's door"],
       examine: 'Bars, a dark square iron padlock, and Pip behind both, waving.',
@@ -143,8 +144,9 @@ function entities2() {
     },
     hatch: {
       kind: 'cell', name: 'the hatch', zone: 'farside', open: false, lock: 'rust', wins: true,
+      forceFatal: true,
       aliases: ['hatch', 'grate', 'way out'],
-      examine: 'A floor grate with a rust-brown lock, ladder rungs worn smooth below — and a keyhole that is unmistakably square.',
+      examine: 'A floor grate with a rust-brown lock, ladder rungs worn smooth below — and a keyhole that is unmistakably square. It opens downward. Worth remembering where you stand.',
     },
     'painted-exit': {
       kind: 'door', name: 'the painted EXIT', zone: 'nearside', open: false,
@@ -224,6 +226,7 @@ export const LEVELS = {
       unplaced: { flaw: "'lay the plank across the chasm' — step zero", lessonId: 'order-the-steps' },
       pedestal: { flaw: "'examine the pedestal' was free — the dust ring, and the hand still reaching", lessonId: 'look-before-you-wish', flawKind: 'evidence' },
       brush: { flaw: "'without touching the pedestal' — the grab needed a guardrail", lessonId: 'constrain-the-path' },
+      forced: { flaw: "'…with the warden's key' — locks opened by hand open at their own convenience", lessonId: 'state-the-instrument' },
       mimic: { flaw: "'examine the chest' was free, and the lid was breathing", lessonId: 'look-before-you-wish', flawKind: 'evidence' },
       corner: { flaw: "'examine the chasm' was free — it goes down, and it keeps what falls", lessonId: 'look-before-you-wish', flawKind: 'evidence' },
     },

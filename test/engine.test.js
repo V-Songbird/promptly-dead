@@ -285,6 +285,22 @@ test("vault: the hatch opens with the warden's key and wins; the decoy clunks", 
   assert.equal(events.at(-1).type, 'won');
 });
 
+test('vault: forcing the hatch barehanded opens it downward, fatally', () => {
+  const w = vault();
+  w.hero.zone = 'farside';
+  const { world, events } = run(w, [{ type: 'open', target: 'hatch', with: null }]);
+  assert.equal(world.status, 'dead');
+  assert.equal(events.at(-1).cause, 'forced');
+});
+
+test('cell block: forcing the left cell barehanded costs skin, not life', () => {
+  const w = deadGnoll();
+  w.hero.zone = 'cells';
+  const { world, events } = run(w, [{ type: 'open', target: 'left-cell', with: null }]);
+  assert.equal(world.status, 'playing');
+  assert.match(events[0].text, /palms give/);
+});
+
 test('vault: the painted EXIT opens onto paint, non-lethal', () => {
   const { world, events } = run(vault(), [{ type: 'open', target: 'painted-exit', with: null }]);
   assert.equal(world.status, 'playing');

@@ -217,10 +217,19 @@ function doOpen(w, a, events) {
     events.push({ type: 'opened', target: a.target, text: t.openedText ?? `${t.name} opens.` });
     return;
   }
-  // cells and cell-likes need the matching key, held
+  // cells and cell-likes need the matching key, held; forcing is an honest attempt
   const k = a.with ? w.entities[a.with] : null;
   if (!k || k.kind !== 'key' || k.heldBy !== 'hero') {
-    events.push({ type: 'blocked', text: 'You unlock it with nothing. Nothing happens, at length.' });
+    if (t.forceFatal) {
+      die(w, events, 'forced',
+        'You kneel on the grate and heave with both hands. It gives — all at once, downward, with you kneeling on it. The ladder below was for people with keys.');
+      return;
+    }
+    events.push({
+      type: 'blocked',
+      text: t.forcedText
+        ?? 'You take the lock in both hands and heave until your palms give before it does. The door files no complaint.',
+    });
     return;
   }
   if (k.opens !== a.target) {

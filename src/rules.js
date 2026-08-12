@@ -210,11 +210,11 @@ export const RULES = [
     flaw: null, flawSpanNoun: null, lessonId: null,
   },
   {
-    id: 'open-left-cell-dead-nokey', // BEAT, L2
+    id: 'open-left-cell-dead-nokey', // SETBACK, L2 — an honest, bloody attempt
     match: { verbs: OPEN, target: 'left-cell', slotsAbsent: ['instrument'], when: (w) => !alive(w) && !held(w, 'iron-key') },
     build: (w) => ({
       actions: [...movesTo(w, 'cells'), { type: 'open', target: 'left-cell', with: null }],
-      reading: 'You address the iron lock with your ten unqualified fingers.',
+      reading: 'No tool named, so I use the two you never mention: your hands, at full obedience.',
     }),
     flaw: "'…with the iron key' — the tool went unnamed",
     flawSpanNoun: null, lessonId: 'state-the-instrument',

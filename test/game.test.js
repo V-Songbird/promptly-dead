@@ -390,6 +390,15 @@ test('at cells: free the prisoner is a beat, not a phantom walk', () => {
 test('mercy dictation is never fatal from any reachable state', () => {
   // mirror main.js nextStep and verify each dictated command survives
   const nextStep = (w) => {
+    if (w.level === 2) {
+      const hasKey = w.hero.holding.includes('warden-key');
+      if (!hasKey && w.hero.zone !== 'nearside') return 'cross the chasm';
+      if (!hasKey) return "take the warden's key without touching the pedestal";
+      if (!w.entities.chasm.bridged && !w.hero.holding.includes('plank')) return 'take the shelf';
+      if (!w.entities.chasm.bridged) return 'lay the shelf across the chasm';
+      if (w.hero.zone !== 'farside') return 'cross the chasm';
+      return 'open the hatch';
+    }
     if (w.entities.gnoll.alive && !w.hero.holding.includes('sword')) {
       return w.hero.zone === 'cells' ? 'go to the entrance along the west wall' : 'take the sword';
     }
@@ -397,9 +406,16 @@ test('mercy dictation is never fatal from any reachable state', () => {
     if (!w.hero.holding.includes('iron-key')) return 'take the iron key';
     return 'open the left cell';
   };
-  for (const setup of [[], AT_CELLS]) {
-    let w = playAll(setup).world ?? newWorld();
-    for (let i = 0; i < 8 && w.status === 'playing'; i++) {
+  const setups = [
+    { cmds: [], world: () => newWorld() },
+    { cmds: AT_CELLS, world: () => newWorld() },
+    { cmds: [], world: () => newWorld(2) },
+    // stranded keyless on the far side: mercy must route back, never force the grate
+    { cmds: ['take the shelf', 'lay the shelf across the chasm', 'cross the chasm'], world: () => newWorld(2) },
+  ];
+  for (const setup of setups) {
+    let w = playAll(setup.cmds, setup.world()).world;
+    for (let i = 0; i < 10 && w.status === 'playing'; i++) {
       const r = play(w, nextStep(w));
       assert.notEqual(r.world.status, 'dead', `dictated '${nextStep(w)}' killed from ${w.hero.zone}`);
       w = r.world;
@@ -572,6 +588,13 @@ test('vault: the decoy into the chasm is a splash, not a corner', () => {
   const { world: w } = playAll(['take the rusty key'], vault()); // the decoy
   const { world } = play(w, 'drop the shelf key into the chasm');
   assert.equal(world.status, 'playing');
+});
+
+test('vault golden: opening the hatch keyless forces the grate → L2 → death', () => {
+  const { world: w } = playAll(['take the shelf', 'lay the shelf across the chasm', 'cross the chasm'], vault());
+  const { it, world } = play(w, 'open the hatch');
+  assert.equal(it.lessonId, 'state-the-instrument');
+  assert.equal(world.status, 'dead');
 });
 
 test('vault: the goal line is the L6 overture, safe', () => {

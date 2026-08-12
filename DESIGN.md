@@ -988,3 +988,20 @@ survives, taking shelf + shelf key + a careful warden's key, golden excluded.
 - **Shelf prose swept**: no surviving text stages a leaning plank; the JIT nudge
   is "Nothing here is called a plank. Something here is one." Dismantling verbs
   (pry / remove / detach / unhook) parse as takes. Lessons count 9 everywhere.
+
+### 8.13 Forcing locks (v2.2, owner feedback)
+
+Tool-less opening is no longer a mime — it is an honest, physical attempt
+(genie rule 2), and the genie's improvised default tool is the hero's hands.
+
+- **Cell block:** forcing a cell costs skin, not life — the post-gnoll safety
+  guarantee holds. The hero heaves at the iron lock until his palms give; Pip,
+  through the bars, gently mimes a key. Still the L2 setback.
+- **The vault hatch: forcing it kills.** It is a floor grate over a ladder
+  shaft (drawn; examine says "It opens downward. Worth remembering where you
+  stand."). Kneeling on it and heaving opens it all at once, downward, with the
+  forcer on it. New cause `forced` → L2, flaw "'…with the warden's key' —
+  locks opened by hand open at their own convenience."
+- The mercy chain now fetches the key before any crossing and routes a
+  stranded keyless hero back across the laid shelf — it never dictates a
+  keyless `open the hatch` (tested from every reachable state).

@@ -182,13 +182,13 @@ function freshRun() {
 
 function nextStep(w) {
   if (w.level === 2) {
+    const hasKey = w.hero.holding.includes('warden-key');
+    if (!hasKey && w.hero.zone !== 'nearside') return 'cross the chasm'; // back for the key; the crossing is laid
+    if (!hasKey) return "take the warden's key without touching the pedestal";
     if (!w.entities.chasm.bridged && !w.hero.holding.includes('plank')) return 'take the shelf';
-    if (!w.hero.holding.includes('warden-key') && w.entities['warden-key'].heldBy !== 'gone' && w.hero.zone === 'nearside') {
-      return "take the warden's key without touching the pedestal";
-    }
     if (!w.entities.chasm.bridged) return 'lay the shelf across the chasm';
     if (w.hero.zone !== 'farside') return 'cross the chasm';
-    return 'open the hatch';
+    return 'open the hatch'; // never dictated keyless — forcing the grate is fatal
   }
   if (w.entities.gnoll.alive && !w.hero.holding.includes('sword')) {
     // dictating a walk through the reach would be death by mercy
