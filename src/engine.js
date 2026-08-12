@@ -4,7 +4,7 @@
 
 import { ZONE_LABELS, levelData } from './world.js';
 
-const TYPES = new Set(['move', 'take', 'attack', 'open', 'put']);
+const TYPES = new Set(['move', 'take', 'attack', 'open', 'put', 'die']);
 
 const held = (w, id) => w.hero.holding.includes(id);
 const gnollAlive = (w) => !!w.entities.gnoll?.alive;
@@ -48,7 +48,18 @@ function apply(w, a, next, events) {
     case 'attack': return doAttack(w, a, events);
     case 'open': return doOpen(w, a, events);
     case 'put': return doPut(w, a, events);
+    case 'die': return doDie(w, a, events);
   }
+}
+
+// Authored death: a catalog row states the fatal reading outright (dither at the
+// cells, the library's hunger). Still validated here — the text must be authored.
+function doDie(w, a, events) {
+  if (typeof a.text !== 'string' || !a.text || typeof (a.cause ?? '') !== 'string') {
+    events.push({ type: 'blocked', text: 'The genie squints at an action outside its contract, and declines.' });
+    return;
+  }
+  die(w, events, a.cause ?? 'dither', a.text);
 }
 
 function doMove(w, a, next, events) {

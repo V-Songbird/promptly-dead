@@ -1007,3 +1007,102 @@ Tool-less opening is no longer a mime — it is an honest, physical attempt
 - The mercy chain now fetches the key before any crossing and routes a
   stranded keyless hero back across the laid shelf — it never dictates a
   keyless `open the hatch` (tested from every reachable state).
+
+---
+
+## 9. The ambiguity toll (v2.3, owner verdict)
+
+Bare `open the cell` with the gnoll dead used to be a free joke — the genie
+picked the worst cell and burned a turn. Owner verdict: **total ambiguity at
+the doors is fatal**. We are teaching the player to prompt precisely; a
+wasted turn taught nothing.
+
+- New engine primitive `{type:'die', cause, text}` — an *authored death*: a
+  catalog row states the fatal reading outright. The trust boundary stands
+  (text must be an authored string, or the action is blocked). This primitive
+  is also the library's hunger mechanic (section 10).
+- Catalog rows 12 and 16 collapse into `open-cell-ambiguous-dither` (gnoll
+  dead, bare `cell`, no instrument): the genie announces it will try *every*
+  reading the words allow — both cells, both locks, everything carried,
+  twice each — and the hero starves somewhere around attempt nine hundred.
+  Cause `dither`, lesson L1 (Say which), flaw names the one exact reading:
+  `'the right cell' and '…with the brass key'`.
+- Gnoll alive is untouched: from the entrance the walk itself still kills
+  (route lesson); at the cells via the west wall, the honest heave stays
+  (8.13's post-gnoll clause now scoped to *named* cells only).
+- Fully specified stays rewarded: `open the right cell with the brass key`
+  opens, Sir Reginald clatters out, confetti (the render celebration) fires.
+
+---
+
+## 10. Level 3 — "The Stacks", the library of exact reference (design)
+
+### 10.1 Concept and teaching payload
+
+The player has learned to name referents, state instruments, constrain
+routes, order steps, spend words wisely, and look first. The library teaches
+the last discipline of modern prompting: **point, don't describe** — give
+the model the exact handle of the thing you mean (@-mentions, file paths,
+JIT retrieval), and cite the *smallest* source that answers.
+
+Two new lessons:
+
+- **L10 — Point, don't describe.** The room holds more scrolls than anyone
+  can try. A description ("the unlock scroll") matches shelves of them; a
+  path (`@shelf/unlock-door.md`) matches exactly one. New referent token:
+  `@` followed by a path. An @path is the one referent form the genie
+  cannot twist — it binds to exactly one thing or to nothing.
+- **L11 — Cite small.** Referencing a whole shelf when one scroll answers
+  is fatal in the other direction: the genie reads you *everything you
+  asked for*. Retrieval must be narrow as well as exact.
+
+### 10.2 The room
+
+One hall, two zones (`stacks`, `readingdesk`). Sightline anchors, all drawn
+and labeled from frame one:
+
+| Entity | Cue |
+|---|---|
+| **The card catalog** (readingdesk) | open drawer, cards fanned; label "card catalog — every path in the room". `examine` lists the paths, free. |
+| **The great shelf** (stacks) | hundreds of identical scroll-ends drawn as texture; six real named scrolls; label "the stacks — old enough to bite". |
+| **Named scrolls** | too brittle to take (`take` → crumble warning, non-lethal block: "It must be read where it lies"). Each has `path: '@shelf/<name>.md'`, shown on a tiny plaque when examined. |
+| `@shelf/unlock-door.md` | the real spell. The librarian's regret names it if asked. |
+| `@shelf/open-door.md` | the decoy one word away — a *fire* incantation, singed edges drawn. Bare "the unlock scroll" / "the opening scroll" matches both; worst pick is the fire. |
+| **Librarian Wick** (ghost, chained to the desk) | chatty; `ask wick about the door / the way out / a scroll` answers with the exact @path — retrieval personified. |
+| **The speaking door** | iron-banded, **no keyhole, an ear** (drawn). Opens only to a read-aloud spell: `open the door using @shelf/unlock-door.md`. |
+| **Fairness** | the catalog and Wick both surface every path for free; the decoy's singed edges and its plaque are visible; zero-death path exists. |
+
+### 10.3 The traps (catalog sketch, success-first)
+
+| Command shape | Result |
+|---|---|
+| `open the door using @shelf/unlock-door.md` | **WIN** — the door listens, the spell fits, stairs up. |
+| `open the door` / `…with a scroll` / `…with the unlock scroll` | **DEATH, cause `dither`** (the authored-death primitive from v2.3): "By the time we guessed which scroll held the unlocking spell, the hunger settled it. The catalog was an arm's length away." → L10. |
+| `open the door using @shelf/` or `…using the shelf` | **DEATH, cause `overflow`**: "I begin reading you the shelf, in order. You die during volume nine, which is mostly prefaces." → L11. |
+| `open the door using @shelf/open-door.md` | **DEATH, cause `decoy`**: the fire spell works exactly as filed. Flaw underlines the one word that differed. → L1 (Say which) revisited at path grain. |
+| `take the scroll` / `take @shelf/…` | non-lethal crumble block; the level's "honest attempt" beat. |
+| `shout` / `yell …` | THE SHUSH — the stacks shush the hero flat, non-lethal comedy. |
+| `ask wick about <thing>` | free retrieval; his one regret: he never wrote the door's path down *in the catalog's front card* — he tells anyone who asks. |
+
+### 10.4 Pipeline growth (honest inventory)
+
+- **Tokenizer:** `@[a-z0-9/_.-]+` scans as a referent token before noun
+  aliasing; binds by exact `path` match, never enters worstChoice; unknown
+  path → safe fizzle ("No card by that name. The catalog keeps no secrets.").
+- **World:** entities gain optional `path`; integrity test asserts paths
+  are unique and every path in copy exists.
+- **Engine:** no growth — the v2.3 `die` primitive plus `open.with`
+  accepting a scroll id cover the door.
+- **Rules:** RULES3 rows per 10.3; LESSONS gains L10/L11; lessons count
+  n of 11 everywhere.
+- **Render:** third fixed camera, shelf texture, plaque labels, the ear on
+  the door, Wick's chain to the desk.
+- **Progression:** vault victory interstitial becomes "the floor has one
+  more opinion"; three-room victory recap.
+
+### 10.5 Build seeds
+
+Roadmap 021 world+tokenizer, 022 catalog+lessons+Wick, 023 scene+render,
+024 progression+tuning. Each seed keeps the one-room-one-lesson discipline;
+the @path mechanic ships only when the catalog card that teaches it is
+drawn.

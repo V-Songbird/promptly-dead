@@ -230,27 +230,17 @@ export const RULES = [
     flawSpanNoun: 'cell', lessonId: 'name-your-referent',
   },
   {
-    id: 'open-cell-ambiguous-dead-somekey', // row 12 — SETBACK, L1
-    match: {
-      verbs: OPEN, noun: 'cell', ambiguous: true, slotsAbsent: ['instrument'],
-      when: (w) => !alive(w) && (held(w, 'brass-key') || held(w, 'iron-key')),
-    },
-    build: (w) => ({
-      actions: [...movesTo(w, 'cells'), { type: 'open', target: 'right-cell', with: held(w, 'brass-key') ? 'brass-key' : 'iron-key' }],
-      reading: "Two cells; you said 'the cell'. The worst faithful pick holds a forty-years-rescued occupant in a party hat.",
+    id: 'open-cell-ambiguous-dither', // v2.3 owner verdict — DEATH: total ambiguity is paid in full
+    match: { verbs: OPEN, noun: 'cell', ambiguous: true, slotsAbsent: ['instrument'], when: (w) => !alive(w) },
+    build: () => ({
+      actions: [{
+        type: 'die', cause: 'dither',
+        text: 'I try your words in every order they allow: both cells, both locks, everything you carry, twice each. Somewhere around attempt nine hundred, the hunger settles it. The bars never did.',
+      }],
+      reading: "Two cells; you said 'the cell'. I am contractually thorough: I will try every reading you left open, and you will wait while I do.",
     }),
-    flaw: "'the left cell'",
+    flaw: "'the right cell' and '…with the brass key' — one exact reading, instead of all of them",
     flawSpanNoun: 'cell', lessonId: 'name-your-referent',
-  },
-  {
-    id: 'open-cell-ambiguous-dead-nokey', // row 16 — BEAT, L2
-    match: { verbs: OPEN, noun: 'cell', ambiguous: true, slotsAbsent: ['instrument'], when: (w) => !alive(w) && !held(w, 'brass-key') && !held(w, 'iron-key') },
-    build: (w) => ({
-      actions: [...movesTo(w, 'cells'), { type: 'open', target: 'right-cell', with: null }],
-      reading: 'Unlock it — with the stated instrument, which is nothing. A mime, again.',
-    }),
-    flaw: "'…with the iron key' — and which cell",
-    flawSpanNoun: 'cell', lessonId: 'state-the-instrument',
   },
   {
     id: 'open-right-cell-dead', // row 14 — SETBACK, comedy, L1

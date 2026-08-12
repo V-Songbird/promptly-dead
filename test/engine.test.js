@@ -173,6 +173,21 @@ test('trust boundary: unknown action types are blocked, no crash, no change', ()
   assert.equal(world.status, 'playing');
 });
 
+test('authored death: {type:die} kills with its cause and text, then halts the turn', () => {
+  const { world, events } = run(newWorld(), [
+    { type: 'die', cause: 'dither', text: 'The hunger settles it.' },
+    { type: 'take', id: 'sword' },
+  ]);
+  assert.equal(world.status, 'dead');
+  assert.deepEqual(events, [{ type: 'died', cause: 'dither', text: 'The hunger settles it.' }]);
+});
+
+test('trust boundary: a die action without authored text is blocked', () => {
+  const { world, events } = run(newWorld(), [{ type: 'die', cause: 'dither' }]);
+  assert.equal(events[0].type, 'blocked');
+  assert.equal(world.status, 'playing');
+});
+
 test('trust boundary: take from another zone is blocked, no state change', () => {
   const w = newWorld();
   w.hero.zone = 'cells';

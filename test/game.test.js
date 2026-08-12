@@ -191,11 +191,26 @@ test('golden: kill the monster and take the key and free the prisoner → L5 →
   assert.equal(world.entities.gnoll.alive, true);
 });
 
-test('golden: open the cell (gnoll dead, brass held) → L1 → skeleton, non-lethal', () => {
+test('golden: open the cell (gnoll dead, brass held) → L1 → the dither death', () => {
   const { world: w } = playAll([...KILL, 'take the brass key']);
   const { it, world, events } = play(w, 'open the cell');
   assert.ok(it.flaw);
   assert.equal(it.lessonId, 'name-your-referent');
+  assert.equal(world.status, 'dead');
+  assert.equal(events.findLast((e) => e.type === 'died')?.cause, 'dither');
+  assert.equal(world.entities['right-cell'].open, false); // nothing opens; the ambiguity is paid in full
+});
+
+test('golden: open the cell (gnoll dead, no keys) → still the dither death', () => {
+  const { world: w } = playAll(KILL);
+  const { it, world } = play(w, 'open the cell');
+  assert.equal(it.lessonId, 'name-your-referent');
+  assert.equal(world.status, 'dead');
+});
+
+test('golden: open the right cell with the brass key → opens, no death, no flaw about the cell pick', () => {
+  const { world: w } = playAll([...KILL, 'take the brass key']);
+  const { world, events } = play(w, 'open the right cell with the brass key');
   assert.equal(world.status, 'playing');
   assert.equal(world.entities['right-cell'].open, true);
   assert.ok(events.some((e) => e.type === 'opened'));
