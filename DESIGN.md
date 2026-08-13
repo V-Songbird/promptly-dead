@@ -556,10 +556,17 @@ export function log(text, cls);
   status: 'playing',            // 'playing' | 'dead' | 'won'
   hero: { zone: 'entrance', at: null, holding: [] },
   // `at` is the spot inside the zone: whatever the last step was aimed at, or
-  // null for the zone's own anchor. A zone is wide — the cells are one walkway
-  // — so without it the hero answers 'go to the left cell' from mid-room. It is
-  // set by move (from the action's `at`) and by open (the door he has hands on),
-  // dropped when it names nothing in the destination, and read only by render.js.
+  // null for the zone's own anchor. A zone is wide — the cells are one walkway,
+  // and the Stacks' reading desk holds the catalog, the lectern, a ghost and the
+  // way out — so without it the hero answers 'go to the left cell' from mid-room
+  // and 'go to the iron door' from the desk. It is set by move (from the
+  // action's `at`) and by open (the door he has hands on), dropped when it names
+  // nothing in the destination, and read only by render.js.
+  //
+  // Because of it, a move step inside the zone you already stand in is legal
+  // when — and only when — it names a different spot in that zone. It cannot
+  // smuggle the hero anywhere: the zone does not change, so every hazard check
+  // that guards an entry still runs, and naming your own spot is still a shrug.
   entities: {
     gnoll:          { kind:'monster', name:'the gnoll', zone:'midroom', alive:true,
                       holds:['iron-key'], aliases:['monster','gnoll','beast','it'] },

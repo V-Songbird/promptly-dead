@@ -557,7 +557,12 @@ export function route(world, to, via = null) {
  * hero ends up in front of that thing rather than in the middle of the zone.
  */
 export function movesTo(world, zone, via = null, at = null) {
-  if (world.hero.zone === zone) return [];
+  // Already in the half of the room you named is not the same as standing at
+  // the thing you named. A zone is wide: the stacks' reading desk holds the
+  // catalog, the lectern, a ghost and a door. So a step that names something
+  // still walks, and carries only the spot. The engine decides whether that is
+  // a real move or a shrug.
+  if (world.hero.zone === zone) return at ? [{ type: 'move', to: zone, via, at }] : [];
   const steps = route(world, zone, via).map((z) => ({ type: 'move', to: z, via }));
   if (at) steps[steps.length - 1].at = at;
   return steps;

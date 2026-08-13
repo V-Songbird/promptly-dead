@@ -34,6 +34,12 @@ const SPOT_XY = {
     // right of the door's centre, so the hero does not stand on the scroll
     'right-cell': [650, 176], skeleton: [650, 176],
   },
+  // The reading desk is a whole end of the library: the catalog, the lectern,
+  // a ghost and the way out all answer to it. Its anchor is the desk, so
+  // without these every 'go to' in that half walked to the blank card.
+  3: {
+    'exit-door': [460, 60], catalog: [515, 350], lectern: [535, 175], wick: [650, 255],
+  },
 };
 
 const CAM = {
@@ -1087,7 +1093,9 @@ function buildLevel3() {
   for (let i = 1; i <= 3; i++) cyl(lec, 0.02, 0.02, 0.1, 0x8a8074, 0.3, 1.0 - i * 0.22, 0.1).rotation.z = 1.2;
   hitProxy(lec, 0.5, 0, 1.0, 0);
   g.add(lec);
-  pickable(lec, 'lectern', 3, label('/old-vaultish — the reading rider', 3, lec, 0, 1.55, 0, true));
+  // 2.2, not 1.55: at head height it sat across the hero whenever he stood at
+  // the iron door, which is the one place in this room he has business.
+  pickable(lec, 'lectern', 3, label('/old-vaultish — the reading rider', 3, lec, 0, 2.2, 0, true));
 
   const { g: wick, fallback: wickFallback } = buildGhost(g);
   wick.position.set(3.6, 0, -0.5);

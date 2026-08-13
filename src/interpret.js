@@ -630,8 +630,13 @@ function buildFallback(world, ctx) {
 
   if (cls === 'move') {
     const to = targetZone ?? (slots.via || slots.avoid ? cfg.zones.at(-1) : cfg.worstDirection);
+    // Name the thing when the walk ends at one. A zone is wide, and 'you head
+    // for the reading desk' is a poor answer to 'go to the iron door'.
+    const heading = world.entities[resolvedId]?.zone === to
+      ? world.entities[resolvedId].name
+      : (ZONE_LABELS[to] ?? to);
     const reading = targetZone
-      ? `You head for ${ZONE_LABELS[to] ?? to}, ${slots.via ? 'by the way you named' : 'by the way things stand'}.`
+      ? `You head for ${heading}, ${slots.via ? 'by the way you named' : 'by the way things stand'}.`
       : (world.level === 1
         ? 'No destination named. The interesting direction, then: toward the gnoll.'
         : 'No destination named. The interesting direction, then: toward the far side.');

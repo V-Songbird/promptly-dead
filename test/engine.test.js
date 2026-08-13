@@ -241,6 +241,23 @@ test("trust boundary: a move's `at` is dropped unless that thing is in the desti
   assert.equal(run(w, [{ type: 'move', to: 'cells', at: 'nowhere' }]).world.hero.at, null);
 });
 
+test('a step inside one zone walks only when it names a different spot in it', () => {
+  const w = newWorld();
+  w.entities.gnoll.alive = false;
+  w.hero.zone = 'cells';
+  const toLeft = run(w, [{ type: 'move', to: 'cells', at: 'left-cell' }]);
+  assert.equal(toLeft.world.hero.at, 'left-cell');
+  assert.equal(toLeft.events[0].type, 'moved');
+  // Standing there already, and naming a zone rather than a spot, are shrugs.
+  assert.equal(run(toLeft.world, [{ type: 'move', to: 'cells', at: 'left-cell' }]).events[0].type, 'blocked');
+  assert.equal(run(w, [{ type: 'move', to: 'cells' }]).events[0].type, 'blocked');
+  // A same-zone step cannot smuggle the hero past a hazard check.
+  const alive = newWorld();
+  alive.hero.zone = 'midroom';
+  const forged = run(alive, [{ type: 'move', to: 'midroom', at: 'iron-key' }]);
+  assert.equal(forged.world.status, 'dead');
+});
+
 test('purity: run never mutates its input', () => {
   const w = newWorld();
   const snapshot = structuredClone(w);

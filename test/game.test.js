@@ -975,6 +975,27 @@ test('L3 win: open the door with the card also counts, and walks you there', () 
   assert.equal(world.status, 'won');
 });
 
+// The reading desk is a whole end of the library — the catalog, the lectern, a
+// ghost and the way out all stand in it — so arriving in the zone is not the
+// same as arriving at the thing. A step that names one walks to it, from the
+// other end of the room or from across the same end.
+test('L3: going to the iron door reaches the door, not whatever else shares its end', () => {
+  const crossed = play(lib(), 'go to the iron door');
+  assert.equal(crossed.world.hero.zone, 'readingdesk');
+  assert.equal(crossed.world.hero.at, 'exit-door');
+
+  const atDesk = playAll(['take the blank card'], lib()).world;
+  assert.equal(atDesk.hero.zone, 'readingdesk');
+  const sameZone = play(atDesk, 'go to the iron door');
+  assert.equal(sameZone.world.hero.at, 'exit-door');
+  assert.ok(sameZone.events.some((event) => event.type === 'moved'), 'a step that names a spot still walks');
+
+  // Asking again from that spot is a shrug, and says so by name.
+  const again = play(sameZone.world, 'go to the iron door');
+  assert.equal(again.world.hero.at, 'exit-door');
+  assert.ok(again.events.some((event) => event.type === 'blocked' && /iron door/.test(event.text)));
+});
+
 test('L3 pointer: naming the scroll at the door is a beat — the door cannot reach the stacks', () => {
   const { it, world } = play(lib(), '/old-vaultish open the door using @shelf/unlock-door.md');
   assert.equal(world.status, 'playing');

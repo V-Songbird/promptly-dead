@@ -333,13 +333,23 @@ function doDie(w, a, events) {
   die(w, events, a.cause ?? 'dither', a.text);
 }
 
+/** The thing `at` names, if it really stands in `zone`. Otherwise null. */
+const spotIn = (w, at, zone) => (w.entities[at]?.zone === zone ? at : null);
+
 // A move action is one zone step, not a destination-level teleport. The
 // interpreter expands a route into these steps; the engine independently
 // verifies that an untrusted action did not skip any of them.
 function legalMoveStep(w, a, cfg, events) {
   const from = w.hero.zone;
   if (from === a.to) {
-    events.push({ type: 'blocked', text: `You are already at ${ZONE_LABELS[a.to] ?? a.to}.` });
+    // A step inside one zone is a real walk only when it names a different spot
+    // in it. Crossing nothing is still crossing nothing.
+    const spot = spotIn(w, a.at, a.to);
+    if (spot && w.hero.at !== spot) return true;
+    events.push({
+      type: 'blocked',
+      text: `You are already at ${spot ? w.entities[spot].name : (ZONE_LABELS[a.to] ?? a.to)}.`,
+    });
     return false;
   }
 
@@ -367,6 +377,7 @@ function legalMoveStep(w, a, cfg, events) {
 
 function doMove(w, a, next, events) {
   const cfg = levelData(w);
+  const from = w.hero.zone;
   if (!cfg.zones.includes(a.to)) {
     events.push({ type: 'blocked', text: 'That is not a place. The genie checked twice.' });
     return;
@@ -390,8 +401,13 @@ function doMove(w, a, next, events) {
   w.hero.zone = a.to;
   // A walk aimed at something ends in front of it; anything else lands the hero
   // on the zone's own spot. An `at` naming a thing that is not there is dropped.
-  w.hero.at = w.entities[a.at]?.zone === a.to ? a.at : null;
-  events.push({ type: 'moved', to: a.to, text: `You cross to ${ZONE_LABELS[a.to] ?? a.to}.` });
+  w.hero.at = spotIn(w, a.at, a.to);
+  events.push({
+    type: 'moved', to: a.to, at: w.hero.at,
+    text: from === a.to
+      ? `You walk over to ${w.entities[w.hero.at].name}.`
+      : `You cross to ${ZONE_LABELS[a.to] ?? a.to}.`,
+  });
   if (a.to === 'midroom' && gnollAlive(w)) {
     // The one exemption: an immediately following attack on the gnoll with the
     // sword. Held, doAttack lands the lunge; unheld, it plays the fatal mime.
