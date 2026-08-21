@@ -8,3 +8,7 @@ dist/
 # tools/build-pixel-sheets.mts, and listed in the manifest, belong in the repo.
 assets/pixel/_candidates/
 assets/pixel/_bundles/
+.foreman/
+.jig/
+.codex/
+.scribe/
