@@ -1663,6 +1663,24 @@ design history; where they conflict with this section, this section wins.
   respects mute and reduced-motion-adjacent restraint, and resumes correctly
   after a back-forward-cache return. Mute is interface state and never waits on
   the audio graph, so a blocked or stalled context cannot disable the control.
+- **A room's theme is that room, not a transposition of another one.** All five
+  are sixteen steps long and nothing else about them matches: the cell block
+  marches on a backbeat at 84bpm, the vault drones at one beat per step and 63
+  with no snare anywhere, the stacks scurry at four steps to the beat with page
+  ticks and no kit at all, the gallery processes on a 3-3-3-3-2-2 kick under the
+  campaign's only sine lead, and the garden is fourteen seconds of weather at
+  66. `stepsPerBeat` carries most of that: at 1 a gate above 1 becomes a drone,
+  at 4 the same sixteen steps turn over in three seconds. The suite refuses two
+  rooms that share a tempo, and refuses any percussion line copied between them.
+- **Three tables, three jobs, and no borrowing between them.** `EVENT_SFX` is
+  keyed by engine event type and may hold nothing else — a name the engine never
+  emits is a cue that can never play, and it makes the table look complete when
+  it is not. `STINGERS` marks the three moments that end something. `UI_SFX` is
+  the interface layer: what the player did, and what the genie said back when the
+  room did not move. That last one matters more than it sounds, because the
+  commonest command in the game is a free `examine`, which changes nothing and
+  used to answer in silence. Interface cues are held shorter and quieter than
+  room cues, and fire only when no engine event will speak for the turn.
 - **A scene label is a name, and nothing else** (v5.2, owner verdict). It says
   what a thing is called so the player can say it back. It does not say what the
   thing does, what it is made of, why it is dangerous, or what to do about it —

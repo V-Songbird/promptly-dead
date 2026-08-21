@@ -564,6 +564,7 @@ function resetAfterDeath(typed = ''): void {
   world = newWorld(world.level);
   render(world);
   $('deathcard').hidden = true;
+  audio.playUi('dismiss');
   awaitingKey = null;
   syncModalIsolation();
   session.attempt += 1;
@@ -858,6 +859,7 @@ async function runCommand(
         input.value = step;
         input.select();
         log(`Fine. I replaced this step with: '${step}'. The deaths still count. I'm keeping the deaths.`, 'genie');
+        audio.playUi('select');
         saveState();
         stats();
         return { status: world.status, executedLevel, levelWon: false, meta: true, dictated: true };
@@ -865,6 +867,7 @@ async function runCommand(
       log(session.deaths >= TIERS.mercy
         ? 'Ask from a plan step so I have somewhere to write the answer.'
         : 'Tuition insufficient. Die a little more and ask again.', 'genie');
+      audio.playUi('said');
       stats();
       saveState();
       return { status: world.status, executedLevel, levelWon: false, meta: true };
@@ -907,10 +910,19 @@ async function runCommand(
     if (transientReview) {
       log('Scene examination is look-only. Put this exact examine in this room\'s plan to earn a replayable review stamp.', 'meta');
     }
+    // The reply is audible even when the room does not move. A free look, a
+    // joke and a refusal are three different answers and used to be one silence;
+    // when the room did move, its own event cues have already said so.
+    if (!result.events.length) {
+      audio.playUi(interpretation.antic ? 'antic' : (interpretation.fizzle ? 'fizzle' : 'said'));
+    }
 
     const lessonText = lessonLine(interpretation, world.status);
     if (lessonText) {
       log(lessonText, 'lesson');
+      // On death the stinger is the sound of the lesson; doubling it there
+      // would land a small tone under a large one.
+      if (world.status === 'playing') audio.playUi('lesson');
       if (interpretation.lessonId) session.lessons.add(interpretation.lessonId);
     }
     stats();
@@ -1002,6 +1014,7 @@ function acceptCompletion(index = completionIndex): boolean {
   activeCompletionInput.focus();
   activeCompletionInput.setSelectionRange(result.cursor, result.cursor);
   closeCompletions();
+  audio.playUi('select');
   saveState();
   return true;
 }
@@ -1150,7 +1163,11 @@ function addStep(value = '', saved: Partial<PlanStep> = {}): HTMLLIElement | nul
 
     if (event.key === 'Enter') {
       event.preventDefault();
-      const next = li.nextElementSibling ?? addStep();
+      // Enter on the last row grows the plan; anywhere else it just walks down.
+      // Only the growing gets a sound, and only when the cap allowed it.
+      const existing = li.nextElementSibling;
+      const next = existing ?? addStep();
+      if (!existing) audio.playUi(next ? 'step' : 'fizzle');
       focusRow(next);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
@@ -1179,6 +1196,7 @@ function addStep(value = '', saved: Partial<PlanStep> = {}): HTMLLIElement | nul
     if (wasDone) invalidateProvenPlan();
     renumberPlanRows();
     closeCompletions();
+    audio.playUi('stepGone');
     updateActionControls();
     saveState();
   });
@@ -1324,12 +1342,14 @@ function openLessonsSheet(): void {
     : null;
   sheetOpen = true;
   $('lessons-sheet').hidden = false;
+  audio.playUi('sheet');
   syncModalIsolation('close-lessons');
 }
 
 function closeLessonsSheet(): void {
   sheetOpen = false;
   $('lessons-sheet').hidden = true;
+  audio.playUi('dismiss');
   syncModalIsolation();
   const target: HTMLElement = sheetReturnFocus?.isConnected
     ? sheetReturnFocus
@@ -1362,16 +1382,22 @@ async function copyWinningPlan(): Promise<void> {
     try { copied = document.execCommand('copy'); } catch { copied = false; }
     scratch.remove();
   }
+  audio.playUi(copied ? 'select' : 'fizzle');
   $('copy-plan').textContent = copied ? 'copied!' : 'copy unavailable';
 }
 
 // ── event wiring and boot ──────────────────────────────────────────────────
 
 $('plan-add').addEventListener('click', () => {
-  focusRow(addStep());
+  // The ten-step cap already speaks in the status line. It refuses out loud too,
+  // so a player who is looking at the plan rather than the status line hears it.
+  const added = addStep();
+  audio.playUi(added ? 'step' : 'fizzle');
+  focusRow(added);
 });
 $('plan-run').addEventListener('click', () => {
   void audio.unlock();
+  audio.playUi('planStart');
   void runPlan();
 });
 // Rewriting a cleared room's plan more tightly is the natural second pass, and

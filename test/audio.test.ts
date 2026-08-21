@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  AudioEngine, EVENT_SFX, MIX_LEVELS, ROOM_THEMES, STINGERS, noteToFrequency,
+  AudioEngine, EVENT_SFX, MIX_LEVELS, ROOM_THEMES, STINGERS, UI_SFX, noteToFrequency,
 } from '../src/audio.js';
 import { CAMPAIGN_LEVELS } from '../src/world.js';
 import { ENGINE_EVENT_TYPES } from '../src/engine.js';
@@ -206,6 +206,43 @@ void test('real Gallery verdict events route to accepted, rejected, and physical
   await audio.teardown();
 });
 
+// Five rooms, five pieces of music. They were one arrangement transposed five
+// ways — same pulse, same bass rhythm, same backbeat — and two of them shared a
+// kick line byte for byte, so the campaign sounded like one song changing key
+// at every door.
+void test('no two rooms share a tempo, a pulse, or a percussion line', () => {
+  const themes = CAMPAIGN_LEVELS.map((level) => required(ROOM_THEMES[level], `theme ${level}`));
+  assert.equal(new Set(themes.map((theme) => theme.id)).size, themes.length, 'ids');
+  assert.equal(new Set(themes.map((theme) => theme.bpm)).size, themes.length, 'tempos');
+  assert.ok(new Set(themes.map((theme) => theme.stepsPerBeat)).size >= 3, 'pulses');
+
+  const owners = new Map<string, string>();
+  for (const theme of themes) {
+    for (const track of theme.tracks) {
+      const line = track.pattern.map((token) => token ?? '-').join(' ');
+      const owner = owners.get(line);
+      assert.equal(owner, undefined, `${theme.id} plays ${owner ?? ''}'s line: ${line}`);
+      owners.set(line, theme.id);
+    }
+  }
+
+  const voices = (theme: (typeof themes)[number]): string =>
+    [...new Set(theme.tracks.map((track) => track.voice))].sort().join(',');
+  for (const a of themes) {
+    for (const b of themes) {
+      if (a.id >= b.id) continue;
+      const apart = [
+        a.bpm !== b.bpm,
+        a.stepsPerBeat !== b.stepsPerBeat,
+        a.tracks.length !== b.tracks.length,
+        voices(a) !== voices(b),
+      ].filter(Boolean).length;
+      assert.ok(apart >= 2,
+        `${a.id} and ${b.id} differ in only ${apart} of tempo, pulse, track count and voices`);
+    }
+  }
+});
+
 // Every type the engine emits must actually schedule something. The list comes
 // from the engine itself: it used to be copied by hand here, so the garden
 // arrived with three silent event types and this test could not see them.
@@ -220,6 +257,44 @@ void test('every engine event type schedules a cue', async () => {
     const event = type === 'verdict' ? { type, outcome: 'accepted' } : { type };
     assert.equal(audio.playEvent(event), true, type);
   }
+  await audio.teardown();
+});
+
+// The interface layer. These fire on nearly every click and keystroke-adjacent
+// action, so they are held to tighter bounds than a room cue: short, quiet, and
+// over before the thing that fired them has finished happening.
+void test('interface cues are authored, bounded, and quieter than the room', () => {
+  assert.deepEqual(Object.keys(UI_SFX).sort(), [
+    'antic', 'dismiss', 'fizzle', 'lesson', 'planStart', 'said', 'select', 'sheet',
+    'step', 'stepGone',
+  ]);
+  assert.ok(Object.isFrozen(UI_SFX));
+  for (const [name, cue] of Object.entries(UI_SFX)) {
+    assert.ok(cue.events.length > 0, name);
+    assert.ok(Object.isFrozen(cue.events), name);
+    for (const event of cue.events) {
+      assert.ok(event.at >= 0 && event.at < 0.2, `${name} starts late`);
+      assert.ok(event.gain > 0 && event.gain <= 0.12, `${name} is as loud as a room cue`);
+      if ('note' in event) {
+        assert.ok(noteToFrequency(event.note), `${name}: ${event.note}`);
+        assert.ok(event.duration > 0 && event.duration <= 0.2, `${name} rings on`);
+      } else {
+        assert.ok(NOISE.has(event.noise), `${name}: ${event.noise}`);
+      }
+    }
+  }
+});
+
+void test('every interface cue schedules, and an unknown name schedules nothing', async () => {
+  const { context } = fakeAudioContext();
+  const audio = new AudioEngine({ contextFactory: () => context });
+  assert.equal(audio.startRoom(1), true);
+  assert.equal(await audio.unlock(), true);
+  for (const name of Object.keys(UI_SFX)) {
+    assert.equal(audio.playUi(name), true, name);
+  }
+  assert.equal(audio.playUi('not-a-cue'), false);
+  assert.equal(audio.playUi(null), false);
   await audio.teardown();
 });
 

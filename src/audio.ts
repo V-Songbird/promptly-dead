@@ -11,6 +11,11 @@ type StingerName = 'death' | 'win' | 'room';
 type EventSfxName = 'take' | 'move' | 'attack' | 'open' | 'put' | 'blocked'
   | 'lost' | 'reported' | 'spotted'
   | 'verdictAccepted' | 'verdictRejected' | 'latch' | 'counterweight' | 'chandelier';
+// The interface layer. Engine events cover what the room did; these cover what
+// the player did and what the genie said back, which is most of a turn in a
+// game whose commonest command moves nothing at all.
+type UiSfxName = 'said' | 'fizzle' | 'antic' | 'lesson'
+  | 'step' | 'stepGone' | 'select' | 'planStart' | 'sheet' | 'dismiss';
 
 interface RoomTrack {
   readonly voice: OscillatorType | 'noise';
@@ -165,15 +170,26 @@ function deepFreeze(value: unknown): unknown {
 //   step  0  1  2  3  4  5  6  7 | 8  9 10 11 12 13 14 15
 //   beat  1  &  2  &  3  &  4  & | 1  &  2  &  3  &  4  &
 //
-// Every room keeps the key and voices it was authored with, and plays them on a
-// backbeat: snare on steps 2/6/10/14, kick on the downbeats plus one pushed
-// off-beat, and a fill on the last two steps so the loop turns over instead of
-// restarting flat. Percussion is split into two lanes because a single lane can
-// only sound one token per step, which forced hats to steal kick and snare
-// slots. Bass now lands with the kick and the leads are short repeated hooks
-// (statement in bar one, answer in bar two) rather than drifting figures. Gates
-// are under 1 so notes stop before the next step and the pulse stays audible.
+// Every room is sixteen steps long and nothing else about them matches. The
+// five used to be one arrangement transposed five ways — same pulse, same
+// bass rhythm, same backbeat, two of them sharing a kick line byte for byte —
+// so the campaign sounded like one song changing key at every door. Each room
+// now owns its tempo, its pulse, its instruments and its percussion:
+//
+//   room            bpm  stepsPerBeat  one loop  kit                 feel
+//   1 cell block     84       2          5.7s    kick/snare/hats     marching
+//   2 vault          63       1         15.2s    wind + one thud     cavernous
+//   3 stacks         78       4          3.1s    page ticks, no kit  scurrying
+//   4 gallery        90       2          5.3s    kick + stamp        processional
+//   5 garden         66       1         14.5s    weather + a boot    open, still
+//
+// `stepsPerBeat` is the lever that does the most work: at 1 the sixteen steps
+// are sixteen slow beats and a gate above 1 becomes a drone; at 4 they are one
+// bar of sixteenths and the same sixteen steps turn over in three seconds.
 export const ROOM_THEMES: Readonly<Record<Level, RoomTheme>> = deepFreeze({
+  // Iron, close walls, and something patient in the middle of the room. This is
+  // the one straight backbeat in the campaign: snare on 2/6/10/14, kick under
+  // it, hats between. Every later room is heard against this.
   1: {
     id: 'cell-block', bpm: 84, stepsPerBeat: 2, steps: 16,
     tracks: [
@@ -187,62 +203,81 @@ export const ROOM_THEMES: Readonly<Record<Level, RoomTheme>> = deepFreeze({
         pattern: pattern('- H - H - H - H - H - H - H H H') },
     ],
   },
+  // Three hundred years of dust over a hole in the floor. One beat per step at
+  // 63bpm makes the loop fifteen seconds long, and the sawtooth pedal is gated
+  // past 1 so each note is still sounding when the next arrives: a drone, not a
+  // bassline. No snare anywhere — nothing in this room keeps time but the wind,
+  // and the single high triangle at step 11 is the drip the chasm answers with.
   2: {
-    id: 'helpful-dead-vault', bpm: 88, stepsPerBeat: 2, steps: 16,
+    id: 'helpful-dead-vault', bpm: 63, stepsPerBeat: 1, steps: 16,
     tracks: [
-      { voice: 'sawtooth', gain: 0.20, gate: 0.90,
-        pattern: pattern('D2 - - D2 F2 - A1 - D2 - - C2 Bb1 - A1 -') },
-      { voice: 'square', gain: 0.15, gate: 0.75,
-        pattern: pattern('- - A3 D4 F4 - E4 D4 - - A3 C4 D4 - F4 -') },
-      { voice: 'noise', gain: 0.15, gate: 1,
-        pattern: pattern('K - S - K - S K K - S - K K S -') },
-      // The vault keeps its wind, now as one sweep across the turnaround.
-      { voice: 'noise', gain: 0.07, gate: 1,
-        pattern: pattern('H - H H - H - H H - H H - H - W') },
+      { voice: 'sawtooth', gain: 0.17, gate: 1.85,
+        pattern: pattern('D1 - - - - - - - C1 - - - - - - -') },
+      { voice: 'sine', gain: 0.13, gate: 0.90,
+        pattern: pattern('- - A2 - - F2 - - - - E2 - - D2 - -') },
+      { voice: 'noise', gain: 0.09, gate: 1,
+        pattern: pattern('W - - - - - - W - - - - W - - -') },
+      { voice: 'noise', gain: 0.10, gate: 1,
+        pattern: pattern('- - - - K - - - - - - - - - - K') },
+      { voice: 'triangle', gain: 0.055, gate: 0.12,
+        pattern: pattern('- - - - - - - - - - - Bb4 - - - -') },
     ],
   },
+  // Five hundred scroll-ends being quiet at you, in order. Four steps to the
+  // beat turns the loop over every three seconds, which is the only room in the
+  // game that hurries. There is no kick and no snare: a library has no drums,
+  // it has paper, so the page ticks carry the whole pulse under a plucked
+  // square that never stops filing.
   3: {
-    id: 'the-stacks', bpm: 76, stepsPerBeat: 2, steps: 16,
+    id: 'the-stacks', bpm: 78, stepsPerBeat: 4, steps: 16,
     tracks: [
-      { voice: 'triangle', gain: 0.27, gate: 1.05,
-        pattern: pattern('A1 - - A1 C2 - E2 - G1 - - G1 B1 - E2 -') },
-      { voice: 'square', gain: 0.13, gate: 0.70,
-        pattern: pattern('- - E4 G4 A4 - G4 E4 - - D4 E4 G4 - D4 -') },
-      { voice: 'noise', gain: 0.12, gate: 1,
-        pattern: pattern('K - S - - K S - K - S - K - S S') },
-      // Page ticks carry the shuffle here, so the library reads as a shaker.
-      { voice: 'noise', gain: 0.075, gate: 1,
-        pattern: pattern('P - P P - P - P P - P P - P P -') },
+      { voice: 'triangle', gain: 0.24, gate: 1.90,
+        pattern: pattern('A1 - - - - - - - G1 - - - - - - -') },
+      { voice: 'square', gain: 0.12, gate: 0.45,
+        pattern: pattern('A3 B3 C4 E4 A4 - E4 C4 B3 - C4 D4 E4 - C4 -') },
+      { voice: 'noise', gain: 0.07, gate: 1,
+        pattern: pattern('P - P P - P P - P - P P - P - P') },
+      { voice: 'noise', gain: 0.04, gate: 1,
+        pattern: pattern('- H - - H - - H - H - - H - H -') },
     ],
   },
+  // A bright hall where somebody checks the shape of things. The kick walks a
+  // 3-3-3-3-2-2 grouping instead of a backbeat, so it processes rather than
+  // marches, and the lead is the campaign's only sine: smooth, even, and
+  // completely uninterested in you. The stamp lands on the fours.
   4: {
     id: 'gallery-of-precedents', bpm: 90, stepsPerBeat: 2, steps: 16,
     tracks: [
-      { voice: 'square', gain: 0.19, gate: 0.90,
-        pattern: pattern('F2 - - F2 Ab2 - C3 - Db3 - - C3 Bb2 - F2 -') },
-      { voice: 'triangle', gain: 0.16, gate: 0.72,
-        pattern: pattern('- - C4 Eb4 F4 - Eb4 C4 - - Ab4 G4 F4 - C4 -') },
-      { voice: 'noise', gain: 0.13, gate: 1,
-        pattern: pattern('K - S - K K S - K - S K K - S S') },
-      { voice: 'noise', gain: 0.07, gate: 1,
-        pattern: pattern('H - H H P H - H H - H H P H H -') },
+      { voice: 'square', gain: 0.17, gate: 0.62,
+        pattern: pattern('F2 - - Ab2 - - C3 - - Db3 - - C3 - Ab2 -') },
+      { voice: 'sine', gain: 0.15, gate: 1.15,
+        pattern: pattern('- - C5 - Eb5 - - F5 - - Eb5 - C5 - - -') },
+      { voice: 'noise', gain: 0.11, gate: 1,
+        pattern: pattern('K - - K - - K - - K - - K - K -') },
+      { voice: 'noise', gain: 0.06, gate: 1,
+        pattern: pattern('- - P - - - P - - - P - - - P -') },
     ],
   },
-  // The only room with sky in it, and the only one whose percussion is mostly
-  // weather: D major, an open fifth under the lead, and wind across the turf
-  // where the vault put stone hats. The drums stay quiet on purpose — four men
-  // on a wall are not in a hurry and neither is this loop.
+  // The only room with sky in it, and the slowest thing in the game: one beat
+  // per step at 66bpm, fourteen seconds a loop, mostly weather. D mixolydian
+  // with a natural C, because a walled garden in the afternoon is not a minor
+  // key. Open fifths drone underneath, the sine phrase arrives four times and
+  // says very little, and the one quiet snare at step 8 is a boot on the wall
+  // walk. No kick at all: nothing down here is in a hurry, including the men
+  // with the bows.
   5: {
-    id: 'the-long-garden', bpm: 72, stepsPerBeat: 2, steps: 16,
+    id: 'the-long-garden', bpm: 66, stepsPerBeat: 1, steps: 16,
     tracks: [
-      { voice: 'triangle', gain: 0.28, gate: 1.00,
-        pattern: pattern('D2 - - D2 - A1 D2 - G1 - - G1 A1 - D2 -') },
-      { voice: 'square', gain: 0.14, gate: 0.68,
-        pattern: pattern('- - A3 D4 E4 - D4 A3 - - B3 D4 E4 - A3 -') },
-      { voice: 'noise', gain: 0.11, gate: 1,
-        pattern: pattern('K - S - - K S - K - S - K - S S') },
-      { voice: 'noise', gain: 0.06, gate: 1,
-        pattern: pattern('W - - - - H - - W - - - - H - H') },
+      { voice: 'triangle', gain: 0.25, gate: 1.70,
+        pattern: pattern('D2 - - - A1 - - - G1 - - - A1 - - -') },
+      { voice: 'sine', gain: 0.12, gate: 1.05,
+        pattern: pattern('- - - F#4 - - E4 - - - D4 - - - A3 -') },
+      { voice: 'noise', gain: 0.085, gate: 1,
+        pattern: pattern('W - - - - - W - - - - W - - - -') },
+      { voice: 'noise', gain: 0.05, gate: 1,
+        pattern: pattern('- - - - - - - - S - - - - - - -') },
+      { voice: 'noise', gain: 0.035, gate: 1,
+        pattern: pattern('- - H - - - - - - - H - - - - -') },
     ],
   },
 });
@@ -394,6 +429,78 @@ export const EVENT_SFX: Readonly<Record<EventSfxName, Cue>> = deepFreeze({
   },
 });
 
+// The interface layer, deliberately quieter and shorter than anything the room
+// itself does: none of these is over 0.2s or over a third of a room cue's gain,
+// because they fire on every keystroke-adjacent action and a loud one would
+// wear out in a minute. Nothing here can be confused with a consequence.
+export const UI_SFX: Readonly<Record<UiSfxName, Cue>> = deepFreeze({
+  // The genie answered and the room did not move: a free look, a question, the
+  // room described back. The commonest turn in the game, and it was silent.
+  said: {
+    events: [
+      { at: 0.00, note: 'E5', voice: 'triangle', duration: 0.055, gain: 0.09 },
+      { at: 0.05, note: 'B4', voice: 'triangle', duration: 0.085, gain: 0.07 },
+    ],
+  },
+  // Nothing could be acted on. It falls rather than resolves, so a fizzle is
+  // audibly not the same as an answer.
+  fizzle: {
+    events: [
+      { at: 0.00, noise: 'P', gain: 0.05 },
+      { at: 0.02, note: 'A3', voice: 'square', duration: 0.06, gain: 0.08, slideTo: 'F3' },
+    ],
+  },
+  // A joke, humoured and inert. Three steps up and out.
+  antic: {
+    events: [
+      { at: 0.00, note: 'G4', voice: 'square', duration: 0.045, gain: 0.08 },
+      { at: 0.045, note: 'C5', voice: 'square', duration: 0.045, gain: 0.08 },
+      { at: 0.09, note: 'E5', voice: 'square', duration: 0.07, gain: 0.06 },
+    ],
+  },
+  // A flaw named while the hero is still alive. Low and brief: the tuition on a
+  // turn the player survived, under the line that explains it.
+  lesson: {
+    events: [
+      { at: 0.00, note: 'D3', voice: 'triangle', duration: 0.13, gain: 0.10 },
+      { at: 0.085, note: 'A3', voice: 'triangle', duration: 0.15, gain: 0.075 },
+    ],
+  },
+  step: {
+    events: [{ at: 0.00, note: 'C5', voice: 'square', duration: 0.04, gain: 0.07 }],
+  },
+  stepGone: {
+    events: [{ at: 0.00, note: 'C5', voice: 'square', duration: 0.05, gain: 0.07, slideTo: 'F4' }],
+  },
+  select: {
+    events: [
+      { at: 0.00, noise: 'P', gain: 0.05 },
+      { at: 0.015, note: 'E6', voice: 'square', duration: 0.035, gain: 0.07 },
+    ],
+  },
+  // The plan is about to run. The one interface cue with any weight to it,
+  // because it is the only one that hands control to the room.
+  planStart: {
+    events: [
+      { at: 0.00, note: 'C4', voice: 'triangle', duration: 0.07, gain: 0.12 },
+      { at: 0.07, note: 'G4', voice: 'triangle', duration: 0.11, gain: 0.10 },
+    ],
+  },
+  sheet: {
+    events: [
+      { at: 0.00, noise: 'P', gain: 0.06 },
+      { at: 0.03, note: 'G4', voice: 'triangle', duration: 0.09, gain: 0.09 },
+      { at: 0.10, note: 'C5', voice: 'triangle', duration: 0.13, gain: 0.075 },
+    ],
+  },
+  dismiss: {
+    events: [
+      { at: 0.00, note: 'C5', voice: 'triangle', duration: 0.08, gain: 0.09, slideTo: 'G4' },
+      { at: 0.06, noise: 'H', gain: 0.045 },
+    ],
+  },
+});
+
 export const MIX_LEVELS: Readonly<{ master: number; music: number; sfx: number }> = deepFreeze({
   master: 0.20, music: 0.30, sfx: 0.38,
 });
@@ -493,6 +600,10 @@ function isLevel(value: number): value is Level {
 
 function isStingerName(value: string): value is StingerName {
   return value === 'death' || value === 'win' || value === 'room';
+}
+
+function isUiSfxName(value: string): value is UiSfxName {
+  return Object.hasOwn(UI_SFX, value);
 }
 
 function isNonKickNoiseToken(value: string): value is NonKickNoiseToken {
@@ -606,6 +717,16 @@ export class AudioEngine {
 
   playStinger(name: unknown): boolean {
     const cue = typeof name === 'string' && isStingerName(name) ? STINGERS[name] : undefined;
+    return cue ? this._playCue(cue) : false;
+  }
+
+  /**
+   * Play an interface cue. Kept apart from playEvent on purpose: that table is
+   * keyed by engine event type and may hold nothing else, or a name nobody
+   * emits starts looking like coverage.
+   */
+  playUi(name: unknown): boolean {
+    const cue = typeof name === 'string' && isUiSfxName(name) ? UI_SFX[name] : undefined;
     return cue ? this._playCue(cue) : false;
   }
 
