@@ -1498,8 +1498,9 @@ order does not change a row.
 ### 11.7 Implemented lessons
 
 The owner fixed these as two separate lesson ids, now implemented as
-`show-pattern` (L13) and `curate-precedents` (L14). The campaign and all-lessons
-sheet therefore contain fourteen lessons.
+`show-pattern` (L13) and `curate-precedents` (L14). That took the campaign and
+the all-lessons sheet to fourteen lessons. The garden's `brief-the-blind` later
+made fifteen, and `LESSONS` in `src/rules.ts` is the only count that decides.
 
 - **L13 — Show the pattern.** When an output shape or transformation is hard
   to specify abstractly, provide correct, relevant examples in a consistent
@@ -1535,8 +1536,9 @@ The implementation preserves the accepted boundaries:
 - **Progression/UI/audio:** the Stacks now open into a blank Gallery room plan.
   Proven examine steps reconstruct review state on retry; Gallery completion is
   archived with the other completed room prompts. Mercy, hints, exact-path
-  completion, par/copy/recap, and the all-lessons sheet cover four rooms and
-  fourteen lessons. A procedural tracker-style Gallery theme and verdict
+  completion, par/copy/recap, and the all-lessons sheet cover the four rooms and
+  fourteen lessons that existed when level 4 was accepted. A procedural
+  tracker-style Gallery theme and verdict
   effects retain the gesture gate, mute control, and 16-bit-console palette.
 
 ### 11.9 Implemented tests and remaining release QA

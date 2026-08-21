@@ -1,4 +1,4 @@
-// world.js — the levels as data. See DESIGN.md sections 2, 6 and 8.
+// world.ts — the levels as data. See DESIGN.md sections 2, 6 and 8.
 // WorldState stays plain JSON-safe data; per-level config (functions, vocab,
 // tables) lives here in LEVELS and is reached through levelData(world).
 

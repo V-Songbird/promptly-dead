@@ -1,5 +1,5 @@
-// render.js — Three.js scene: full idempotent reconcile of 3D state from world.
-// Presentation only, per DESIGN.md 12.4; the transcript belongs to main.js.
+// render.ts — Three.js scene: full idempotent reconcile of 3D state from world.
+// Presentation only, per DESIGN.md 12.4; the transcript belongs to main.ts.
 // Same contract as the SVG renderer it replaced: render(world) twice = same targets.
 // A rAF loop eases everything toward those targets; reconcile never animates directly.
 // PS1-era look: low internal resolution upscaled nearest-neighbor, flat-shaded

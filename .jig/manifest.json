@@ -294,7 +294,7 @@
       "txId": "72efece27ac5"
     },
     {
-      "id": "toolchain-eslint-2c9ff298",
+      "id": "toolchain-eslint-0ba06da1",
       "classIds": [
         "focused-test",
         "pipe-to-shell",
@@ -305,7 +305,7 @@
       "kind": "write-side-file",
       "path": "eslint.config.mjs",
       "ownership": "file",
-      "hash": "2c9ff2989f74202286431c5a60d371e4484e00668446010fb97bcac4d331e7c6",
+      "hash": "0ba06da13b1c0b6a32dd1f74ba708bce9dc679371ff6d06a110b8b6e30cd465c",
       "provenance": "elicited",
       "proof": null,
       "install": null,
@@ -318,7 +318,7 @@
       "txId": "da28df516501"
     },
     {
-      "id": "toolchain-typescript-6a22084b",
+      "id": "toolchain-typescript-1c76c4ab",
       "classIds": [
         "focused-test",
         "pipe-to-shell",
@@ -329,7 +329,7 @@
       "kind": "write-side-file",
       "path": "tsconfig.json",
       "ownership": "file",
-      "hash": "6a22084b963cacb831fca950811cdfdf91e6a4899a6b54dbef0368893a728ac5",
+      "hash": "1c76c4ab11f206015bfca5280f538578796f9a513ad2ee79dbfabc4a32c40bd1",
       "provenance": "elicited",
       "proof": null,
       "install": null,

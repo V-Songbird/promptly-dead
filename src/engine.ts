@@ -1,4 +1,4 @@
-// engine.js — run(world, actions): the only place state changes; death/win truth.
+// engine.ts — run(world, actions): the only place state changes; death/win truth.
 // The trust boundary: every action is validated against the closed set and current
 // state regardless of who produced it. See DESIGN.md sections 6 and 8.
 
@@ -30,6 +30,18 @@ import type {
 const TYPES: ReadonlySet<string> = new Set([
   'move', 'take', 'attack', 'open', 'put', 'copy', 'die', 'review', 'clip', 'verdict', 'send',
 ]);
+
+// Every event type run() can emit. Written out as a Record so TypeScript refuses
+// a new EngineEvent variant that is not listed, and exported so a table keyed by
+// event type — the audio cues — is checked against the engine rather than
+// against a list somebody copied by hand and then stopped updating.
+const EVENT_TYPE_KEYS: Record<EngineEvent['type'], true> = {
+  blocked: true, clipped: true, copied: true, died: true, killed: true,
+  lost: true, moved: true, opened: true, put: true, reported: true,
+  reviewed: true, spotted: true, took: true, verdict: true, won: true,
+};
+export const ENGINE_EVENT_TYPES: readonly EngineEvent['type'][] =
+  Object.keys(EVENT_TYPE_KEYS) as EngineEvent['type'][];
 
 const held = (w: WorldState, id: string): boolean => w.hero.holding.includes(id);
 const gnollAlive = (w: WorldState): boolean => w.entities.gnoll?.alive === true;

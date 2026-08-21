@@ -1,5 +1,12 @@
 # Blind-pass audit — Promptly Dead
 
+> **Historical record, not current state.** This is the repository as it stood on
+> 2026-08-12: four rooms, 55 roadmap entries, JavaScript sources. Since then the
+> game gained The Long Garden and every source file moved to TypeScript, so file
+> names, line numbers and counts below are the ones this sweep saw. Kept because
+> a blind pass that only survives as a diff teaches nothing. For what is true
+> now, read [DESIGN.md](DESIGN.md) and [README.md](README.md).
+
 **Date:** 2026-08-12 · **Scope:** whole repository at `finish-campaign`, 55/55 roadmap
 entries done, `npm test` 267/267 green in 4.6s.
 **Status: implemented.** Every finding below was carried out in the order given in
@@ -440,7 +447,7 @@ PowerShell rather than `grep`, for the reason in F53.
 
 | # | Finding |
 |---|---|
-| **F53** | **`src/render.js` contains a raw NUL byte at line 2089**, inside `rows.map(r => r.textContent).join('\0')`. Git therefore classifies the file as **binary**: no diffs, no `git log -p`, and `grep`/ripgrep skip it silently — on the largest file in the repository. Every verifier in this audit had to fall back to PowerShell to search it. Fix: write the escape as `' '` (or use `''`), one character class change, zero behaviour change |
+| **F53** | **`src/render.js` contains a raw NUL byte at line 2089**, inside `rows.map(r => r.textContent).join('\0')`. Git therefore classifies the file as **binary**: no diffs, no `git log -p`, and `grep`/ripgrep skip it silently — on the largest file in the repository. Every verifier in this audit had to fall back to PowerShell to search it. Fix: write the escape as `'\x00'` (or use `'\x1f'`), one character class change, zero behaviour change |
 
 ---
 

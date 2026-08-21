@@ -1,4 +1,4 @@
-// interpret.js — the genie. interpret(command, world) → Interpretation.
+// interpret.ts — the genie. interpret(command, world) → Interpretation.
 // Pure, deterministic, total: never throws, never mutates its input.
 // Pipeline per DESIGN.md sections 3 and 8: normalize → clause split → verb
 // classing → noun resolution → qualifier slots → pruning → ordered first-match
@@ -65,9 +65,11 @@ const VERB_CLASSES: Readonly<Partial<Record<VerbClass, readonly string[]>>> = {
     'swing', 'swing at', 'chop', 'smash', 'bash', 'whack', 'cut', 'behead', 'skewer', 'clobber', 'wallop'],
   take: ['take', 'grab', 'get', 'pick up', 'pick', 'steal', 'loot', 'fetch', 'collect', 'snatch', 'pry', 'remove', 'detach', 'unhook', 'unmount',
     'acquire', 'obtain', 'retrieve', 'pocket', 'seize', 'swipe', 'nab', 'claim', 'yank', 'haul', 'pluck', 'gather', 'lift', 'wield', 'equip', 'draw'],
-  // 'ring' and 'toll' ride here because a bell is a thing you work, and the
-  // class only decides the fallback: a room with no bell in it says so.
-  open: ['open', 'unlock', 'use', 'unlatch', 'unbolt', 'unseal', 'unfasten', 'crack', 'force', 'ring', 'toll'],
+  // 'ring', 'toll' and 'sound' ride here because a bell is a thing you work, and
+  // the class only decides the fallback: a room with no bell in it says so. All
+  // three are in the garden's RING row, and a verb with no class never reaches
+  // a rule at all — 'sound the bell' used to answer that it was not a verb.
+  open: ['open', 'unlock', 'use', 'unlatch', 'unbolt', 'unseal', 'unfasten', 'crack', 'force', 'ring', 'toll', 'sound'],
   move: ['go', 'walk', 'head', 'approach', 'enter', 'move', 'stroll', 'march', 'cross', 'run', 'flee', 'sneak', 'tiptoe', 'creep', 'jump', 'leap', 'vault', 'hop', 'climb',
     'travel', 'proceed', 'advance', 'step', 'stride', 'dash', 'wander', 'scurry', 'slip', 'return', 'retreat', 'amble', 'saunter'],
   talk: ['talk', 'say', 'ask', 'tell', 'greet', 'speak', 'shout', 'yell', 'chat', 'call',
@@ -86,7 +88,7 @@ const VERB_CLASSES: Readonly<Partial<Record<VerbClass, readonly string[]>>> = {
   // typed, the same way the warden and Wick read a topic.
   send: ['send', 'dispatch'],
   // Everything the genie will humor and never act on. The vocabulary lives in
-  // rules.js beside the beats, so one table decides both what is heard and
+  // rules.ts beside the beats, so one table decides both what is heard and
   // what is said back. No antic ever produces an action.
   antic: Object.values(ANTIC_VERBS).flat(),
 };
@@ -847,11 +849,13 @@ function buildFallback(world: WorldState, ctx: RuleContext): ActionReading {
     const heading = resolved?.zone === to
       ? resolved.name
       : (ZONE_LABELS[to] ?? to);
+    // A bare 'go' names the place it is actually walking to. The two authored
+    // lines this replaced were the cell block's and the vault's, and every
+    // later room borrowed the vault's: the garden announced 'the far side',
+    // which it does not have, and then walked onto the lawn, which kills.
     const reading = targetZone
       ? `You head for ${heading}, ${slots.via ? 'by the way you named' : 'by the way things stand'}.`
-      : (world.level === 1
-        ? 'No destination named. The interesting direction, then: toward the gnoll.'
-        : 'No destination named. The interesting direction, then: toward the far side.');
+      : `No destination named. The interesting direction, then: toward ${heading}.`;
     return withFallbackFlaw(world, { actions: movesTo(world, to, slots.via, resolvedId), reading });
   }
 

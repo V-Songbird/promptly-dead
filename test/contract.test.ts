@@ -1,4 +1,4 @@
-// contract.test.js — the repository-level promises no unit test covers.
+// contract.test.ts — the repository-level promises no unit test covers.
 //
 // Every other test file proves a module behaves. These three prove things
 // about the repository itself that only ever break between modules: the

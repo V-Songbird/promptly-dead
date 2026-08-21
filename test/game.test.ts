@@ -1348,7 +1348,7 @@ void test('L3 examine the scroll (described) is free — worst pick, still safe'
 });
 
 void test('L3 mercy chain is non-fatal from every reachable state, and ends in a win', () => {
-  // mirrors nextStep() in main.js: card, then the exact copy, then the reading
+  // mirrors nextStep() in plan.ts: card, then the exact copy, then the reading
   const step = (w: WorldState) => (!w.hero.holding.includes('card')
     ? 'take the blank card'
     : (entity(w, 'card').copied !== 'scroll-unlock'

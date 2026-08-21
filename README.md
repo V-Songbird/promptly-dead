@@ -1,6 +1,6 @@
 # Promptly Dead
 
-A four-room browser puzzle game that teaches prompt engineering through
+A five-room browser puzzle game that teaches prompt engineering through
 malicious compliance. You write a plan for a dungeon hero; a genie executes
 the worst interpretation that is still literally faithful to each step.
 Winning means supplying a complete goal, useful context, real constraints,
@@ -16,6 +16,9 @@ and exact references without leaving the dangerous choices to the genie.
 - **The Gallery of Precedents** teaches showing the pattern instead of
   describing it, and checking your examples for ones that disagree, that are
   about the wrong thing, or that drag an extra step along with them.
+- **The Long Garden** teaches briefing something that was never where you are.
+  Three clay scouts, one trip each, and a slate that carries where to go, which
+  way round, and what to keep doing once it arrives — and nothing else you know.
 
 Each room gets its own plan of at most ten steps. Clearing a room archives
 that room's winning prompt and opens a fresh, blank plan for the next room;
@@ -24,11 +27,15 @@ resumes at its first unproven step after silently reconstructing prior state.
 
 ## Status
 
-The four-room campaign is built, playable, and audited. Level 4, **The Gallery
-of Precedents**, implements the owner's A/A/A decisions: exactly two fixed
-referenced records as a gallery house rule, graduated failures, and separate
-L13/L14 lessons. Its deterministic core, rendered room, progression, UI, and
-16-bit-style audio are live, and the cross-viewport release audit is complete.
+The five-room campaign is built, playable, and audited. Level 5, **The Long
+Garden**, is at v5.3 after three owner passes: the errand is the exit, the
+frame got out of the way, and a scout now walks the same garden you do. Every
+room's deterministic core, rendered scene, progression, UI and 16-bit-style
+audio are live, and the cross-viewport release audit is complete.
+
+[AUDIT.md](AUDIT.md) is the blind-pass audit of 2026-08-12, kept as a record of
+what that sweep found and how it was answered. It describes the game as it
+stood at four rooms; DESIGN.md is the current contract.
 
 The game plays from a 320px phone to a wide desktop. On a narrow screen each
 room label becomes a numbered pin over a legend beneath the scene, so every

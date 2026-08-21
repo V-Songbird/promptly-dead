@@ -26,7 +26,7 @@ Applied here:
 
 - `avoid-vague-verbs` is now **Define done.**
 - `order-the-steps` teaches true dependencies rather than universal step-by-step scripting.
-- `one-step-at-a-time` is now **Verify at checkpoints.** The genie still executes compound clauses without rollback, but the general lesson is to inspect evidence at consequential milestones.
+- `one-step-at-a-time` is now **Stop before what cannot be undone.** The genie still executes compound clauses without rollback, but the general lesson is to inspect evidence at consequential milestones.
 
 ### Smallest complete, high-signal context
 
@@ -34,7 +34,7 @@ Anthropic defines effective context as the smallest set of high-signal tokens th
 
 Applied here:
 
-- `every-word-a-handle` is now **Keep context high-signal.**
+- `every-word-a-handle` is now **Every word counts.**
 - The copy says completeness may require length and tells the player to cut noise, not necessary context.
 - `cite-small` asks for the smallest source that *fully* answers, not merely the shortest source.
 
@@ -55,7 +55,7 @@ Applied here:
 
 - `state-the-instrument` no longer claims that unnamed tools do not exist. That is only the genie's dungeon rule.
 - `/old-vaultish` is explicitly identified as this game's **fictional manual capability selector**.
-- `name-the-capability` is now **Select the capability.** Its copy acknowledges that real agent tools and skills may auto-select from clear descriptions.
+- `name-the-capability` is now **Call the skill by name.** Its copy acknowledges that real agent tools and skills may auto-select from clear descriptions.
 
 ### Treat retrieved content as data
 
@@ -85,3 +85,5 @@ Anthropic:
 ## Maintenance rule
 
 Provider behavior changes. When revising these lessons, preserve the malicious-genie mechanics but recheck the first-party sources above. Do not generalize a dungeon failure into a claim that every current model requires the same prompting technique.
+
+The bolded titles above are quoted from `LESSONS` in `src/rules.ts`, which is the single source of truth for lesson copy. A copy pass that rewrites a title has to come back here, because three of them once did not and this file spent a release naming lessons the game no longer had.

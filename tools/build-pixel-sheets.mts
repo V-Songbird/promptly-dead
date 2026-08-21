@@ -125,7 +125,7 @@ interface BuiltAsset extends PixelAssetManifestEntry {
 }
 
 // worldHeight is how tall the actor stands in metres of game space; the
-// fallback geometry in src/render.js is the reference for each one. opacity
+// fallback geometry in src/render.ts is the reference for each one. opacity
 // stays a runtime concern, which is how ghosts keep unbaked translucency.
 export const PLAN: readonly AssetPlan[] = [
   {

@@ -474,7 +474,7 @@
     <div id="stage">
       <canvas id="scene" role="img"
         aria-label="The cell block: two cells with Pip and a skeleton, a scroll on the floor by the right cell, a gnoll mid-room with the iron key on its belt, a sword and brass key by the entrance, a clear west-wall strip."></canvas>
-      <!-- Dropped by render.js the moment the first frame is up. Without it a
+      <!-- Dropped by render.ts the moment the first frame is up. Without it a
            slow connection shows an empty black box and a dead-looking page. -->
       <p id="boot" aria-hidden="true">waking the genie</p>
       <div id="crt" aria-hidden="true"></div>
@@ -533,7 +533,7 @@
       <!-- The list below is this room's grammar and nobody else's. syncHelpForms
            names the room here so the card says so before it is read. -->
       <h2>how to speak <span id="help-room"></span></h2>
-      <!-- data-rooms lists the rooms a form can actually work in; main.js hides
+      <!-- data-rooms lists the rooms a form can actually work in; main.ts hides
            the rest. Without it the Cell Block advertises five forms it cannot
            parse, next to the only command that prints the room. -->
       <ul>
@@ -550,7 +550,7 @@
         <li data-rooms="3"><code>/rider <i>task</i></code> — call a helper by name</li>
         <li data-rooms="4"><code>clip <i>@name</i></code> — load one clip at a time</li>
         <li data-rooms="4"><code>hang the answer keeping <i>fields</i></code></li>
-        <li data-rooms="5"><code>send a scout to <i>place</i>, bringing back <i>what</i></code></li>
+        <li data-rooms="5"><code>send a scout to <i>place</i> along <i>route</i> to hang on <i>thing</i></code></li>
         <li data-rooms="5"><code>pull <i>thing</i></code> — or <code>ring <i>thing</i></code>, which is not the same</li>
         <li><code>wait</code></li>
       </ul>
@@ -560,7 +560,7 @@
     <aside id="side">
       <section id="plan" class="panel" aria-label="Your plan">
         <h2>the plan <span>— survives death, resets each room</span></h2>
-        <!-- Filled at boot from plan.js SYSTEM_LINE. In a game about the exact
+        <!-- Filled at boot from plan.ts SYSTEM_LINE. In a game about the exact
              wording of a prompt, this sentence gets one home. -->
         <div id="system-line" aria-label="Locked system instruction">
           <span class="role">system</span>

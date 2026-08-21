@@ -1,4 +1,4 @@
-// rules.js — the curated misreading catalog and the lesson list. Data, no machinery.
+// rules.ts — the curated misreading catalog and the lesson list. Data, no machinery.
 // Rows are ordered most-specific-first; FIRST MATCH WINS. Success rows precede
 // their trap rows. See DESIGN.md section 3.
 
@@ -1504,7 +1504,7 @@ export const RULES5: CuratedRule[] = [
   },
 ];
 
-// No level-4 entry: the gallery has its own exact-path grammar in interpret.js
+// No level-4 entry: the gallery has its own exact-path grammar in interpret.ts
 // and never enters the rule loop, so a row added here could never fire.
 export const RULES_BY_LEVEL: Readonly<Record<number, readonly CuratedRule[]>> = { 1: RULES, 2: RULES2, 3: RULES3, 5: RULES5 };
 
@@ -2169,7 +2169,7 @@ export const LESSONS: Readonly<Record<string, Lesson>> = {
     template: 'open the door using @shelf/unlock-door.md',
     templates: {
       3: 'copy @shelf/____.md onto the card (one card, not the shelf)',
-      5: 'send a scout to the ____, bringing back ____ (that one thing, not the garden)',
+      5: 'send a scout to the ____ along the ____ to hang on the ____ (one job, not the garden)',
     },
   },
   'name-the-capability': {
@@ -2187,10 +2187,13 @@ export const LESSONS: Readonly<Record<string, Lesson>> = {
   },
   'brief-the-blind': {
     title: 'Write for someone who was not there.',
-    tip: 'Whoever you send has none of what you have. Not what you read, not what you looked at, not what you asked me a minute ago. Everything it needs goes in the brief, including what to bring back and what to do if it cannot.',
+    tip: 'Whoever you send has none of what you have. Not what you read, not what you looked at, not what you asked me a minute ago. Everything it needs goes in the brief: where to go, which way round, what to do when it arrives, and how long to go on doing it.',
     card: 'THE BRIEF',
     cardLine: 'It knows what you wrote and nothing else.',
-    template: 'send a scout to the ____, bringing back ____',
+    // The garden has nothing to fetch. Its one field is a job that the scout
+    // goes on doing, so a shape ending in 'bringing back ____' spent a figure
+    // every time a player filled it in as written.
+    template: 'send a scout to the ____ along the ____ to hang on the ____',
   },
   'curate-precedents': {
     title: 'Check your examples.',

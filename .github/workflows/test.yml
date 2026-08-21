@@ -1,5 +1,6 @@
-# The 267-plus tests are the product's only proof. Before this file nothing ran
-# them on push, so a red suite could reach main unnoticed.
+# The suite is the product's only proof. Before this file nothing ran it on
+# push, so a red suite could reach the default branch unnoticed. The count is
+# deliberately not written down here: it was, and it went stale by sixty.
 #
 # The install step is real work, not ceremony: the sources are TypeScript and
 # test/pixel-billboards.test.ts imports three, so nothing runs without

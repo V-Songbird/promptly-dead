@@ -1375,7 +1375,7 @@ $('plan-run').addEventListener('click', () => {
   void runPlan();
 });
 // Rewriting a cleared room's plan more tightly is the natural second pass, and
-// without this the only way back to room 1 is finishing all four.
+// without this the only way back to room 1 is finishing every room there is.
 $('plan-fresh').addEventListener('click', () => {
   if (confirm('Start over from the cell block? This clears every saved room plan and both counters.')) freshRun();
 });

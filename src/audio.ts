@@ -9,6 +9,7 @@ type NoiseToken = 'K' | 'H' | 'S' | 'W' | 'P';
 type NonKickNoiseToken = Exclude<NoiseToken, 'K'>;
 type StingerName = 'death' | 'win' | 'room';
 type EventSfxName = 'take' | 'move' | 'attack' | 'open' | 'put' | 'blocked'
+  | 'lost' | 'reported' | 'spotted'
   | 'verdictAccepted' | 'verdictRejected' | 'latch' | 'counterweight' | 'chandelier';
 
 interface RoomTrack {
@@ -315,6 +316,33 @@ export const EVENT_SFX: Readonly<Record<EventSfxName, Cue>> = deepFreeze({
       { at: 0.065, note: 'C#3', voice: 'square', duration: 0.10, gain: 0.12 },
     ],
   },
+  reported: {
+    // A slate read back, and a counterweight taking up the weight behind it.
+    // The garden's one good outcome that is not the way out.
+    events: [
+      { at: 0.00, note: 'D5', voice: 'square', duration: 0.07, gain: 0.13 },
+      { at: 0.065, note: 'A5', voice: 'square', duration: 0.09, gain: 0.12 },
+      { at: 0.13, note: 'D3', voice: 'triangle', duration: 0.18, gain: 0.14, slideTo: 'A3' },
+    ],
+  },
+  lost: {
+    // A clay figure that does not come back. It sits under the death stinger on
+    // purpose: the errand was spent, and the hero is still standing.
+    events: [
+      { at: 0.00, note: 'A3', voice: 'triangle', duration: 0.12, gain: 0.15, slideTo: 'D3' },
+      { at: 0.12, note: 'D3', voice: 'triangle', duration: 0.20, gain: 0.13, slideTo: 'A2' },
+      { at: 0.14, noise: 'W', gain: 0.08 },
+    ],
+  },
+  spotted: {
+    // Four bows coming off four shoulders. It resolves nowhere, because the
+    // room is saying that the next thing done here is the last one.
+    events: [
+      { at: 0.00, noise: 'H', gain: 0.07 },
+      { at: 0.02, note: 'F#4', voice: 'square', duration: 0.10, gain: 0.15 },
+      { at: 0.12, note: 'C5', voice: 'square', duration: 0.22, gain: 0.14 },
+    ],
+  },
   verdictAccepted: {
     // A clipped PSG major-sixth fanfare: ceremonial, but short enough to leave
     // room for the campaign win stinger emitted immediately after it.
@@ -370,9 +398,11 @@ export const MIX_LEVELS: Readonly<{ master: number; music: number; sfx: number }
   master: 0.20, music: 0.30, sfx: 0.38,
 });
 
-// Keys are engine event types, exactly as engine.js emits them. Nothing else
+// Keys are engine event types, exactly as engine.ts emits them. Nothing else
 // belongs here: an alias for a type the engine never sends is a cue that can
-// never play, and it makes the table look complete when it is not.
+// never play, and it makes the table look complete when it is not. The suite
+// walks ENGINE_EVENT_TYPES against this table, so a new event type arrives
+// silent for exactly as long as it takes to run the tests.
 const EVENT_ALIASES: Readonly<Record<string, EventSfxName>> = deepFreeze({
   took: 'take', copied: 'take', reviewed: 'take',
   moved: 'move',
@@ -380,6 +410,7 @@ const EVENT_ALIASES: Readonly<Record<string, EventSfxName>> = deepFreeze({
   opened: 'open', clipped: 'open',
   put: 'put',
   blocked: 'blocked',
+  lost: 'lost', reported: 'reported', spotted: 'spotted',
 });
 
 // Engine Gallery events are `{ type: 'verdict', outcome }`; the mechanisms do

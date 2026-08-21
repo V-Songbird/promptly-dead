@@ -1,7 +1,7 @@
 {
   "permissions": {
     "allow": [
-      "Python -m http.server 8331"
+      "Bash(python -m http.server *)"
     ],
     "defaultMode": "auto"
   }
