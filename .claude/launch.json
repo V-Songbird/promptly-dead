@@ -7,7 +7,9 @@
       "runtimeArgs": [
         "-m",
         "http.server",
-        "8321"
+        "8321",
+        "--directory",
+        "dist"
       ],
       "port": 8321
     },
@@ -17,7 +19,9 @@
       "runtimeArgs": [
         "-m",
         "http.server",
-        "8322"
+        "8322",
+        "--directory",
+        "dist"
       ],
       "port": 8322
     },
@@ -27,7 +31,9 @@
       "runtimeArgs": [
         "-m",
         "http.server",
-        "8324"
+        "8324",
+        "--directory",
+        "dist"
       ],
       "port": 8324
     },
@@ -37,7 +43,9 @@
       "runtimeArgs": [
         "-m",
         "http.server",
-        "8331"
+        "8331",
+        "--directory",
+        "dist"
       ],
       "port": 8331
     }

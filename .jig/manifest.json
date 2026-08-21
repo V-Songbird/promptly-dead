@@ -2,204 +2,344 @@
   "schemaVersion": 1,
   "artifacts": [
     {
-      "id": "jig-governance-480391da",
-      "classIds": [],
-      "kind": "write-rule",
-      "path": ".claude/rules/jig-governance.md",
-      "ownership": "file",
-      "hash": "480391dab836bca2edb6ea0baeafd135e4d2e14371c85c9bf134766ab8123092",
-      "mode": "observe",
-      "provenance": "elicited",
-      "template": {
-        "name": "jig-governance",
-        "version": "1.0.0"
-      },
-      "state": "active",
-      "installedAt": "2026-08-11T23:21:17.198Z",
-      "txId": "89c916a2b2ee"
-    },
-    {
       "id": "ci-workflow-a908cfe6",
       "classIds": [
-        "focused-or-skipped-test",
-        "silent-catch",
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
         "test-file-deletion"
       ],
       "kind": "write-side-file",
       "path": ".github/workflows/jig.yml",
       "ownership": "file",
       "hash": "a908cfe6dcbe91f802cbabe350d961f7f736df51c30f93dfc8d4d55cecc6e64b",
-      "mode": "observe",
       "provenance": "elicited",
+      "proof": null,
+      "install": null,
       "template": {
         "name": "ci-workflow",
         "version": "1.0.0"
       },
       "state": "active",
-      "installedAt": "2026-08-11T23:21:17.198Z",
-      "txId": "89c916a2b2ee"
+      "installedAt": "2026-08-13T22:18:59.961Z",
+      "txId": "3b701268f5bd"
     },
     {
       "id": "activation-b84f0b05",
       "classIds": [
-        "focused-or-skipped-test",
-        "silent-catch",
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
         "test-file-deletion"
       ],
       "kind": "write-side-file",
       "path": ".jig/activation.md",
       "ownership": "file",
       "hash": "b84f0b05fd63fd3208f7b379a18adc85db0ba204728ddf682bd460ec6404f494",
-      "mode": "observe",
       "provenance": "elicited",
+      "proof": null,
+      "install": null,
       "template": {
         "name": "activation",
         "version": "1.0.0"
       },
       "state": "active",
-      "installedAt": "2026-08-11T23:21:17.197Z",
-      "txId": "89c916a2b2ee"
+      "installedAt": "2026-08-13T22:18:59.412Z",
+      "txId": "1a847d65db1e"
     },
     {
-      "id": "check-focused-or-skipped-test-ef590e1a",
+      "id": "check-focused-test-c36af14b",
       "classIds": [
-        "focused-or-skipped-test"
+        "focused-test"
       ],
       "kind": "write-side-file",
-      "path": ".jig/checks/focused-or-skipped-test.check.mjs",
+      "path": ".jig/checks/focused-test.check.mjs",
       "ownership": "file",
-      "hash": "ef590e1a1ee42411d7f01088746cf3eb03074afa20d5ce0e0cc2cd005408b702",
-      "mode": "observe",
+      "hash": "c36af14b737d797641dae983a24380989dcc98e240c8aedd0867fd0304af755a",
       "provenance": "elicited",
+      "proof": "dfec8f6b283540a0f4816205a9a2f79ed1b631a6ae6840a76a164cc463a09b8c",
+      "install": null,
       "template": {
-        "name": "check-focused-or-skipped-test",
-        "version": "1.0.0"
+        "name": "check-focused-test",
+        "version": "authored"
       },
       "state": "active",
-      "installedAt": "2026-08-11T23:21:17.197Z",
-      "txId": "89c916a2b2ee"
+      "installedAt": "2026-08-13T22:18:04.465Z",
+      "txId": "56e927dc3e8a"
     },
     {
-      "id": "check-driver-a457013f",
+      "id": "check-pipe-to-shell-bcbe7b92",
       "classIds": [
-        "focused-or-skipped-test",
-        "silent-catch",
+        "pipe-to-shell"
+      ],
+      "kind": "write-side-file",
+      "path": ".jig/checks/pipe-to-shell.check.mjs",
+      "ownership": "file",
+      "hash": "bcbe7b92c87de5eaa711e92a66d50576668a9b9702d915effde66648da246776",
+      "provenance": "elicited",
+      "proof": "2c12f7117f5e7e3d7c4f35f53bee5a524ce058da8fddfaeaebcbfbccaeee5e1b",
+      "install": null,
+      "template": {
+        "name": "check-pipe-to-shell",
+        "version": "authored"
+      },
+      "state": "active",
+      "installedAt": "2026-08-13T22:18:59.896Z",
+      "txId": "674fc4001d36"
+    },
+    {
+      "id": "check-driver-494da004",
+      "classIds": [
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
         "test-file-deletion"
       ],
       "kind": "write-side-file",
       "path": ".jig/checks/run.mjs",
       "ownership": "file",
-      "hash": "a457013f8b72d632b27a51b9b7d5611368fa5de6561d104c8f0fba887185d30d",
-      "mode": "observe",
+      "hash": "494da0044be64fd56d2211472a7a147429ddc8f911fe0a3b6931ef6e5c6876c6",
       "provenance": "elicited",
+      "proof": null,
+      "install": null,
       "template": {
         "name": "check-driver",
         "version": "1.0.0"
       },
       "state": "active",
-      "installedAt": "2026-08-11T23:21:17.197Z",
-      "txId": "89c916a2b2ee"
+      "installedAt": "2026-08-13T22:18:59.544Z",
+      "txId": "687c296a4dd9"
     },
     {
-      "id": "check-silent-catch-db333e9c",
+      "id": "check-skipped-test-7844a3e2",
       "classIds": [
-        "silent-catch"
+        "skipped-test"
       ],
       "kind": "write-side-file",
-      "path": ".jig/checks/silent-catch.check.mjs",
+      "path": ".jig/checks/skipped-test.check.mjs",
       "ownership": "file",
-      "hash": "db333e9c9cbfca60ede4ad9fe432d3cabc3c515eabe3c476b910d3429c79f6ea",
-      "mode": "observe",
+      "hash": "7844a3e20cbe2b7348527580bbe07cd753cb2cb53ac7025c3d77f7a49b2a05b4",
       "provenance": "elicited",
+      "proof": "810e0c3f4f582459490abea495481ac7c4b0c22ab2dc71fe7b4c2a9a465dd6a7",
+      "install": null,
       "template": {
-        "name": "check-silent-catch",
-        "version": "1.0.0"
+        "name": "check-skipped-test",
+        "version": "authored"
       },
       "state": "active",
-      "installedAt": "2026-08-11T23:21:17.197Z",
-      "txId": "89c916a2b2ee"
+      "installedAt": "2026-08-13T22:18:04.597Z",
+      "txId": "1bb090b99cf8"
     },
     {
-      "id": "check-test-file-deletion-c34e46e8",
+      "id": "check-swallowed-exception-5f163bf4",
+      "classIds": [
+        "swallowed-exception"
+      ],
+      "kind": "write-side-file",
+      "path": ".jig/checks/swallowed-exception.check.mjs",
+      "ownership": "file",
+      "hash": "5f163bf443be6494249db56a29741c0d73179740f12f62e7fe21c7dc710371fe",
+      "provenance": "elicited",
+      "proof": "340c627b16f979f85579b38bf3744a78c112e0ba9442bf6fe2a68b00e2f206a3",
+      "install": null,
+      "template": {
+        "name": "check-swallowed-exception",
+        "version": "authored"
+      },
+      "state": "active",
+      "installedAt": "2026-08-13T22:26:11.733Z",
+      "txId": "65768c9df36e"
+    },
+    {
+      "id": "check-test-file-deletion-2121c3b3",
       "classIds": [
         "test-file-deletion"
       ],
       "kind": "write-side-file",
       "path": ".jig/checks/test-file-deletion.check.mjs",
       "ownership": "file",
-      "hash": "c34e46e8b2298923c919c7d3ac22095f48610b59b45b1ee953ccec322c367686",
-      "mode": "observe",
+      "hash": "2121c3b3085eb11f310820bfc83c4acc3b95fad4aaa2b242b4d1ed2ab05d29fc",
       "provenance": "elicited",
+      "proof": "969ed58d4fe81e54c89a9f20490d03a720f156c19b20fa77cc2e2a65e46faa3b",
+      "install": null,
       "template": {
         "name": "check-test-file-deletion",
-        "version": "1.0.0"
+        "version": "authored"
       },
       "state": "active",
-      "installedAt": "2026-08-11T23:21:17.198Z",
-      "txId": "89c916a2b2ee"
+      "installedAt": "2026-08-13T22:18:59.781Z",
+      "txId": "e3c0c4805b59"
     },
     {
-      "id": "config-16bc2b64",
+      "id": "config-bca415e6",
       "classIds": [
-        "focused-or-skipped-test",
-        "silent-catch",
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
         "test-file-deletion"
       ],
       "kind": "write-config",
       "path": ".jig/config.json",
       "ownership": "schema",
-      "hash": "16bc2b64138cc8d1125c4a03bc080b2ebd9e8ab59bfde5f77b0af2ff77d2a164",
-      "mode": "observe",
+      "hash": "bca415e632d6b043dced975e04e1e22a5cd536af4694f55c11b45bfaf374228d",
       "provenance": "elicited",
+      "proof": null,
+      "install": null,
       "template": {
         "name": "config",
         "version": "1.0.0"
       },
       "state": "active",
-      "installedAt": "2026-08-11T23:21:17.198Z",
-      "txId": "89c916a2b2ee"
+      "installedAt": "2026-08-13T22:18:04.982Z",
+      "txId": "182f5fb38438"
+    },
+    {
+      "id": "config-612862f4",
+      "classIds": [
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
+        "test-file-deletion"
+      ],
+      "kind": "write-config",
+      "path": ".jig/config.json",
+      "ownership": "schema",
+      "hash": "612862f4ede3b331d2d9922c4d4f50a6f5aa4a07a4a9d40a109dbf38201f3d0c",
+      "provenance": "elicited",
+      "proof": null,
+      "install": null,
+      "template": {
+        "name": "config",
+        "version": "1.0.0"
+      },
+      "state": "active",
+      "installedAt": "2026-08-13T22:24:35.052Z",
+      "txId": "576348e686a3"
+    },
+    {
+      "id": "config-e11e022e",
+      "classIds": [
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
+        "test-file-deletion"
+      ],
+      "kind": "write-config",
+      "path": ".jig/config.json",
+      "ownership": "schema",
+      "hash": "e11e022e154ba91069a047b71d98cab4651113208f7b7622065939bd31e41e4f",
+      "provenance": "elicited",
+      "proof": null,
+      "install": null,
+      "template": {
+        "name": "config",
+        "version": "1.0.0"
+      },
+      "state": "active",
+      "installedAt": "2026-08-13T22:26:24.848Z",
+      "txId": "ab3ad1e3ba15"
     },
     {
       "id": "hook-shim-5fbce143",
       "classIds": [
-        "focused-or-skipped-test",
-        "silent-catch",
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
         "test-file-deletion"
       ],
       "kind": "write-side-file",
       "path": ".jig/hooks/pre-commit",
       "ownership": "file",
       "hash": "5fbce14380de41ea1a181fb5440a038cbf36f929306e4cf4358e03d0966b0dde",
-      "mode": "observe",
       "provenance": "elicited",
+      "proof": null,
+      "install": null,
       "template": {
         "name": "hook-shim",
         "version": "1.0.0"
       },
       "state": "active",
-      "installedAt": "2026-08-11T23:21:17.198Z",
-      "txId": "89c916a2b2ee"
+      "installedAt": "2026-08-13T22:18:59.603Z",
+      "txId": "54c4e7bfed70"
     },
     {
-      "id": "permissions-b23b9d9a",
+      "id": "permissions-40bd780c",
       "classIds": [
-        "focused-or-skipped-test",
-        "silent-catch",
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
         "test-file-deletion"
       ],
       "kind": "write-side-file",
       "path": ".jig/proposed-permissions.json",
       "ownership": "file",
-      "hash": "b23b9d9a8fc2ededd1c2a76c6aba5d661886d8c65fb376cb63ce13baaba81361",
-      "mode": "observe",
+      "hash": "40bd780cbb4f48df2f9fbb696301ccf019de7d14cf7e8b8fcf5a998fc4037164",
       "provenance": "elicited",
+      "proof": null,
+      "install": null,
       "template": {
         "name": "permissions",
         "version": "1.0.0"
       },
       "state": "active",
-      "installedAt": "2026-08-11T23:21:17.198Z",
-      "txId": "89c916a2b2ee"
+      "installedAt": "2026-08-13T22:18:59.663Z",
+      "txId": "72efece27ac5"
+    },
+    {
+      "id": "toolchain-eslint-2c9ff298",
+      "classIds": [
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
+        "test-file-deletion"
+      ],
+      "kind": "write-side-file",
+      "path": "eslint.config.mjs",
+      "ownership": "file",
+      "hash": "2c9ff2989f74202286431c5a60d371e4484e00668446010fb97bcac4d331e7c6",
+      "provenance": "elicited",
+      "proof": null,
+      "install": null,
+      "template": {
+        "name": "toolchain-eslint",
+        "version": "javascript-typescript"
+      },
+      "state": "active",
+      "installedAt": "2026-08-13T22:21:04.209Z",
+      "txId": "da28df516501"
+    },
+    {
+      "id": "toolchain-typescript-6a22084b",
+      "classIds": [
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
+        "test-file-deletion"
+      ],
+      "kind": "write-side-file",
+      "path": "tsconfig.json",
+      "ownership": "file",
+      "hash": "6a22084b963cacb831fca950811cdfdf91e6a4899a6b54dbef0368893a728ac5",
+      "provenance": "elicited",
+      "proof": null,
+      "install": null,
+      "template": {
+        "name": "toolchain-typescript",
+        "version": "javascript-typescript"
+      },
+      "state": "active",
+      "installedAt": "2026-08-13T22:21:04.280Z",
+      "txId": "5e4003b4f4a9"
     }
   ]
 }

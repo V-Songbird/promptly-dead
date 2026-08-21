@@ -47,8 +47,8 @@ remaining props — keys, sword, scrolls — read cleanly as low-poly and share 
 rooms' own geometry, so the finished look is a 3D world with pixel-art actors
 rather than a half-flattened one.
 
-`tools/build-pixel-sheets.mjs` builds every runtime sheet from a downloaded
-bundle and writes `assets/pixel/manifest.js` in the same pass, copying each
+`tools/build-pixel-sheets.mts` builds every runtime sheet from a downloaded
+bundle and writes `assets/pixel/manifest.ts` in the same pass, copying each
 prompt, character id and generation date out of the bundle's own
 `metadata.json`. Sizes, anchors and frame counts are measured from the pixels.
 Nothing in the manifest is typed by hand, so art and provenance cannot drift

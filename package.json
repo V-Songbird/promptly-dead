@@ -3,9 +3,31 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test"
+    "prebuild": "tsx tools/site-files.mts prepare",
+    "build": "tsdown src/main.ts --format esm --platform browser --out-dir dist/src --no-clean --no-config --deps.never-bundle three && tsdown tools/viewport-qa.ts --format esm --platform browser --out-dir dist/tools --no-clean --no-config && tsx tools/site-files.mts copy",
+    "start": "npm run build && python -m http.server --directory dist",
+    "test": "tsx --test \"test/**/*.test.ts\"",
+    "lint": "eslint . --max-warnings 0 --report-unused-disable-directives",
+    "typecheck": "tsc --noEmit",
+    "audit": "npm audit",
+    "check": "npm run lint && npm run typecheck && npm run build && npm test && npm run audit"
   },
   "dependencies": {
     "three": "^0.185.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.2.0",
+    "@types/three": "^0.185.4",
+    "eslint": "^10.8.1",
+    "eslint-import-resolver-typescript": "^4.4.5",
+    "eslint-plugin-import-x": "^4.17.1",
+    "eslint-plugin-n": "^18.3.0",
+    "eslint-plugin-security": "^4.0.1",
+    "globals": "^17.11.0",
+    "tsdown": "^0.22.14",
+    "tsx": "^4.23.12",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.67.0"
   }
 }

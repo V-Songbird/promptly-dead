@@ -1,9 +1,11 @@
 {
   "discoverySuggestions": true,
-  "decisionLog": {
-    "enabled": true
-  },
   "fableEnabled": true,
   "usePersona": false,
-  "omitSections": ["tone", "output_format"]
+  "omitSections": [
+    "tone",
+    "output_format"
+  ],
+  "trialLog": true,
+  "ledger": { "enabled": true }
 }

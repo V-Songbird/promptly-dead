@@ -1,0 +1,277 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  AudioEngine, EVENT_SFX, MIX_LEVELS, ROOM_THEMES, STINGERS, noteToFrequency,
+} from '../src/audio.js';
+import { CAMPAIGN_LEVELS } from '../src/world.js';
+import { required } from './helpers.js';
+
+const NOTE = /^[A-G](?:#|b)?-?\d$/;
+const NOISE = new Set(['K', 'H', 'S', 'W', 'P']);
+
+void test('tracker themes are deterministic, frozen, and complete for every room', () => {
+  assert.deepEqual(Object.keys(ROOM_THEMES), CAMPAIGN_LEVELS.map(String));
+  assert.ok(Object.isFrozen(ROOM_THEMES));
+  for (const [level, theme] of Object.entries(ROOM_THEMES)) {
+    assert.equal(theme.steps, 16, `level ${level}`);
+    assert.ok(theme.bpm >= 60 && theme.bpm <= 90, `level ${level} tempo`);
+    assert.ok(theme.tracks.length >= 3, `level ${level} tracks`);
+    assert.ok(Object.isFrozen(theme.tracks), `level ${level} frozen tracks`);
+    for (const track of theme.tracks) {
+      assert.equal(track.pattern.length, theme.steps, `level ${level} pattern length`);
+      assert.ok(Object.isFrozen(track.pattern), `level ${level} frozen pattern`);
+      for (const token of track.pattern) {
+        assert.ok(token == null || NOTE.test(token) || NOISE.has(token), `level ${level}: ${token}`);
+      }
+    }
+  }
+
+  // No runtime randomness or regenerating getters hide behind the exported data.
+  assert.equal(JSON.stringify(ROOM_THEMES), JSON.stringify(ROOM_THEMES));
+});
+
+void test('note conversion follows equal temperament and rejects non-notes safely', () => {
+  assert.equal(noteToFrequency('A4'), 440);
+  assert.ok(Math.abs(required(noteToFrequency('C4'), 'C4 frequency') - 261.625565) < 0.00001);
+  assert.ok(Math.abs(
+    required(noteToFrequency('Bb3'), 'Bb3 frequency')
+      - required(noteToFrequency('A#3'), 'A#3 frequency'),
+  ) < 1e-10);
+  assert.equal(noteToFrequency(null), null);
+  assert.equal(noteToFrequency('H4'), null);
+  assert.equal(noteToFrequency('C10'), null);
+});
+
+void test('all requested stingers and event hooks are authored as bounded deterministic cues', () => {
+  assert.deepEqual(Object.keys(STINGERS).sort(), ['death', 'room', 'win']);
+  assert.deepEqual(Object.keys(EVENT_SFX).sort(), [
+    'attack', 'blocked', 'chandelier', 'counterweight', 'latch', 'move', 'open', 'put', 'take',
+    'verdictAccepted', 'verdictRejected',
+  ]);
+  for (const table of [STINGERS, EVENT_SFX]) {
+    assert.ok(Object.isFrozen(table));
+    for (const cue of Object.values(table)) {
+      assert.ok(cue.events.length > 0);
+      assert.ok(Object.isFrozen(cue.events));
+      for (const event of cue.events) {
+        assert.ok(event.at >= 0 && event.at < 1);
+        const duration = 'duration' in event ? event.duration : 0.4;
+        assert.ok(duration > 0 && duration <= 0.75);
+        assert.ok(event.gain > 0 && event.gain <= 0.30);
+        assert.ok('note' in event ? noteToFrequency(event.note) : NOISE.has(event.noise));
+      }
+    }
+  }
+  assert.ok(MIX_LEVELS.master <= 0.20);
+  assert.ok(MIX_LEVELS.music <= 0.30);
+  assert.ok(MIX_LEVELS.sfx <= 0.40);
+});
+
+interface FakeParam {
+  value: number;
+  setValueAtTime(value: number): void;
+  linearRampToValueAtTime(value: number): void;
+  exponentialRampToValueAtTime(value: number): void;
+  setTargetAtTime(value: number): void;
+  cancelScheduledValues(): void;
+}
+
+interface FakeNode {
+  connect(destination?: unknown): FakeNode;
+  disconnect(): void;
+}
+
+interface FakeGain extends FakeNode {
+  gain: FakeParam;
+}
+
+interface FakeSource extends FakeNode {
+  started: boolean;
+  stopped: boolean;
+  onended: (() => void) | null;
+  start(): void;
+  stop(): void;
+}
+
+interface FakeContext {
+  state: string;
+  currentTime: number;
+  sampleRate: number;
+  destination: FakeNode;
+  createGain(): FakeGain;
+  createDynamicsCompressor(): FakeNode & {
+    threshold: FakeParam;
+    knee: FakeParam;
+    ratio: FakeParam;
+    attack: FakeParam;
+    release: FakeParam;
+  };
+  createBuffer(channels: number, length: number): { getChannelData(): Float32Array };
+  createOscillator(): FakeSource & { frequency: FakeParam; type: string };
+  createBufferSource(): FakeSource & { buffer: { getChannelData(): Float32Array } | null };
+  createBiquadFilter(): FakeNode & { type: string; frequency: FakeParam };
+  resume(): Promise<void>;
+  close(): Promise<void>;
+}
+
+function fakeAudioContext(): {
+  context: FakeContext;
+  gains: FakeGain[];
+  sources: FakeSource[];
+} {
+  const makeParam = (initial = 0): FakeParam => ({
+    value: initial,
+    setValueAtTime(value: number) { this.value = value; },
+    linearRampToValueAtTime(value: number) { this.value = value; },
+    exponentialRampToValueAtTime(value: number) { this.value = value; },
+    setTargetAtTime(value: number) { this.value = value; },
+    cancelScheduledValues() {},
+  });
+  const makeNode = (): FakeNode => ({ connect() { return this; }, disconnect() {} });
+  const gains: FakeGain[] = [];
+  const sources: FakeSource[] = [];
+  const context: FakeContext = {
+    state: 'suspended', currentTime: 0, sampleRate: 8000, destination: makeNode(),
+    createGain() {
+      const node = { ...makeNode(), gain: makeParam(1) };
+      gains.push(node);
+      return node;
+    },
+    createDynamicsCompressor() {
+      return { ...makeNode(), threshold: makeParam(), knee: makeParam(), ratio: makeParam(),
+        attack: makeParam(), release: makeParam() };
+    },
+    createBuffer(_channels: number, length: number) {
+      const data = new Float32Array(length);
+      return { getChannelData: () => data };
+    },
+    createOscillator() {
+      const onended: (() => void) | null = null;
+      const node = { ...makeNode(), frequency: makeParam(), type: 'sine',
+        started: false, stopped: false,
+        start() { this.started = true; }, stop() { this.stopped = true; },
+        onended };
+      sources.push(node);
+      return node;
+    },
+    createBufferSource() {
+      const onended: (() => void) | null = null;
+      const node = { ...makeNode(), buffer: null,
+        started: false, stopped: false,
+        start() { this.started = true; }, stop() { this.stopped = true; },
+        onended };
+      sources.push(node);
+      return node;
+    },
+    createBiquadFilter() {
+      return { ...makeNode(), type: 'lowpass', frequency: makeParam() };
+    },
+    resume() { this.state = 'running'; return Promise.resolve(); },
+    close() { this.state = 'closed'; return Promise.resolve(); },
+  };
+  return { context, gains, sources };
+}
+
+void test('real Gallery verdict events route to accepted, rejected, and physical mechanism cues', async () => {
+  const { context, sources } = fakeAudioContext();
+  const audio = new AudioEngine({ contextFactory: () => context });
+  assert.equal(audio.startRoom(4), true);
+  assert.equal(await audio.unlock(), true);
+
+  const scheduledBy = (event: unknown) => {
+    const before = sources.length;
+    const result = audio.playEvent(event);
+    return { result, count: sources.length - before };
+  };
+  assert.deepEqual(scheduledBy({ type: 'verdict', outcome: 'accepted' }),
+    { result: true, count: EVENT_SFX.verdictAccepted.events.length });
+  for (const outcome of ['relevance', 'policy', 'disputed']) {
+    assert.deepEqual(scheduledBy({ type: 'verdict', outcome }),
+      { result: true, count: EVENT_SFX.verdictRejected.events.length }, outcome);
+  }
+  for (const outcome of ['contradiction', 'improvised']) {
+    assert.deepEqual(scheduledBy({ type: 'verdict', outcome }), {
+      result: true,
+      count: EVENT_SFX.latch.events.length + EVENT_SFX.counterweight.events.length,
+    }, outcome);
+  }
+  assert.deepEqual(scheduledBy({ type: 'verdict', outcome: 'leak' }),
+    { result: true, count: EVENT_SFX.chandelier.events.length });
+  assert.deepEqual(scheduledBy({ type: 'verdict', outcome: 'unknown' }),
+    { result: false, count: 0 });
+  assert.deepEqual(scheduledBy('verdict'), { result: false, count: 0 },
+    'a string-only verdict cannot guess its outcome');
+
+  await audio.teardown();
+});
+
+// Every type engine.js emits and hooks here must actually schedule something.
+// Half this table used to name types the engine never sends, which made the
+// four it does send — including laying the shelf across the chasm — look covered.
+void test('every hooked engine event type schedules a cue', async () => {
+  const { context } = fakeAudioContext();
+  const audio = new AudioEngine({ contextFactory: () => context });
+  assert.equal(audio.startRoom(1), true);
+  assert.equal(await audio.unlock(), true);
+  for (const type of ['took', 'moved', 'killed', 'opened', 'put', 'copied', 'reviewed', 'clipped', 'blocked']) {
+    assert.equal(audio.playEvent({ type }), true, type);
+  }
+  await audio.teardown();
+});
+
+void test('audio is lazy: room selection does not create a context before explicit unlock', async () => {
+  let factoryCalls = 0;
+  const audio = new AudioEngine({
+    contextFactory: () => {
+      factoryCalls += 1;
+      throw new Error('simulated unavailable audio device');
+    },
+  });
+  assert.equal(audio.startRoom(2), true);
+  assert.equal(audio.currentLevel, 2);
+  assert.equal(factoryCalls, 0);
+  assert.equal(audio.playEvent('took'), false);
+  assert.equal(await audio.unlock(), false);
+  assert.equal(factoryCalls, 1);
+  assert.equal(audio.unlocked, false);
+  await audio.teardown();
+});
+
+void test('a Web Audio-compatible context unlocks, schedules cues, mutes, and closes cleanly', async () => {
+  const { context, gains, sources } = fakeAudioContext();
+
+  const audio = new AudioEngine({ contextFactory: () => context });
+  assert.equal(audio.startRoom(1), true);
+  assert.equal(await audio.unlock(), true);
+  assert.equal(audio.unlocked, true);
+  assert.ok(sources.some((source) => source.started), 'theme scheduled after unlock');
+  const scheduledAfterFirstUnlock = sources.length;
+  assert.equal(await audio.unlock(), true);
+  assert.equal(sources.length, scheduledAfterFirstUnlock, 'repeated unlock does not restart the theme');
+  assert.equal(audio.playEvent({ type: 'took' }), true);
+  assert.equal(audio.playStinger('room'), true);
+  assert.equal(audio.setMuted(true), true);
+  assert.equal(required(gains[0], 'master gain').gain.value, 0);
+  assert.equal(audio.playStinger('win'), false, 'muted cues are not needlessly scheduled');
+  assert.equal(audio.setMuted(false), false);
+  assert.equal(required(gains[0], 'master gain').gain.value, MIX_LEVELS.master);
+  await audio.teardown();
+  assert.equal(context.state, 'closed');
+  assert.ok(sources.every((source) => source.stopped));
+});
+
+void test('unsupported audio, mute, invalid cues, and repeated teardown fail gracefully', async () => {
+  const audio = new AudioEngine({ contextFactory: null });
+  assert.equal(audio.startRoom(99), false);
+  assert.equal(audio.currentLevel, null);
+  assert.equal(audio.startRoom(1), true);
+  assert.equal(await audio.unlock(), false);
+  assert.equal(audio.setMuted(true), true);
+  assert.equal(audio.muted, true);
+  assert.equal(audio.toggleMuted(), false);
+  assert.equal(audio.playEvent('not-an-event'), false);
+  assert.equal(audio.playStinger('not-a-stinger'), false);
+  await audio.teardown();
+  await audio.teardown();
+  assert.equal(audio.currentLevel, null);
+});

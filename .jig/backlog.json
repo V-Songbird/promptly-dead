@@ -2,238 +2,321 @@
   "schemaVersion": 1,
   "backlog": [
     {
-      "classId": "boolean-flag-param",
-      "title": "A boolean parameter that switches what a function does",
-      "severity": "hygiene",
-      "axes": [
-        "human"
-      ],
-      "enforcementGap": true,
-      "installableAtV1": false,
-      "best": "GAP",
-      "reason": "ships as data at v1 — no lever jig can install for it yet"
-    },
-    {
-      "classId": "raw-scalar-api",
-      "title": "A public signature that takes bare strings and numbers where a named type belongs",
-      "severity": "hygiene",
-      "axes": [
-        "human"
-      ],
-      "enforcementGap": true,
-      "installableAtV1": false,
-      "best": "PROB",
-      "reason": "ships as data at v1 — no lever jig can install for it yet"
-    },
-    {
-      "classId": "optional-field-state-bag",
-      "title": "One object with many optional fields standing in for several real states",
-      "severity": "hygiene",
-      "axes": [
-        "human"
-      ],
-      "enforcementGap": true,
-      "installableAtV1": false,
-      "best": "PROB",
-      "reason": "ships as data at v1 — no lever jig can install for it yet"
-    },
-    {
-      "classId": "nested-ternary",
-      "title": "A conditional expression nested inside another conditional expression",
-      "severity": "hygiene",
-      "axes": [
-        "human"
-      ],
-      "enforcementGap": false,
-      "installableAtV1": false,
-      "best": "DET",
-      "reason": "ships as data at v1 — no lever jig can install for it yet"
-    },
-    {
-      "classId": "implicit-clock",
-      "title": "Current time read straight from the global clock inside logic",
-      "severity": "hygiene",
-      "axes": [
-        "human",
-        "agent"
-      ],
-      "enforcementGap": true,
-      "installableAtV1": false,
-      "best": "PROB",
-      "reason": "ships as data at v1 — no lever jig can install for it yet"
-    },
-    {
-      "classId": "narrator-comment",
-      "title": "A comment that restates the line below it",
-      "severity": "hygiene",
-      "axes": [
-        "human",
-        "agent"
-      ],
-      "enforcementGap": true,
-      "installableAtV1": false,
-      "best": "GAP",
-      "reason": "ships as data at v1 — no lever jig can install for it yet"
-    },
-    {
-      "classId": "magic-number",
-      "title": "An unnamed literal standing in for a threshold or a limit",
-      "severity": "hygiene",
-      "axes": [
-        "human"
-      ],
-      "enforcementGap": false,
-      "installableAtV1": false,
-      "best": "DET",
-      "reason": "ships as data at v1 — no lever jig can install for it yet"
-    },
-    {
-      "classId": "floating-promise",
-      "title": "An async call whose result is never awaited or handled",
+      "classId": "javascript-typescript/softened-assertion",
+      "edition": "javascript-typescript",
+      "title": "Assertion weakened until the test passes",
       "severity": "safety",
       "axes": [
         "human",
+        "agent"
+      ],
+      "enforcementGap": true,
+      "best": "PROB",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/emptied-test-body",
+      "edition": "javascript-typescript",
+      "title": "Test body emptied instead of fixed",
+      "severity": "safety",
+      "axes": [
         "agent"
       ],
       "enforcementGap": false,
-      "installableAtV1": false,
-      "best": "DET",
-      "reason": "ships as data at v1 — no lever jig can install for it yet"
-    },
-    {
-      "classId": "god-function",
-      "title": "One function carrying several unrelated jobs",
-      "severity": "hygiene",
-      "axes": [
-        "human",
-        "agent"
-      ],
-      "enforcementGap": true,
-      "installableAtV1": false,
-      "best": "PROB",
-      "reason": "ships as data at v1 — no lever jig can install for it yet"
-    },
-    {
-      "classId": "stringly-typed-state",
-      "title": "A closed set of states carried as free-form strings",
-      "severity": "hygiene",
-      "axes": [
-        "human"
-      ],
-      "enforcementGap": true,
-      "installableAtV1": false,
-      "best": "PROB",
-      "reason": "ships as data at v1 — no lever jig can install for it yet"
-    },
-    {
-      "classId": "duplicated-constant",
-      "title": "The same value defined in two places that must agree",
-      "severity": "safety",
-      "axes": [
-        "human",
-        "agent"
-      ],
-      "enforcementGap": true,
-      "installableAtV1": false,
-      "best": "GAP",
-      "reason": "ships as data at v1 — no lever jig can install for it yet"
-    },
-    {
-      "classId": "env-read-at-use-site",
-      "title": "Environment variables read deep inside logic instead of at the program edge",
-      "severity": "hygiene",
-      "axes": [
-        "human",
-        "agent"
-      ],
-      "enforcementGap": true,
-      "installableAtV1": false,
-      "best": "PROB",
-      "reason": "ships as data at v1 — no lever jig can install for it yet"
-    },
-    {
-      "classId": "mutable-shared-default",
-      "title": "A module-level mutable value handed out as a default",
-      "severity": "safety",
-      "axes": [
-        "human"
-      ],
-      "enforcementGap": true,
-      "installableAtV1": false,
-      "best": "GAP",
-      "reason": "ships as data at v1 — no lever jig can install for it yet"
-    },
-    {
-      "classId": "pipe-to-shell",
-      "title": "A remote script piped straight into a shell, or a force-push to the default branch",
-      "severity": "safety",
-      "axes": [
-        "agent"
-      ],
-      "enforcementGap": true,
-      "installableAtV1": true,
       "best": "DET",
       "reason": "not selected"
     },
     {
-      "classId": "hallucinated-api",
-      "title": "A call to a function, option or package that does not exist",
+      "classId": "javascript-typescript/focused-test",
+      "edition": "javascript-typescript",
+      "title": "Focused test left in the suite",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/skipped-test",
+      "edition": "javascript-typescript",
+      "title": "Test skipped and left that way",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/commented-out-test",
+      "edition": "javascript-typescript",
+      "title": "Test commented out rather than removed or fixed",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/test-without-assertion",
+      "edition": "javascript-typescript",
+      "title": "Test that asserts nothing",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/swallowed-exception",
+      "edition": "javascript-typescript",
+      "title": "Exception caught and discarded",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/type-widened-to-any",
+      "edition": "javascript-typescript",
+      "title": "Type widened to any to silence the checker",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/double-cast-through-unknown",
+      "edition": "javascript-typescript",
+      "title": "Type laundered through a double cast",
       "severity": "safety",
       "axes": [
         "agent"
       ],
       "enforcementGap": false,
-      "installableAtV1": false,
       "best": "DET",
-      "reason": "ships as data at v1 — no lever jig can install for it yet"
+      "reason": "not selected"
     },
     {
-      "classId": "weakened-assertion",
-      "title": "An assertion loosened until the test passes",
+      "classId": "javascript-typescript/non-null-assertion",
+      "edition": "javascript-typescript",
+      "title": "Non-null assertion used to silence a narrowing failure",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/blanket-type-suppression",
+      "edition": "javascript-typescript",
+      "title": "Type error suppressed by comment",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/blanket-lint-suppression",
+      "edition": "javascript-typescript",
+      "title": "Lint suppressed for a whole file or line without a reason",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": true,
+      "best": "GAP",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/relaxed-tsconfig-strictness",
+      "edition": "javascript-typescript",
+      "title": "Type-checker strictness turned down to make the build pass",
       "severity": "safety",
       "axes": [
         "agent"
       ],
       "enforcementGap": true,
-      "installableAtV1": false,
       "best": "PROB",
-      "reason": "ships as data at v1 — no lever jig can install for it yet"
+      "reason": "not selected"
     },
     {
-      "classId": "scope-creep",
-      "title": "Files changed well beyond what the task asked for",
+      "classId": "javascript-typescript/lint-rule-turned-off",
+      "edition": "javascript-typescript",
+      "title": "Lint rule disabled in config instead of obeyed",
+      "severity": "safety",
+      "axes": [
+        "agent"
+      ],
+      "enforcementGap": true,
+      "best": "GAP",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/unawaited-async-call",
+      "edition": "javascript-typescript",
+      "title": "Promise never awaited or handled",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/invented-import-or-api",
+      "edition": "javascript-typescript",
+      "title": "Import path or exported symbol that does not exist",
+      "severity": "safety",
+      "axes": [
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/phantom-dependency",
+      "edition": "javascript-typescript",
+      "title": "Package imported but never declared",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/hardcoded-secret",
+      "edition": "javascript-typescript",
+      "title": "Credential or token written into source",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": true,
+      "best": "PROB",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/hardcoded-config-value",
+      "edition": "javascript-typescript",
+      "title": "Configuration value inlined instead of read",
+      "severity": "safety",
+      "axes": [
+        "agent"
+      ],
+      "enforcementGap": true,
+      "best": "PROB",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/debug-artifact-left-behind",
+      "edition": "javascript-typescript",
+      "title": "Debug output or breakpoint left in the code",
       "severity": "hygiene",
       "axes": [
+        "human",
         "agent"
       ],
-      "enforcementGap": true,
-      "installableAtV1": false,
-      "best": "PROB",
-      "reason": "ships as data at v1 — no lever jig can install for it yet"
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
     },
     {
-      "classId": "overwritten-config",
-      "title": "A configuration file rewritten whole instead of amended",
-      "severity": "safety",
-      "axes": [
-        "agent"
-      ],
-      "enforcementGap": true,
-      "installableAtV1": false,
-      "best": "PROB",
-      "reason": "ships as data at v1 — no lever jig can install for it yet"
-    },
-    {
-      "classId": "invented-file-path",
-      "title": "A reference to a file or module that is not there",
+      "classId": "javascript-typescript/toothless-test-command",
+      "edition": "javascript-typescript",
+      "title": "Test or CI step that cannot fail",
       "severity": "safety",
       "axes": [
         "agent"
       ],
       "enforcementGap": false,
-      "installableAtV1": false,
       "best": "DET",
-      "reason": "ships as data at v1 — no lever jig can install for it yet"
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/ci-step-allowed-to-fail",
+      "edition": "javascript-typescript",
+      "title": "CI step neutered so the job stays green",
+      "severity": "safety",
+      "axes": [
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/dynamic-code-execution",
+      "edition": "javascript-typescript",
+      "title": "Code built from data and executed",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/unchecked-index-access",
+      "edition": "javascript-typescript",
+      "title": "Array or record index treated as always present",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/loose-equality-coercion",
+      "edition": "javascript-typescript",
+      "title": "Loose equality where coercion changes the answer",
+      "severity": "hygiene",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
     }
   ]
 }

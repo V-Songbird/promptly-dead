@@ -1,7 +1,10 @@
 node_modules/
 .idea/
 
+# Build output. `npm run build` regenerates every byte of it from src/.
+dist/
+
 # Raw PixelLab downloads and unreviewed candidates. Only sheets written by
-# tools/build-pixel-sheets.mjs, and listed in the manifest, belong in the repo.
+# tools/build-pixel-sheets.mts, and listed in the manifest, belong in the repo.
 assets/pixel/_candidates/
 assets/pixel/_bundles/

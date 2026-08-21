@@ -11,23 +11,6 @@
     </style>
   </head>
   <body>
-    <script>
-      // Dev-only harness. Media queries resolve against the iframe width, so a
-      // desktop Chrome window can drive every breakpoint with a live rAF loop.
-      const sizes = (new URLSearchParams(location.search).get('sizes') || '320x720,375x812,768x1024')
-        .split(',').map((pair) => pair.split('x').map(Number));
-      for (const [w, h] of sizes) {
-        const fig = document.createElement('figure');
-        const cap = document.createElement('figcaption');
-        cap.textContent = `${w}×${h}`;
-        const frame = document.createElement('iframe');
-        frame.title = `${w} by ${h} game viewport`;
-        frame.width = w;
-        frame.height = h;
-        frame.src = `/?qa-viewport=${w}`;
-        fig.append(cap, frame);
-        document.body.append(fig);
-      }
-    </script>
+    <script type="module" src="viewport-qa.js"></script>
   </body>
 </html>

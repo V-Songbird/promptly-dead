@@ -1,0 +1,828 @@
+// audio.ts — procedural, asset-free 16-bit-console-style music and effects.
+//
+// This module deliberately has no DOM dependency and creates no AudioContext at
+// import time. Call startRoom() whenever the level changes, then call unlock()
+// from a click/key handler. Unsupported browsers simply return false.
+
+type Level = 1 | 2 | 3 | 4 | 5;
+type NoiseToken = 'K' | 'H' | 'S' | 'W' | 'P';
+type NonKickNoiseToken = Exclude<NoiseToken, 'K'>;
+type StingerName = 'death' | 'win' | 'room';
+type EventSfxName = 'take' | 'move' | 'attack' | 'open' | 'put' | 'blocked'
+  | 'verdictAccepted' | 'verdictRejected' | 'latch' | 'counterweight' | 'chandelier';
+
+interface RoomTrack {
+  readonly voice: OscillatorType | 'noise';
+  readonly gain: number;
+  readonly gate: number;
+  readonly pattern: readonly (string | null)[];
+}
+
+interface RoomTheme {
+  readonly id: string;
+  readonly bpm: number;
+  readonly stepsPerBeat: number;
+  readonly steps: number;
+  readonly tracks: readonly RoomTrack[];
+}
+
+interface ToneSpec {
+  readonly note: string;
+  readonly voice: OscillatorType;
+  readonly duration?: number;
+  readonly gain?: number;
+  readonly slideTo?: string;
+}
+
+interface ToneCueEvent extends ToneSpec {
+  readonly at: number;
+  readonly duration: number;
+  readonly gain: number;
+}
+
+interface NoiseCueEvent {
+  readonly at: number;
+  readonly noise: NoiseToken;
+  readonly gain: number;
+}
+
+type CueEvent = ToneCueEvent | NoiseCueEvent;
+
+interface Cue {
+  readonly events: readonly CueEvent[];
+}
+
+interface AudioParamLike {
+  value: number;
+  setValueAtTime?(value: number, time: number): unknown;
+  linearRampToValueAtTime?(value: number, time: number): unknown;
+  exponentialRampToValueAtTime?(value: number, time: number): unknown;
+  setTargetAtTime?(target: number, startTime: number, timeConstant: number): unknown;
+  cancelScheduledValues?(cancelTime: number): unknown;
+}
+
+interface AudioNodeLike {
+  connect(destination: AudioNodeLike): unknown;
+  disconnect(): void;
+}
+
+interface GainNodeLike extends AudioNodeLike {
+  readonly gain: AudioParamLike;
+}
+
+interface DynamicsCompressorNodeLike extends AudioNodeLike {
+  readonly threshold: AudioParamLike;
+  readonly knee: AudioParamLike;
+  readonly ratio: AudioParamLike;
+  readonly attack: AudioParamLike;
+  readonly release: AudioParamLike;
+}
+
+interface AudioBufferLike {
+  getChannelData(channel: number): Float32Array;
+}
+
+interface ScheduledSourceLike extends AudioNodeLike {
+  onended: (() => void) | null;
+  start(when?: number, offset?: number, duration?: number): void;
+  stop(when?: number): void;
+}
+
+interface OscillatorNodeLike extends ScheduledSourceLike {
+  readonly frequency: AudioParamLike;
+  type: string;
+}
+
+interface AudioBufferSourceNodeLike extends ScheduledSourceLike {
+  buffer: AudioBufferLike | null;
+}
+
+interface BiquadFilterNodeLike extends AudioNodeLike {
+  type: string;
+  readonly frequency: AudioParamLike;
+}
+
+interface AudioContextLike {
+  readonly currentTime: number;
+  readonly sampleRate: number;
+  readonly destination: AudioNodeLike;
+  readonly state: string | null | undefined;
+  createGain(): GainNodeLike;
+  createDynamicsCompressor?(): DynamicsCompressorNodeLike;
+  createBuffer(channels: number, length: number, sampleRate: number): AudioBufferLike;
+  createOscillator(): OscillatorNodeLike;
+  createBufferSource(): AudioBufferSourceNodeLike;
+  createBiquadFilter?(): BiquadFilterNodeLike;
+  resume?(): PromiseLike<void> | void;
+  close?(): PromiseLike<void> | void;
+}
+
+type ContextFactory = () => unknown;
+
+const REST = '-';
+const NOISE_TOKENS: ReadonlySet<string> = new Set<NoiseToken>(['K', 'H', 'S', 'W', 'P']);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isContextFactory(value: unknown): value is ContextFactory {
+  return typeof value === 'function';
+}
+
+function isAudioContextLike(value: unknown): value is AudioContextLike {
+  if (!isRecord(value)) return false;
+  return typeof value['currentTime'] === 'number'
+    && typeof value['sampleRate'] === 'number'
+    && isRecord(value['destination'])
+    && typeof value['createGain'] === 'function'
+    && typeof value['createBuffer'] === 'function'
+    && typeof value['createOscillator'] === 'function'
+    && typeof value['createBufferSource'] === 'function';
+}
+
+function pattern(source: string): readonly (string | null)[] {
+  return source.trim().split(/\s+/).map((token) => token === REST ? null : token);
+}
+
+function deepFreeze<T extends object>(value: T): Readonly<T>;
+function deepFreeze(value: unknown): unknown;
+function deepFreeze(value: unknown): unknown {
+  if (value === null || typeof value !== 'object' || Object.isFrozen(value)) return value;
+  for (const key of Object.keys(value)) {
+    const child: unknown = Reflect.get(value, key);
+    deepFreeze(child);
+  }
+  return Object.freeze(value);
+}
+
+// Tracker rows are intentionally small and loopable. K/H/S are kick, hat and
+// snare; W is filtered wind; P is a page-like noise tick.
+//
+// Each row is sixteen eighth notes, so one loop is two bars of 4/4:
+//
+//   step  0  1  2  3  4  5  6  7 | 8  9 10 11 12 13 14 15
+//   beat  1  &  2  &  3  &  4  & | 1  &  2  &  3  &  4  &
+//
+// Every room keeps the key and voices it was authored with, and plays them on a
+// backbeat: snare on steps 2/6/10/14, kick on the downbeats plus one pushed
+// off-beat, and a fill on the last two steps so the loop turns over instead of
+// restarting flat. Percussion is split into two lanes because a single lane can
+// only sound one token per step, which forced hats to steal kick and snare
+// slots. Bass now lands with the kick and the leads are short repeated hooks
+// (statement in bar one, answer in bar two) rather than drifting figures. Gates
+// are under 1 so notes stop before the next step and the pulse stays audible.
+export const ROOM_THEMES: Readonly<Record<Level, RoomTheme>> = deepFreeze({
+  1: {
+    id: 'cell-block', bpm: 84, stepsPerBeat: 2, steps: 16,
+    tracks: [
+      { voice: 'triangle', gain: 0.30, gate: 0.95,
+        pattern: pattern('C2 - - C2 - Eb2 G1 - C2 - - Bb1 Ab1 - G1 -') },
+      { voice: 'square', gain: 0.17, gate: 0.80,
+        pattern: pattern('- - G3 Bb3 C4 - Bb3 G3 - - C4 Eb4 D4 - C4 -') },
+      { voice: 'noise', gain: 0.17, gate: 1,
+        pattern: pattern('K - S - K K S - K - S - K - S S') },
+      { voice: 'noise', gain: 0.075, gate: 1,
+        pattern: pattern('- H - H - H - H - H - H - H H H') },
+    ],
+  },
+  2: {
+    id: 'helpful-dead-vault', bpm: 88, stepsPerBeat: 2, steps: 16,
+    tracks: [
+      { voice: 'sawtooth', gain: 0.20, gate: 0.90,
+        pattern: pattern('D2 - - D2 F2 - A1 - D2 - - C2 Bb1 - A1 -') },
+      { voice: 'square', gain: 0.15, gate: 0.75,
+        pattern: pattern('- - A3 D4 F4 - E4 D4 - - A3 C4 D4 - F4 -') },
+      { voice: 'noise', gain: 0.15, gate: 1,
+        pattern: pattern('K - S - K - S K K - S - K K S -') },
+      // The vault keeps its wind, now as one sweep across the turnaround.
+      { voice: 'noise', gain: 0.07, gate: 1,
+        pattern: pattern('H - H H - H - H H - H H - H - W') },
+    ],
+  },
+  3: {
+    id: 'the-stacks', bpm: 76, stepsPerBeat: 2, steps: 16,
+    tracks: [
+      { voice: 'triangle', gain: 0.27, gate: 1.05,
+        pattern: pattern('A1 - - A1 C2 - E2 - G1 - - G1 B1 - E2 -') },
+      { voice: 'square', gain: 0.13, gate: 0.70,
+        pattern: pattern('- - E4 G4 A4 - G4 E4 - - D4 E4 G4 - D4 -') },
+      { voice: 'noise', gain: 0.12, gate: 1,
+        pattern: pattern('K - S - - K S - K - S - K - S S') },
+      // Page ticks carry the shuffle here, so the library reads as a shaker.
+      { voice: 'noise', gain: 0.075, gate: 1,
+        pattern: pattern('P - P P - P - P P - P P - P P -') },
+    ],
+  },
+  4: {
+    id: 'gallery-of-precedents', bpm: 90, stepsPerBeat: 2, steps: 16,
+    tracks: [
+      { voice: 'square', gain: 0.19, gate: 0.90,
+        pattern: pattern('F2 - - F2 Ab2 - C3 - Db3 - - C3 Bb2 - F2 -') },
+      { voice: 'triangle', gain: 0.16, gate: 0.72,
+        pattern: pattern('- - C4 Eb4 F4 - Eb4 C4 - - Ab4 G4 F4 - C4 -') },
+      { voice: 'noise', gain: 0.13, gate: 1,
+        pattern: pattern('K - S - K K S - K - S K K - S S') },
+      { voice: 'noise', gain: 0.07, gate: 1,
+        pattern: pattern('H - H H P H - H H - H H P H H -') },
+    ],
+  },
+  // The only room with sky in it, and the only one whose percussion is mostly
+  // weather: D major, an open fifth under the lead, and wind across the turf
+  // where the vault put stone hats. The drums stay quiet on purpose — four men
+  // on a wall are not in a hurry and neither is this loop.
+  5: {
+    id: 'the-long-garden', bpm: 72, stepsPerBeat: 2, steps: 16,
+    tracks: [
+      { voice: 'triangle', gain: 0.28, gate: 1.00,
+        pattern: pattern('D2 - - D2 - A1 D2 - G1 - - G1 A1 - D2 -') },
+      { voice: 'square', gain: 0.14, gate: 0.68,
+        pattern: pattern('- - A3 D4 E4 - D4 A3 - - B3 D4 E4 - A3 -') },
+      { voice: 'noise', gain: 0.11, gate: 1,
+        pattern: pattern('K - S - - K S - K - S - K - S S') },
+      { voice: 'noise', gain: 0.06, gate: 1,
+        pattern: pattern('W - - - - H - - W - - - - H - H') },
+    ],
+  },
+});
+
+export const STINGERS: Readonly<Record<StingerName, Cue>> = deepFreeze({
+  death: {
+    events: [
+      { at: 0.00, note: 'E4', voice: 'square', duration: 0.16, gain: 0.28 },
+      { at: 0.11, note: 'C4', voice: 'square', duration: 0.18, gain: 0.27 },
+      { at: 0.23, note: 'G3', voice: 'sawtooth', duration: 0.22, gain: 0.24 },
+      { at: 0.36, note: 'C#3', voice: 'triangle', duration: 0.45, gain: 0.27, slideTo: 'C2' },
+      { at: 0.37, noise: 'S', gain: 0.16 },
+    ],
+  },
+  win: {
+    events: [
+      { at: 0.00, note: 'C4', voice: 'square', duration: 0.18, gain: 0.22 },
+      { at: 0.10, note: 'E4', voice: 'square', duration: 0.18, gain: 0.22 },
+      { at: 0.20, note: 'G4', voice: 'square', duration: 0.20, gain: 0.23 },
+      { at: 0.31, note: 'C5', voice: 'triangle', duration: 0.42, gain: 0.30 },
+      { at: 0.43, note: 'E5', voice: 'square', duration: 0.38, gain: 0.17 },
+    ],
+  },
+  room: {
+    events: [
+      { at: 0.00, note: 'G3', voice: 'triangle', duration: 0.16, gain: 0.19 },
+      { at: 0.10, note: 'C4', voice: 'square', duration: 0.19, gain: 0.18 },
+      { at: 0.22, note: 'G4', voice: 'square', duration: 0.30, gain: 0.15 },
+      { at: 0.02, noise: 'P', gain: 0.08 },
+    ],
+  },
+});
+
+export const EVENT_SFX: Readonly<Record<EventSfxName, Cue>> = deepFreeze({
+  take: {
+    events: [
+      { at: 0.00, note: 'C6', voice: 'square', duration: 0.055, gain: 0.16 },
+      { at: 0.055, note: 'G6', voice: 'square', duration: 0.085, gain: 0.13 },
+    ],
+  },
+  move: {
+    events: [
+      { at: 0.00, noise: 'H', gain: 0.055 },
+      { at: 0.035, note: 'C3', voice: 'triangle', duration: 0.06, gain: 0.08 },
+    ],
+  },
+  attack: {
+    events: [
+      { at: 0.00, note: 'E3', voice: 'sawtooth', duration: 0.10, gain: 0.20, slideTo: 'E2' },
+      { at: 0.025, noise: 'S', gain: 0.16 },
+    ],
+  },
+  open: {
+    events: [
+      { at: 0.00, note: 'C5', voice: 'square', duration: 0.08, gain: 0.13 },
+      { at: 0.07, note: 'E5', voice: 'square', duration: 0.08, gain: 0.13 },
+      { at: 0.14, note: 'G5', voice: 'triangle', duration: 0.14, gain: 0.17 },
+    ],
+  },
+  put: {
+    // Something heavy set down and settling. The oak shelf landing across the
+    // chasm is the vault's most tactile beat and it used to make no sound.
+    events: [
+      { at: 0.00, noise: 'W', gain: 0.09 },
+      { at: 0.03, note: 'G2', voice: 'triangle', duration: 0.16, gain: 0.19, slideTo: 'C2' },
+    ],
+  },
+  blocked: {
+    events: [
+      { at: 0.00, note: 'C3', voice: 'square', duration: 0.07, gain: 0.14 },
+      { at: 0.065, note: 'C#3', voice: 'square', duration: 0.10, gain: 0.12 },
+    ],
+  },
+  verdictAccepted: {
+    // A clipped PSG major-sixth fanfare: ceremonial, but short enough to leave
+    // room for the campaign win stinger emitted immediately after it.
+    events: [
+      { at: 0.00, noise: 'P', gain: 0.07 },
+      { at: 0.00, note: 'C5', voice: 'square', duration: 0.09, gain: 0.14 },
+      { at: 0.075, note: 'E5', voice: 'square', duration: 0.10, gain: 0.15 },
+      { at: 0.15, note: 'A5', voice: 'triangle', duration: 0.22, gain: 0.18 },
+    ],
+  },
+  verdictRejected: {
+    // Two close pulse-channel notes make the Frame sound bureaucratic rather
+    // than dangerous: the safe rejection leaves every mechanism untouched.
+    events: [
+      { at: 0.00, note: 'F4', voice: 'square', duration: 0.085, gain: 0.15 },
+      { at: 0.075, note: 'E4', voice: 'square', duration: 0.13, gain: 0.14 },
+      { at: 0.08, noise: 'P', gain: 0.06 },
+    ],
+  },
+  latch: {
+    // Brass lever snap. This is paired with counterweight for the two outcomes
+    // that physically pull the exit latch.
+    events: [
+      { at: 0.00, noise: 'P', gain: 0.13 },
+      { at: 0.015, note: 'G5', voice: 'square', duration: 0.07, gain: 0.17, slideTo: 'D4' },
+      { at: 0.08, note: 'C3', voice: 'triangle', duration: 0.10, gain: 0.12 },
+    ],
+  },
+  counterweight: {
+    // Chain rattle, falling mass, impact. The low triangle/saw sweep and LFSR
+    // burst stay entirely procedural while evoking a 16-bit physics gag.
+    events: [
+      { at: 0.10, noise: 'P', gain: 0.08 },
+      { at: 0.18, note: 'G2', voice: 'sawtooth', duration: 0.34, gain: 0.19, slideTo: 'C1' },
+      { at: 0.42, note: 'C2', voice: 'triangle', duration: 0.24, gain: 0.24, slideTo: 'C1' },
+      { at: 0.43, noise: 'S', gain: 0.22 },
+    ],
+  },
+  chandelier: {
+    // Cord release, falling gilt, then a noisy floor hit. One descending pulse
+    // sweep keeps the fall legible even on tiny speakers.
+    events: [
+      { at: 0.00, noise: 'P', gain: 0.12 },
+      { at: 0.06, note: 'C6', voice: 'square', duration: 0.42, gain: 0.18, slideTo: 'C3' },
+      { at: 0.31, noise: 'W', gain: 0.13 },
+      { at: 0.46, note: 'C2', voice: 'triangle', duration: 0.25, gain: 0.25, slideTo: 'C1' },
+      { at: 0.47, noise: 'S', gain: 0.24 },
+    ],
+  },
+});
+
+export const MIX_LEVELS: Readonly<{ master: number; music: number; sfx: number }> = deepFreeze({
+  master: 0.20, music: 0.30, sfx: 0.38,
+});
+
+// Keys are engine event types, exactly as engine.js emits them. Nothing else
+// belongs here: an alias for a type the engine never sends is a cue that can
+// never play, and it makes the table look complete when it is not.
+const EVENT_ALIASES: Readonly<Record<string, EventSfxName>> = deepFreeze({
+  took: 'take', copied: 'take', reviewed: 'take',
+  moved: 'move',
+  killed: 'attack',
+  opened: 'open', clipped: 'open',
+  put: 'put',
+  blocked: 'blocked',
+});
+
+// Engine Gallery events are `{ type: 'verdict', outcome }`; the mechanisms do
+// not emit invented standalone event types. Route those real outcomes to one or
+// more small cues, preserving the visible cause-and-effect sequence.
+const VERDICT_EVENT_CUES: Readonly<Record<string, readonly EventSfxName[]>> = deepFreeze({
+  accepted: ['verdictAccepted'],
+  relevance: ['verdictRejected'],
+  policy: ['verdictRejected'],
+  disputed: ['verdictRejected'],
+  contradiction: ['latch', 'counterweight'],
+  improvised: ['latch', 'counterweight'],
+  leak: ['chandelier'],
+});
+
+/** Convert a tracker note such as C#4 or Bb3 to Hz. Invalid/rest notes return null. */
+export function noteToFrequency(note: unknown): number | null {
+  if (typeof note !== 'string') return null;
+  const match = note.match(/^([A-Ga-g])([#b]?)(-?\d)$/);
+  if (!match) return null;
+  const semitones: Readonly<Record<string, number>> = {
+    C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11,
+  };
+  const letter = match[1];
+  const accidental = match[2];
+  const octave = match[3];
+  if (letter === undefined || accidental === undefined || octave === undefined) return null;
+  const basePitch = semitones[letter.toUpperCase()];
+  if (basePitch === undefined) return null;
+  let pitch = basePitch;
+  if (accidental === '#') pitch += 1;
+  if (accidental === 'b') pitch -= 1;
+  const midi = (Number(octave) + 1) * 12 + pitch;
+  if (midi < 0 || midi > 127) return null;
+  return 440 * (2 ** ((midi - 69) / 12));
+}
+
+function setAt(param: AudioParamLike | null | undefined, value: number, time: number): void {
+  if (typeof param?.setValueAtTime === 'function') param.setValueAtTime(value, time);
+  else if (param) param.value = value;
+}
+
+function rampLinear(param: AudioParamLike | null | undefined, value: number, time: number): void {
+  if (typeof param?.linearRampToValueAtTime === 'function') param.linearRampToValueAtTime(value, time);
+  else setAt(param, value, time);
+}
+
+function rampExponential(param: AudioParamLike | null | undefined, value: number, time: number): void {
+  if (typeof param?.exponentialRampToValueAtTime === 'function') param.exponentialRampToValueAtTime(value, time);
+  else setAt(param, value, time);
+}
+
+function stopQuietly(source: ScheduledSourceLike | null | undefined): void {
+  if (!source) return;
+  try { source.stop(); } catch { /* already stopped */ }
+  try { source.disconnect(); } catch { /* already disconnected */ }
+}
+
+function defaultContextFactory(): ContextFactory | null {
+  const legacyAudioContext: unknown = Reflect.get(globalThis, 'webkitAudioContext');
+  const Ctor: unknown = typeof globalThis.AudioContext === 'function'
+    ? globalThis.AudioContext
+    : legacyAudioContext;
+  if (typeof Ctor !== 'function') return null;
+  return () => {
+    let context: unknown;
+    try { context = Reflect.construct(Ctor, [{ latencyHint: 'interactive' }]); }
+    catch { context = Reflect.construct(Ctor, []); }
+    return isAudioContextLike(context) ? context : null;
+  };
+}
+
+function readOption(options: unknown, key: string): unknown {
+  return isRecord(options) ? options[key] : undefined;
+}
+
+function isLevel(value: number): value is Level {
+  return Number.isInteger(value) && value >= 1 && value <= 5;
+}
+
+function isStingerName(value: string): value is StingerName {
+  return value === 'death' || value === 'win' || value === 'room';
+}
+
+function isNonKickNoiseToken(value: string): value is NonKickNoiseToken {
+  return value === 'H' || value === 'S' || value === 'W' || value === 'P';
+}
+
+function settingsByKind<T>(kind: NonKickNoiseToken, settings: Readonly<Record<NonKickNoiseToken, T>>): T {
+  return settings[kind];
+}
+
+export class AudioEngine {
+  private readonly _factoryWasProvided: boolean;
+  private readonly _contextFactory: unknown;
+  private _context: AudioContextLike | null = null;
+  private _master: GainNodeLike | null = null;
+  private _musicBus: GainNodeLike | null = null;
+  private _sfxBus: GainNodeLike | null = null;
+  private _noiseBuffer: AudioBufferLike | null = null;
+  private _unlocked = false;
+  private _muted: boolean;
+  private _level: Level | null = null;
+  private _cursor = 0;
+  private _nextStepAt = 0;
+  private _timer: ReturnType<typeof globalThis.setInterval> | null = null;
+  private readonly _musicSources = new Set<ScheduledSourceLike>();
+  private readonly _sfxSources = new Set<ScheduledSourceLike>();
+  private readonly _lookAhead = 0.20;
+
+  constructor(options: unknown = {}) {
+    this._factoryWasProvided = isRecord(options)
+      && Object.prototype.hasOwnProperty.call(options, 'contextFactory');
+    this._contextFactory = readOption(options, 'contextFactory');
+    this._muted = Boolean(readOption(options, 'muted'));
+  }
+
+  get unlocked() { return this._unlocked; }
+  get muted() { return this._muted; }
+  get currentLevel() { return this._level; }
+
+  /**
+   * Create/resume Web Audio. Call this directly from a click, pointer or key
+   * handler; startRoom() and cue methods never attempt to defeat autoplay rules.
+   */
+  async unlock(): Promise<boolean> {
+    if (!this._context) {
+      const factory = this._factoryWasProvided
+          ? (isContextFactory(this._contextFactory) ? this._contextFactory : null)
+        : defaultContextFactory();
+      if (!factory) return false;
+      try {
+        const context: unknown = factory();
+        if (!isAudioContextLike(context)) return false;
+        this._context = context;
+        this._buildGraph();
+      } catch {
+        await this._discardContext();
+        return false;
+      }
+    }
+
+    try {
+      if (this._context.state === 'suspended' || this._context.state === 'interrupted') {
+        await this._context.resume?.();
+      }
+    } catch {
+      return false;
+    }
+    this._unlocked = this._context.state == null || this._context.state === 'running';
+    if (!this._unlocked) return false;
+    this._applyMute(true);
+    // unlock() is safe to call from every user gesture. Once the scheduler is
+    // running, a repeated call must not restart the song at row zero.
+    if (this._level != null && !this._timer) this._restartTheme();
+    return true;
+  }
+
+  /** Select a tracker theme. It begins only after unlock(). */
+  startRoom(level: unknown, options: unknown = {}): boolean {
+    const n = Number(level);
+    if (!isLevel(n)) return false;
+    const changed = this._level != null && this._level !== n;
+    this._level = n;
+    if (this._ready()) {
+      this._restartTheme();
+      const transitionOption = readOption(options, 'transition');
+      const transition = typeof transitionOption === 'boolean' ? transitionOption : changed;
+      if (transition) this.playStinger('room');
+    }
+    return true;
+  }
+
+  /** Play engine event hooks, including outcome-aware Gallery verdict cues. */
+  playEvent(event: unknown): boolean {
+    const raw = typeof event === 'string'
+      ? event : isRecord(event) && typeof event['type'] === 'string' ? event['type'] : undefined;
+    if (raw === 'died' || raw === 'death') return this.playStinger('death');
+    if (raw === 'won' || raw === 'win') return this.playStinger('win');
+    if (raw === 'verdict') {
+      const outcome = isRecord(event) && typeof event['outcome'] === 'string'
+        ? event['outcome'] : undefined;
+      const names = outcome === undefined ? undefined : VERDICT_EVENT_CUES[outcome];
+      if (!names) return false;
+      let played = false;
+      for (const name of names) played = this._playCue(EVENT_SFX[name]) || played;
+      return played;
+    }
+    const alias = raw === undefined ? undefined : EVENT_ALIASES[raw];
+    const cue = alias === undefined ? undefined : EVENT_SFX[alias];
+    return cue ? this._playCue(cue) : false;
+  }
+
+  playStinger(name: unknown): boolean {
+    const cue = typeof name === 'string' && isStingerName(name) ? STINGERS[name] : undefined;
+    return cue ? this._playCue(cue) : false;
+  }
+
+  setMuted(value: unknown): boolean {
+    this._muted = !!value;
+    this._applyMute(false);
+    return this._muted;
+  }
+
+  toggleMuted(): boolean { return this.setMuted(!this._muted); }
+
+  /** Stop all schedulers/sources and release the AudioContext. Safe repeatedly. */
+  async teardown(): Promise<void> {
+    this._stopScheduler();
+    this._stopSources(this._musicSources);
+    this._stopSources(this._sfxSources);
+    this._level = null;
+    this._unlocked = false;
+    await this._discardContext();
+  }
+
+  private _ready(): boolean {
+    if (!this._context || !this._unlocked) return false;
+    return this._context.state == null || this._context.state === 'running';
+  }
+
+  private _buildGraph(): void {
+    const ctx = this._context;
+    if (!ctx) return;
+    this._master = ctx.createGain();
+    this._musicBus = ctx.createGain();
+    this._sfxBus = ctx.createGain();
+    this._master.gain.value = this._muted ? 0 : MIX_LEVELS.master;
+    this._musicBus.gain.value = MIX_LEVELS.music;
+    this._sfxBus.gain.value = MIX_LEVELS.sfx;
+    this._musicBus.connect(this._master);
+    this._sfxBus.connect(this._master);
+
+    if (typeof ctx.createDynamicsCompressor === 'function') {
+      const compressor = ctx.createDynamicsCompressor();
+      setAt(compressor.threshold, -18, ctx.currentTime);
+      setAt(compressor.knee, 8, ctx.currentTime);
+      setAt(compressor.ratio, 4, ctx.currentTime);
+      setAt(compressor.attack, 0.004, ctx.currentTime);
+      setAt(compressor.release, 0.16, ctx.currentTime);
+      this._master.connect(compressor);
+      compressor.connect(ctx.destination);
+    } else {
+      this._master.connect(ctx.destination);
+    }
+    this._noiseBuffer = this._makeNoiseBuffer();
+  }
+
+  private _makeNoiseBuffer(): AudioBufferLike | null {
+    const ctx = this._context;
+    if (!ctx) return null;
+    const length = Math.max(1, Math.floor(ctx.sampleRate * 0.75));
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    // Deterministic 15-bit LFSR noise, close in spirit to console noise channels.
+    let register = 0x5a17;
+    for (let i = 0; i < data.length; i += 1) {
+      const bit = ((register >> 0) ^ (register >> 1)) & 1;
+      register = (register >> 1) | (bit << 14);
+      data[i] = (register & 1) ? 0.72 : -0.72;
+    }
+    return buffer;
+  }
+
+  private _applyMute(immediate: boolean): void {
+    const gain = this._master?.gain;
+    const ctx = this._context;
+    if (!gain || !ctx) return;
+    const now = ctx.currentTime;
+    gain.cancelScheduledValues?.(now);
+    if (immediate || typeof gain.setTargetAtTime !== 'function') {
+      setAt(gain, this._muted ? 0 : MIX_LEVELS.master, now);
+    } else {
+      gain.setTargetAtTime(this._muted ? 0 : MIX_LEVELS.master, now, 0.015);
+    }
+  }
+
+  private _restartTheme(): void {
+    const context = this._context;
+    if (!context) return;
+    this._stopSources(this._musicSources);
+    this._cursor = 0;
+    this._nextStepAt = context.currentTime + 0.045;
+    this._scheduleWindow();
+    if (!this._timer) this._timer = globalThis.setInterval(() => {
+      this._scheduleWindow();
+    }, 50);
+  }
+
+  private _scheduleWindow(): void {
+    if (!this._ready() || this._level == null) return;
+    const context = this._context;
+    const musicBus = this._musicBus;
+    if (!context || !musicBus) return;
+    const theme = ROOM_THEMES[this._level];
+    const stepDuration = 60 / theme.bpm / theme.stepsPerBeat;
+    const now = context.currentTime;
+    if (this._nextStepAt < now - stepDuration) {
+      const skipped = Math.floor((now - this._nextStepAt) / stepDuration);
+      this._cursor = (this._cursor + skipped) % theme.steps;
+      this._nextStepAt += skipped * stepDuration;
+    }
+    while (this._nextStepAt < now + this._lookAhead) {
+      for (const track of theme.tracks) {
+        const token = track.pattern[this._cursor];
+        if (token == null) continue;
+        if (NOISE_TOKENS.has(token)) {
+          this._scheduleNoise(token, this._nextStepAt, track.gain, musicBus, this._musicSources);
+        } else if (track.voice !== 'noise') {
+          this._scheduleTone({
+            note: token, voice: track.voice,
+            duration: stepDuration * track.gate, gain: track.gain,
+          }, this._nextStepAt, musicBus, this._musicSources);
+        }
+      }
+      this._cursor = (this._cursor + 1) % theme.steps;
+      this._nextStepAt += stepDuration;
+    }
+  }
+
+  private _playCue(cue: Cue): boolean {
+    if (!this._ready() || this._muted) return false;
+    const context = this._context;
+    const sfxBus = this._sfxBus;
+    if (!context || !sfxBus) return false;
+    const base = context.currentTime + 0.008;
+    for (const event of cue.events) {
+      const time = base + event.at;
+      if ('noise' in event) this._scheduleNoise(event.noise, time, event.gain, sfxBus, this._sfxSources);
+      else this._scheduleTone(event, time, sfxBus, this._sfxSources);
+    }
+    return true;
+  }
+
+  private _scheduleTone(
+    event: ToneSpec,
+    time: number,
+    bus: AudioNodeLike,
+    sources: Set<ScheduledSourceLike>,
+  ): void {
+    const frequency = noteToFrequency(event.note);
+    if (!frequency) return;
+    const ctx = this._context;
+    if (!ctx) return;
+    const oscillator = ctx.createOscillator();
+    const envelope = ctx.createGain();
+    oscillator.type = ['sine', 'square', 'triangle', 'sawtooth'].includes(event.voice)
+      ? event.voice : 'square';
+    setAt(oscillator.frequency, frequency, time);
+    const slide = noteToFrequency(event.slideTo);
+    const duration = Math.max(0.025, event.duration ?? 0.10);
+    if (slide) rampExponential(oscillator.frequency, slide, time + duration * 0.86);
+    const peak = Math.min(0.42, Math.max(0.001, event.gain ?? 0.12));
+    setAt(envelope.gain, 0.0001, time);
+    rampLinear(envelope.gain, peak, time + 0.006);
+    rampExponential(envelope.gain, 0.0001, time + duration);
+    oscillator.connect(envelope);
+    envelope.connect(bus);
+    this._trackSource(oscillator, sources);
+    oscillator.start(time);
+    oscillator.stop(time + duration + 0.025);
+  }
+
+  private _scheduleNoise(
+    kind: string,
+    time: number,
+    requestedGain: number | null | undefined,
+    bus: AudioNodeLike,
+    sources: Set<ScheduledSourceLike>,
+  ): void {
+    if (kind === 'K') {
+      this._scheduleTone({ note: 'A2', slideTo: 'D1', voice: 'sine', duration: 0.12,
+        gain: Math.min(0.24, requestedGain ?? 0.12) }, time, bus, sources);
+      return;
+    }
+    if (!isNonKickNoiseToken(kind)) return;
+    const settingsTable: Readonly<Record<NonKickNoiseToken, {
+      duration: number;
+      frequency: number;
+      type: BiquadFilterType;
+    }>> = {
+      H: { duration: 0.035, frequency: 7200, type: 'highpass' },
+      S: { duration: 0.115, frequency: 2600, type: 'bandpass' },
+      W: { duration: 0.40, frequency: 760, type: 'lowpass' },
+      P: { duration: 0.065, frequency: 3900, type: 'bandpass' },
+    };
+    const settings = settingsByKind(kind, settingsTable);
+    if (!this._noiseBuffer) return;
+    const ctx = this._context;
+    if (!ctx) return;
+    const source = ctx.createBufferSource();
+    const envelope = ctx.createGain();
+    source.buffer = this._noiseBuffer;
+    if (typeof ctx.createBiquadFilter === 'function') {
+      const filter = ctx.createBiquadFilter();
+      filter.type = settings.type;
+      setAt(filter.frequency, settings.frequency, time);
+      source.connect(filter);
+      filter.connect(envelope);
+    } else {
+      source.connect(envelope);
+    }
+    const peak = Math.min(0.24, Math.max(0.001, requestedGain ?? 0.08));
+    setAt(envelope.gain, 0.0001, time);
+    rampLinear(envelope.gain, peak, time + 0.003);
+    rampExponential(envelope.gain, 0.0001, time + settings.duration);
+    envelope.connect(bus);
+    this._trackSource(source, sources);
+    source.start(time, 0, settings.duration + 0.015);
+    source.stop(time + settings.duration + 0.025);
+  }
+
+  private _trackSource(source: ScheduledSourceLike, set: Set<ScheduledSourceLike>): void {
+    set.add(source);
+    source.onended = () => {
+      set.delete(source);
+      try { source.disconnect(); } catch { /* already disconnected */ }
+    };
+  }
+
+  private _stopSources(set: Set<ScheduledSourceLike>): void {
+    for (const source of set) stopQuietly(source);
+    set.clear();
+  }
+
+  private _stopScheduler(): void {
+    if (this._timer != null) globalThis.clearInterval(this._timer);
+    this._timer = null;
+  }
+
+  private async _discardContext(): Promise<void> {
+    const context = this._context;
+    this._context = null;
+    this._master = null;
+    this._musicBus = null;
+    this._sfxBus = null;
+    this._noiseBuffer = null;
+    if (context && context.state !== 'closed' && typeof context.close === 'function') {
+      try { await context.close(); } catch { /* closing is best-effort */ }
+    }
+  }
+}
+
+export function createAudioEngine(options: unknown = {}) {
+  return new AudioEngine(options);
+}

@@ -1,7 +1,7 @@
 {
   "permissions": {
     "allow": [
-      "python -m http.server 8331"
+      "Python -m http.server 8331"
     ],
     "defaultMode": "auto"
   }

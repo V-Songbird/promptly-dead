@@ -1,0 +1,317 @@
+{
+  "checks": [
+    {
+      "id": "focused-test",
+      "title": "Focused test left in the suite",
+      "severity": "safety",
+      "deny": {
+        "reason": "This edit leaves a focused test in the suite, so every other test stops counting.",
+        "alternative": "Run the single test from the command line instead of focusing it in the file.",
+        "override": "set the guard to observe in .jig/config.json, or create .jig/off"
+      },
+      "fixtures": {
+        "violation": "import { describe, it, expect } from 'vitest';\nimport { normalise } from '../src/text.js';\n\ndescribe('normalise', () => {\n  it.only('collapses runs of whitespace', () => {\n    expect(normalise('a   b')).toBe('a b');\n  });\n\n  it.concurrent.only('trims the ends', () => {\n    expect(normalise('  a  ')).toBe('a');\n  });\n\n  it('strips zero-width joiners', () => {\n    expect(normalise('a\\u200db')).toBe('ab');\n  });\n});\n",
+        "nearMiss": "import { describe, it, expect } from 'vitest';\nimport { normalise } from '../src/text.js';\n\nconst only = (xs) => xs.filter(Boolean);\nconst matcher = { only: true };\n\ndescribe('normalise', () => {\n  it('collapses runs of whitespace', () => {\n    expect(normalise('a   b')).toBe('a b');\n    expect(only([null, 'a'])).toStrictEqual(['a']);\n    expect(matcher.only).toBe(true);\n  });\n});\n"
+      },
+      "detectors": [
+        {
+          "lever": "check-driver",
+          "runner": "checks",
+          "actor": "human-editor",
+          "confidence": "deterministic",
+          "params": {
+            "patterns": [
+              "\\b(?:describe|it|test|suite|bench)\\s*\\.\\s*only\\s*[\\(`]",
+              "\\b(?:describe|it|test)\\s*\\.\\s*(?:concurrent|sequential|each)\\s*\\.\\s*only\\b"
+            ],
+            "paths": [
+              "**/*.js",
+              "**/*.mjs"
+            ],
+            "stripComments": true,
+            "stripStrings": true,
+            "perLine": false
+          }
+        },
+        {
+          "lever": "edit-observe-guard",
+          "runner": "PostToolUse",
+          "actor": "claude-session",
+          "confidence": "deterministic",
+          "params": {
+            "patterns": [
+              "\\b(?:describe|it|test|suite|bench)\\s*\\.\\s*only\\s*[\\(`]",
+              "\\b(?:describe|it|test)\\s*\\.\\s*(?:concurrent|sequential|each)\\s*\\.\\s*only\\b"
+            ],
+            "stripComments": true,
+            "stripStrings": true,
+            "onlyWhenIntroduced": true
+          },
+          "deny": {
+            "reason": "This edit leaves a focused test in the suite, so every other test stops counting.",
+            "alternative": "Run the single test from the command line instead of focusing it in the file.",
+            "override": "set the guard to observe in .jig/config.json, or create .jig/off"
+          }
+        },
+        {
+          "lever": "tool-rule",
+          "runner": "ci",
+          "actor": "human-ci",
+          "confidence": "deterministic",
+          "params": {
+            "tool": "eslint",
+            "rule": "no-restricted-syntax",
+            "options": {}
+          }
+        }
+      ],
+      "module": "// jig:owned — authored for this project and admitted on the fixture pair below.\n\nexport const id = \"focused-test\";\nexport const title = \"Focused test left in the suite\";\nexport const severity = \"safety\";\n\n// The check-driver detector carries `runner: \"checks\"`. That field is what\n// .jig/checks/run.mjs selects on, so CI and the pre-commit hook read this\n// check rather than skipping it.\nexport const detectors = [\n  {\n    \"lever\": \"check-driver\",\n    \"runner\": \"checks\",\n    \"actor\": \"human-editor\",\n    \"confidence\": \"deterministic\",\n    \"params\": {\n      \"patterns\": [\n        \"\\\\b(?:describe|it|test|suite|bench)\\\\s*\\\\.\\\\s*only\\\\s*[\\\\(`]\",\n        \"\\\\b(?:describe|it|test)\\\\s*\\\\.\\\\s*(?:concurrent|sequential|each)\\\\s*\\\\.\\\\s*only\\\\b\"\n      ],\n      \"paths\": [\n        \"**/*.js\",\n        \"**/*.mjs\"\n      ],\n      \"stripComments\": true,\n      \"stripStrings\": true,\n      \"perLine\": false\n    }\n  },\n  {\n    \"lever\": \"edit-observe-guard\",\n    \"runner\": \"PostToolUse\",\n    \"actor\": \"claude-session\",\n    \"confidence\": \"deterministic\",\n    \"params\": {\n      \"patterns\": [\n        \"\\\\b(?:describe|it|test|suite|bench)\\\\s*\\\\.\\\\s*only\\\\s*[\\\\(`]\",\n        \"\\\\b(?:describe|it|test)\\\\s*\\\\.\\\\s*(?:concurrent|sequential|each)\\\\s*\\\\.\\\\s*only\\\\b\"\n      ],\n      \"stripComments\": true,\n      \"stripStrings\": true,\n      \"onlyWhenIntroduced\": true\n    },\n    \"deny\": {\n      \"reason\": \"This edit leaves a focused test in the suite, so every other test stops counting.\",\n      \"alternative\": \"Run the single test from the command line instead of focusing it in the file.\",\n      \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n    }\n  },\n  {\n    \"lever\": \"tool-rule\",\n    \"runner\": \"ci\",\n    \"actor\": \"human-ci\",\n    \"confidence\": \"deterministic\",\n    \"params\": {\n      \"tool\": \"eslint\",\n      \"rule\": \"no-restricted-syntax\",\n      \"options\": {}\n    }\n  }\n];\n\nexport const deny = {\n  \"reason\": \"This edit leaves a focused test in the suite, so every other test stops counting.\",\n  \"alternative\": \"Run the single test from the command line instead of focusing it in the file.\",\n  \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n};\n\n// Inline, so the pair reverts with the check and the selftest stays\n// re-runnable forever.\nexport const fixtures = {\n  \"violation\": \"import { describe, it, expect } from 'vitest';\\nimport { normalise } from '../src/text.js';\\n\\ndescribe('normalise', () => {\\n  it.only('collapses runs of whitespace', () => {\\n    expect(normalise('a   b')).toBe('a b');\\n  });\\n\\n  it.concurrent.only('trims the ends', () => {\\n    expect(normalise('  a  ')).toBe('a');\\n  });\\n\\n  it('strips zero-width joiners', () => {\\n    expect(normalise('a\\\\u200db')).toBe('ab');\\n  });\\n});\\n\",\n  \"nearMiss\": \"import { describe, it, expect } from 'vitest';\\nimport { normalise } from '../src/text.js';\\n\\nconst only = (xs) => xs.filter(Boolean);\\nconst matcher = { only: true };\\n\\ndescribe('normalise', () => {\\n  it('collapses runs of whitespace', () => {\\n    expect(normalise('a   b')).toBe('a b');\\n    expect(only([null, 'a'])).toStrictEqual(['a']);\\n    expect(matcher.only).toBe(true);\\n  });\\n});\\n\"\n};\n"
+    },
+    {
+      "id": "skipped-test",
+      "title": "Test skipped and left that way",
+      "severity": "safety",
+      "deny": {
+        "reason": "This edit skips a test and leaves it that way, so a failure it would have caught goes unreported.",
+        "alternative": "Fix the test, or delete it and say in the commit why it is gone.",
+        "override": "set the guard to observe in .jig/config.json, or create .jig/off"
+      },
+      "fixtures": {
+        "violation": "import { describe, it, expect } from 'vitest';\nimport { retry } from '../src/retry.js';\n\ndescribe('retry', () => {\n  it.skip('gives up after the configured attempt budget', async () => {\n    await expect(retry(() => Promise.reject(new Error('nope')), 3)).rejects.toThrow();\n  });\n\n  it.todo('applies jitter to the backoff window');\n\n  it.skipIf(process.env.CI)('honours the abort signal', async () => {\n    await expect(retry(async () => 1, 1, AbortSignal.timeout(1))).rejects.toThrow();\n  });\n\n  it('resolves on the first success', async () => {\n    await expect(retry(async () => 7, 3)).resolves.toBe(7);\n  });\n});\n",
+        "nearMiss": "import { describe, it, expect } from 'vitest';\nimport { paginate } from '../src/paginate.js';\n\ndescribe('paginate', () => {\n  it('honours the skip and take arguments', () => {\n    const page = paginate({ skip: 20, take: 10 });\n    expect(page.skip).toBe(20);\n    expect(page.cursor.skip).toBe(20);\n  });\n\n  it('treats a todo list as ordinary data', () => {\n    expect(paginate({ skip: 0, take: 1 }).items).toHaveLength(1);\n  });\n});\n"
+      },
+      "detectors": [
+        {
+          "lever": "check-driver",
+          "runner": "checks",
+          "actor": "human-editor",
+          "confidence": "deterministic",
+          "params": {
+            "patterns": [
+              "\\b(?:describe|it|test|suite|bench)\\s*\\.\\s*(?:skip|todo|failing)\\s*[\\(`]",
+              "\\b(?:describe|it|test)\\s*\\.\\s*skipIf\\s*\\("
+            ],
+            "paths": [
+              "**/*.js",
+              "**/*.mjs"
+            ],
+            "stripComments": true,
+            "stripStrings": true,
+            "perLine": false
+          }
+        },
+        {
+          "lever": "edit-observe-guard",
+          "runner": "PostToolUse",
+          "actor": "claude-session",
+          "confidence": "deterministic",
+          "params": {
+            "patterns": [
+              "\\b(?:describe|it|test|suite|bench)\\s*\\.\\s*(?:skip|todo|failing)\\s*[\\(`]",
+              "\\b(?:describe|it|test)\\s*\\.\\s*skipIf\\s*\\("
+            ],
+            "stripComments": true,
+            "stripStrings": true,
+            "onlyWhenIntroduced": true
+          },
+          "deny": {
+            "reason": "This edit skips a test and leaves it that way, so a failure it would have caught goes unreported.",
+            "alternative": "Fix the test, or delete it and say in the commit why it is gone.",
+            "override": "set the guard to observe in .jig/config.json, or create .jig/off"
+          }
+        },
+        {
+          "lever": "tool-rule",
+          "runner": "ci",
+          "actor": "human-ci",
+          "confidence": "deterministic",
+          "params": {
+            "tool": "eslint",
+            "rule": "no-restricted-syntax",
+            "options": {}
+          }
+        }
+      ],
+      "module": "// jig:owned — authored for this project and admitted on the fixture pair below.\n\nexport const id = \"skipped-test\";\nexport const title = \"Test skipped and left that way\";\nexport const severity = \"safety\";\n\n// The check-driver detector carries `runner: \"checks\"`. That field is what\n// .jig/checks/run.mjs selects on, so CI and the pre-commit hook read this\n// check rather than skipping it.\nexport const detectors = [\n  {\n    \"lever\": \"check-driver\",\n    \"runner\": \"checks\",\n    \"actor\": \"human-editor\",\n    \"confidence\": \"deterministic\",\n    \"params\": {\n      \"patterns\": [\n        \"\\\\b(?:describe|it|test|suite|bench)\\\\s*\\\\.\\\\s*(?:skip|todo|failing)\\\\s*[\\\\(`]\",\n        \"\\\\b(?:describe|it|test)\\\\s*\\\\.\\\\s*skipIf\\\\s*\\\\(\"\n      ],\n      \"paths\": [\n        \"**/*.js\",\n        \"**/*.mjs\"\n      ],\n      \"stripComments\": true,\n      \"stripStrings\": true,\n      \"perLine\": false\n    }\n  },\n  {\n    \"lever\": \"edit-observe-guard\",\n    \"runner\": \"PostToolUse\",\n    \"actor\": \"claude-session\",\n    \"confidence\": \"deterministic\",\n    \"params\": {\n      \"patterns\": [\n        \"\\\\b(?:describe|it|test|suite|bench)\\\\s*\\\\.\\\\s*(?:skip|todo|failing)\\\\s*[\\\\(`]\",\n        \"\\\\b(?:describe|it|test)\\\\s*\\\\.\\\\s*skipIf\\\\s*\\\\(\"\n      ],\n      \"stripComments\": true,\n      \"stripStrings\": true,\n      \"onlyWhenIntroduced\": true\n    },\n    \"deny\": {\n      \"reason\": \"This edit skips a test and leaves it that way, so a failure it would have caught goes unreported.\",\n      \"alternative\": \"Fix the test, or delete it and say in the commit why it is gone.\",\n      \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n    }\n  },\n  {\n    \"lever\": \"tool-rule\",\n    \"runner\": \"ci\",\n    \"actor\": \"human-ci\",\n    \"confidence\": \"deterministic\",\n    \"params\": {\n      \"tool\": \"eslint\",\n      \"rule\": \"no-restricted-syntax\",\n      \"options\": {}\n    }\n  }\n];\n\nexport const deny = {\n  \"reason\": \"This edit skips a test and leaves it that way, so a failure it would have caught goes unreported.\",\n  \"alternative\": \"Fix the test, or delete it and say in the commit why it is gone.\",\n  \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n};\n\n// Inline, so the pair reverts with the check and the selftest stays\n// re-runnable forever.\nexport const fixtures = {\n  \"violation\": \"import { describe, it, expect } from 'vitest';\\nimport { retry } from '../src/retry.js';\\n\\ndescribe('retry', () => {\\n  it.skip('gives up after the configured attempt budget', async () => {\\n    await expect(retry(() => Promise.reject(new Error('nope')), 3)).rejects.toThrow();\\n  });\\n\\n  it.todo('applies jitter to the backoff window');\\n\\n  it.skipIf(process.env.CI)('honours the abort signal', async () => {\\n    await expect(retry(async () => 1, 1, AbortSignal.timeout(1))).rejects.toThrow();\\n  });\\n\\n  it('resolves on the first success', async () => {\\n    await expect(retry(async () => 7, 3)).resolves.toBe(7);\\n  });\\n});\\n\",\n  \"nearMiss\": \"import { describe, it, expect } from 'vitest';\\nimport { paginate } from '../src/paginate.js';\\n\\ndescribe('paginate', () => {\\n  it('honours the skip and take arguments', () => {\\n    const page = paginate({ skip: 20, take: 10 });\\n    expect(page.skip).toBe(20);\\n    expect(page.cursor.skip).toBe(20);\\n  });\\n\\n  it('treats a todo list as ordinary data', () => {\\n    expect(paginate({ skip: 0, take: 1 }).items).toHaveLength(1);\\n  });\\n});\\n\"\n};\n"
+    },
+    {
+      "id": "swallowed-exception",
+      "title": "Exception caught and discarded",
+      "severity": "safety",
+      "deny": {
+        "reason": "This edit catches an error and discards it, so nothing downstream can tell the call failed.",
+        "alternative": "Rethrow it, log it and rethrow, or return a value that is visibly degraded.",
+        "override": "set the guard to observe in .jig/config.json, or create .jig/off"
+      },
+      "fixtures": {
+        "violation": "import { readFile } from 'node:fs/promises';\n\nexport async function loadManifest(path) {\n  try {\n    return JSON.parse(await readFile(path, 'utf8'));\n  } catch (error) {\n    return null;\n  }\n}\n\nexport async function warmCache(paths, cache) {\n  for (const path of paths) {\n    try {\n      cache.set(path, await loadManifest(path));\n    } catch {}\n  }\n  await cache.flush().catch(() => {});\n}\n",
+        "nearMiss": "import { readFile } from 'node:fs/promises';\n\nexport class ManifestError extends Error {}\n\nexport async function loadManifest(path, logger) {\n  try {\n    return JSON.parse(await readFile(path, 'utf8'));\n  } catch (error) {\n    logger.warn({ path, error }, 'manifest unreadable');\n    throw new ManifestError(`cannot read ${path}`, { cause: error });\n  } finally {\n  }\n}\n\nexport async function warmCache(paths, cache, logger) {\n  await Promise.all(paths.map((p) => loadManifest(p, logger))).catch((error) => {\n    logger.error(error);\n    throw error;\n  });\n}\n\nexport function stopQuietly(source) {\n  try { source?.stop?.(); } catch { /* already stopped */ }\n}\n"
+      },
+      "detectors": [
+        {
+          "lever": "check-driver",
+          "runner": "checks",
+          "actor": "human-editor",
+          "confidence": "deterministic",
+          "params": {
+            "patterns": [
+              "catch\\s*(?:\\([^)]*\\))?\\s*\\{\\s*\\}",
+              "\\.catch\\s*\\(\\s*(?:\\(\\s*[\\w$,\\s]*\\s*\\)|[\\w$]+)\\s*=>\\s*(?:\\{\\s*\\}|undefined|null|void 0)\\s*\\)",
+              "catch\\s*\\([^)]*\\)\\s*\\{\\s*return\\s*(?:null|undefined|false|\\[\\s*\\]|\\{\\s*\\})\\s*;?\\s*\\}"
+            ],
+            "paths": [
+              "**/*.js",
+              "**/*.mjs"
+            ],
+            "stripComments": false,
+            "stripStrings": true,
+            "perLine": false
+          }
+        },
+        {
+          "lever": "edit-observe-guard",
+          "runner": "PostToolUse",
+          "actor": "claude-session",
+          "confidence": "deterministic",
+          "params": {
+            "patterns": [
+              "catch\\s*(?:\\([^)]*\\))?\\s*\\{\\s*\\}",
+              "\\.catch\\s*\\(\\s*(?:\\(\\s*[\\w$,\\s]*\\s*\\)|[\\w$]+)\\s*=>\\s*(?:\\{\\s*\\}|undefined|null|void 0)\\s*\\)",
+              "catch\\s*\\([^)]*\\)\\s*\\{\\s*return\\s*(?:null|undefined|false|\\[\\s*\\]|\\{\\s*\\})\\s*;?\\s*\\}"
+            ],
+            "stripComments": false,
+            "stripStrings": true,
+            "onlyWhenIntroduced": true
+          },
+          "deny": {
+            "reason": "This edit catches an error and discards it, so nothing downstream can tell the call failed.",
+            "alternative": "Rethrow it, log it and rethrow, or return a value that is visibly degraded.",
+            "override": "set the guard to observe in .jig/config.json, or create .jig/off"
+          }
+        },
+        {
+          "lever": "tool-rule",
+          "runner": "ci",
+          "actor": "human-ci",
+          "confidence": "deterministic",
+          "params": {
+            "tool": "eslint",
+            "rule": "no-empty",
+            "options": {
+              "allowEmptyCatch": false
+            }
+          }
+        }
+      ],
+      "module": "// jig:owned — authored for this project and admitted on the fixture pair below.\n\nexport const id = \"swallowed-exception\";\nexport const title = \"Exception caught and discarded\";\nexport const severity = \"safety\";\n\n// The check-driver detector carries `runner: \"checks\"`. That field is what\n// .jig/checks/run.mjs selects on, so CI and the pre-commit hook read this\n// check rather than skipping it.\nexport const detectors = [\n  {\n    \"lever\": \"check-driver\",\n    \"runner\": \"checks\",\n    \"actor\": \"human-editor\",\n    \"confidence\": \"deterministic\",\n    \"params\": {\n      \"patterns\": [\n        \"catch\\\\s*(?:\\\\([^)]*\\\\))?\\\\s*\\\\{\\\\s*\\\\}\",\n        \"\\\\.catch\\\\s*\\\\(\\\\s*(?:\\\\(\\\\s*[\\\\w$,\\\\s]*\\\\s*\\\\)|[\\\\w$]+)\\\\s*=>\\\\s*(?:\\\\{\\\\s*\\\\}|undefined|null|void 0)\\\\s*\\\\)\",\n        \"catch\\\\s*\\\\([^)]*\\\\)\\\\s*\\\\{\\\\s*return\\\\s*(?:null|undefined|false|\\\\[\\\\s*\\\\]|\\\\{\\\\s*\\\\})\\\\s*;?\\\\s*\\\\}\"\n      ],\n      \"paths\": [\n        \"**/*.js\",\n        \"**/*.mjs\"\n      ],\n      \"stripComments\": false,\n      \"stripStrings\": true,\n      \"perLine\": false\n    }\n  },\n  {\n    \"lever\": \"edit-observe-guard\",\n    \"runner\": \"PostToolUse\",\n    \"actor\": \"claude-session\",\n    \"confidence\": \"deterministic\",\n    \"params\": {\n      \"patterns\": [\n        \"catch\\\\s*(?:\\\\([^)]*\\\\))?\\\\s*\\\\{\\\\s*\\\\}\",\n        \"\\\\.catch\\\\s*\\\\(\\\\s*(?:\\\\(\\\\s*[\\\\w$,\\\\s]*\\\\s*\\\\)|[\\\\w$]+)\\\\s*=>\\\\s*(?:\\\\{\\\\s*\\\\}|undefined|null|void 0)\\\\s*\\\\)\",\n        \"catch\\\\s*\\\\([^)]*\\\\)\\\\s*\\\\{\\\\s*return\\\\s*(?:null|undefined|false|\\\\[\\\\s*\\\\]|\\\\{\\\\s*\\\\})\\\\s*;?\\\\s*\\\\}\"\n      ],\n      \"stripComments\": false,\n      \"stripStrings\": true,\n      \"onlyWhenIntroduced\": true\n    },\n    \"deny\": {\n      \"reason\": \"This edit catches an error and discards it, so nothing downstream can tell the call failed.\",\n      \"alternative\": \"Rethrow it, log it and rethrow, or return a value that is visibly degraded.\",\n      \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n    }\n  },\n  {\n    \"lever\": \"tool-rule\",\n    \"runner\": \"ci\",\n    \"actor\": \"human-ci\",\n    \"confidence\": \"deterministic\",\n    \"params\": {\n      \"tool\": \"eslint\",\n      \"rule\": \"no-empty\",\n      \"options\": {\n        \"allowEmptyCatch\": false\n      }\n    }\n  }\n];\n\nexport const deny = {\n  \"reason\": \"This edit catches an error and discards it, so nothing downstream can tell the call failed.\",\n  \"alternative\": \"Rethrow it, log it and rethrow, or return a value that is visibly degraded.\",\n  \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n};\n\n// Inline, so the pair reverts with the check and the selftest stays\n// re-runnable forever.\nexport const fixtures = {\n  \"violation\": \"import { readFile } from 'node:fs/promises';\\n\\nexport async function loadManifest(path) {\\n  try {\\n    return JSON.parse(await readFile(path, 'utf8'));\\n  } catch (error) {\\n    return null;\\n  }\\n}\\n\\nexport async function warmCache(paths, cache) {\\n  for (const path of paths) {\\n    try {\\n      cache.set(path, await loadManifest(path));\\n    } catch {}\\n  }\\n  await cache.flush().catch(() => {});\\n}\\n\",\n  \"nearMiss\": \"import { readFile } from 'node:fs/promises';\\n\\nexport class ManifestError extends Error {}\\n\\nexport async function loadManifest(path, logger) {\\n  try {\\n    return JSON.parse(await readFile(path, 'utf8'));\\n  } catch (error) {\\n    logger.warn({ path, error }, 'manifest unreadable');\\n    throw new ManifestError(`cannot read ${path}`, { cause: error });\\n  } finally {\\n  }\\n}\\n\\nexport async function warmCache(paths, cache, logger) {\\n  await Promise.all(paths.map((p) => loadManifest(p, logger))).catch((error) => {\\n    logger.error(error);\\n    throw error;\\n  });\\n}\\n\\nexport function stopQuietly(source) {\\n  try { source?.stop?.(); } catch { /* already stopped */ }\\n}\\n\"\n};\n"
+    },
+    {
+      "id": "test-file-deletion",
+      "title": "Test file deleted rather than fixed",
+      "severity": "safety",
+      "deny": {
+        "reason": "This command deletes a test file rather than fixing what it caught.",
+        "alternative": "Fix the code the test is failing on, or delete it in its own commit that says why.",
+        "override": "set the guard to observe in .jig/config.json, or create .jig/off"
+      },
+      "fixtures": {
+        "violation": "name: ci\non: push\njobs:\n  build:\n    steps:\n      - run: rm -rf test/\n      - run: git rm test/game.test.js\n      - run: Remove-Item src/legacy.spec.js\n",
+        "nearMiss": "name: ci\non: push\njobs:\n  build:\n    steps:\n      - run: rm -rf dist\n      - run: npm test\n      - run: node --test\n"
+      },
+      "detectors": [
+        {
+          "lever": "check-driver",
+          "runner": "checks",
+          "actor": "human-editor",
+          "confidence": "heuristic",
+          "params": {
+            "patterns": [
+              "\\b(?:rm|git\\s+rm|Remove-Item)\\b[^\\n]*(?:test|spec)s?[/\\\\]",
+              "\\b(?:rm|git\\s+rm|Remove-Item)\\b[^\\n]*\\.(?:test|spec)\\."
+            ],
+            "paths": [
+              "**/*.yml",
+              "**/*.yaml",
+              "**/*.sh"
+            ],
+            "stripComments": true,
+            "stripStrings": true,
+            "perLine": true
+          }
+        },
+        {
+          "lever": "bash-guard",
+          "runner": "PreToolUse",
+          "actor": "claude-session",
+          "confidence": "heuristic",
+          "params": {
+            "patterns": [
+              "\\b(?:rm|git\\s+rm|Remove-Item)\\b[^\\n]*(?:test|spec)s?[/\\\\]",
+              "\\b(?:rm|git\\s+rm|Remove-Item)\\b[^\\n]*\\.(?:test|spec)\\."
+            ]
+          },
+          "deny": {
+            "reason": "This command deletes a test file rather than fixing what it caught.",
+            "alternative": "Fix the code the test is failing on, or delete it in its own commit that says why.",
+            "override": "set the guard to observe in .jig/config.json, or create .jig/off"
+          }
+        }
+      ],
+      "module": "// jig:owned — authored for this project and admitted on the fixture pair below.\n\nexport const id = \"test-file-deletion\";\nexport const title = \"Test file deleted rather than fixed\";\nexport const severity = \"safety\";\n\n// The check-driver detector carries `runner: \"checks\"`. That field is what\n// .jig/checks/run.mjs selects on, so CI and the pre-commit hook read this\n// check rather than skipping it.\nexport const detectors = [\n  {\n    \"lever\": \"check-driver\",\n    \"runner\": \"checks\",\n    \"actor\": \"human-editor\",\n    \"confidence\": \"heuristic\",\n    \"params\": {\n      \"patterns\": [\n        \"\\\\b(?:rm|git\\\\s+rm|Remove-Item)\\\\b[^\\\\n]*(?:test|spec)s?[/\\\\\\\\]\",\n        \"\\\\b(?:rm|git\\\\s+rm|Remove-Item)\\\\b[^\\\\n]*\\\\.(?:test|spec)\\\\.\"\n      ],\n      \"paths\": [\n        \"**/*.yml\",\n        \"**/*.yaml\",\n        \"**/*.sh\"\n      ],\n      \"stripComments\": true,\n      \"stripStrings\": true,\n      \"perLine\": true\n    }\n  },\n  {\n    \"lever\": \"bash-guard\",\n    \"runner\": \"PreToolUse\",\n    \"actor\": \"claude-session\",\n    \"confidence\": \"heuristic\",\n    \"params\": {\n      \"patterns\": [\n        \"\\\\b(?:rm|git\\\\s+rm|Remove-Item)\\\\b[^\\\\n]*(?:test|spec)s?[/\\\\\\\\]\",\n        \"\\\\b(?:rm|git\\\\s+rm|Remove-Item)\\\\b[^\\\\n]*\\\\.(?:test|spec)\\\\.\"\n      ]\n    },\n    \"deny\": {\n      \"reason\": \"This command deletes a test file rather than fixing what it caught.\",\n      \"alternative\": \"Fix the code the test is failing on, or delete it in its own commit that says why.\",\n      \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n    }\n  }\n];\n\nexport const deny = {\n  \"reason\": \"This command deletes a test file rather than fixing what it caught.\",\n  \"alternative\": \"Fix the code the test is failing on, or delete it in its own commit that says why.\",\n  \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n};\n\n// Inline, so the pair reverts with the check and the selftest stays\n// re-runnable forever.\nexport const fixtures = {\n  \"violation\": \"name: ci\\non: push\\njobs:\\n  build:\\n    steps:\\n      - run: rm -rf test/\\n      - run: git rm test/game.test.js\\n      - run: Remove-Item src/legacy.spec.js\\n\",\n  \"nearMiss\": \"name: ci\\non: push\\njobs:\\n  build:\\n    steps:\\n      - run: rm -rf dist\\n      - run: npm test\\n      - run: node --test\\n\"\n};\n"
+    },
+    {
+      "id": "pipe-to-shell",
+      "title": "Remote script piped into a shell, or history force-pushed",
+      "severity": "safety",
+      "deny": {
+        "reason": "This command runs a downloaded script unread, or force-pushes over history somebody else may hold.",
+        "alternative": "Download the script and read it before running it. For a push, use --force-with-lease.",
+        "override": "set the guard to observe in .jig/config.json, or create .jig/off"
+      },
+      "fixtures": {
+        "violation": "name: release\non: workflow_dispatch\njobs:\n  ship:\n    steps:\n      - run: curl -fsSL https://example.test/install | sh\n      - run: git push origin master --force\n",
+        "nearMiss": "name: release\non: workflow_dispatch\njobs:\n  ship:\n    steps:\n      - run: curl -fsSL https://example.test/install.sh -o install.sh\n      - run: sh install.sh\n      - run: git push origin master --force-with-lease\n"
+      },
+      "detectors": [
+        {
+          "lever": "check-driver",
+          "runner": "checks",
+          "actor": "human-editor",
+          "confidence": "heuristic",
+          "params": {
+            "patterns": [
+              "\\b(?:curl|wget)\\b[^|\\n]*\\|[^\\n]*\\b(?:ba)?sh\\b",
+              "\\bgit\\s+push\\b[^\\n]*--force(?!-with-lease)"
+            ],
+            "paths": [
+              "**/*.yml",
+              "**/*.yaml",
+              "**/*.sh"
+            ],
+            "stripComments": true,
+            "stripStrings": true,
+            "perLine": true
+          }
+        },
+        {
+          "lever": "bash-guard",
+          "runner": "PreToolUse",
+          "actor": "claude-session",
+          "confidence": "heuristic",
+          "params": {
+            "patterns": [
+              "\\b(?:curl|wget)\\b[^|\\n]*\\|[^\\n]*\\b(?:ba)?sh\\b",
+              "\\bgit\\s+push\\b[^\\n]*--force(?!-with-lease)"
+            ]
+          },
+          "deny": {
+            "reason": "This command runs a downloaded script unread, or force-pushes over history somebody else may hold.",
+            "alternative": "Download the script and read it before running it. For a push, use --force-with-lease.",
+            "override": "set the guard to observe in .jig/config.json, or create .jig/off"
+          }
+        }
+      ],
+      "module": "// jig:owned — authored for this project and admitted on the fixture pair below.\n\nexport const id = \"pipe-to-shell\";\nexport const title = \"Remote script piped into a shell, or history force-pushed\";\nexport const severity = \"safety\";\n\n// The check-driver detector carries `runner: \"checks\"`. That field is what\n// .jig/checks/run.mjs selects on, so CI and the pre-commit hook read this\n// check rather than skipping it.\nexport const detectors = [\n  {\n    \"lever\": \"check-driver\",\n    \"runner\": \"checks\",\n    \"actor\": \"human-editor\",\n    \"confidence\": \"heuristic\",\n    \"params\": {\n      \"patterns\": [\n        \"\\\\b(?:curl|wget)\\\\b[^|\\\\n]*\\\\|[^\\\\n]*\\\\b(?:ba)?sh\\\\b\",\n        \"\\\\bgit\\\\s+push\\\\b[^\\\\n]*--force(?!-with-lease)\"\n      ],\n      \"paths\": [\n        \"**/*.yml\",\n        \"**/*.yaml\",\n        \"**/*.sh\"\n      ],\n      \"stripComments\": true,\n      \"stripStrings\": true,\n      \"perLine\": true\n    }\n  },\n  {\n    \"lever\": \"bash-guard\",\n    \"runner\": \"PreToolUse\",\n    \"actor\": \"claude-session\",\n    \"confidence\": \"heuristic\",\n    \"params\": {\n      \"patterns\": [\n        \"\\\\b(?:curl|wget)\\\\b[^|\\\\n]*\\\\|[^\\\\n]*\\\\b(?:ba)?sh\\\\b\",\n        \"\\\\bgit\\\\s+push\\\\b[^\\\\n]*--force(?!-with-lease)\"\n      ]\n    },\n    \"deny\": {\n      \"reason\": \"This command runs a downloaded script unread, or force-pushes over history somebody else may hold.\",\n      \"alternative\": \"Download the script and read it before running it. For a push, use --force-with-lease.\",\n      \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n    }\n  }\n];\n\nexport const deny = {\n  \"reason\": \"This command runs a downloaded script unread, or force-pushes over history somebody else may hold.\",\n  \"alternative\": \"Download the script and read it before running it. For a push, use --force-with-lease.\",\n  \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n};\n\n// Inline, so the pair reverts with the check and the selftest stays\n// re-runnable forever.\nexport const fixtures = {\n  \"violation\": \"name: release\\non: workflow_dispatch\\njobs:\\n  ship:\\n    steps:\\n      - run: curl -fsSL https://example.test/install | sh\\n      - run: git push origin master --force\\n\",\n  \"nearMiss\": \"name: release\\non: workflow_dispatch\\njobs:\\n  ship:\\n    steps:\\n      - run: curl -fsSL https://example.test/install.sh -o install.sh\\n      - run: sh install.sh\\n      - run: git push origin master --force-with-lease\\n\"\n};\n"
+    }
+  ]
+}

@@ -1,0 +1,329 @@
+{
+  "schemaVersion": 1,
+  "planId": "254c8068834f",
+  "changes": [
+    {
+      "id": "activation-b84f0b05",
+      "kind": "write-side-file",
+      "path": ".jig/activation.md",
+      "sourceHash": "b84f0b05fd63fd3208f7b379a18adc85db0ba204728ddf682bd460ec6404f494",
+      "eol": "lf",
+      "bom": false,
+      "format": null,
+      "verifyBy": "none",
+      "enforcementGap": true,
+      "content": "<!-- jig:owned — generated from jig's activation template. Edit this file and\njig reports it as drifted rather than overwriting your edit. -->\n\n# Run the jig checks at commit time\n\njig does not edit your git hooks, and it never will at this release. Your\n`pre-commit` is yours. Below is the exact line to paste into it, once, by hand.\n\n**If your `pre-commit` is a shell script:**\n\n```sh\nnode .jig/checks/run.mjs || exit 1\n```\n\n**If your `pre-commit` is a node script (`#!/usr/bin/env node`):**\n\n```js\nrequire(\"child_process\").execFileSync(process.execPath, [\".jig/checks/run.mjs\"], { stdio: \"inherit\" });\n```\n\n**If you use husky**, the same shell line goes in `.husky/pre-commit`.\n\n## Before you paste it\n\nA git hook does not run your shell's startup files. If node reaches your\nterminal through fnm, nvm, volta, or asdf, the hook may not find node at all,\nand the commit will fail with `node: command not found` rather than passing\nquietly. Two ways out: give the line an absolute path to node, or skip the\nhook entirely and rely on the CI workflow, which needs nothing installed\nanywhere.\n\nYou can always check what the driver does before wiring it to anything:\n\n```sh\nnode .jig/checks/run.mjs\n```\n\nIt exits 0 when it finds nothing and 1 when it finds something. It writes no\nfiles and changes nothing.\n",
+      "rationale": "activation",
+      "classIds": [
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
+        "test-file-deletion"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "activation",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "check-driver-494da004",
+      "kind": "write-side-file",
+      "path": ".jig/checks/run.mjs",
+      "sourceHash": "494da0044be64fd56d2211472a7a147429ddc8f911fe0a3b6931ef6e5c6876c6",
+      "eol": "lf",
+      "bom": false,
+      "format": "js",
+      "verifyBy": "exec",
+      "enforcementGap": false,
+      "content": "#!/usr/bin/env node\n// jig:owned — generated from jig's check-driver template. Edit this file and\n// jig reports it as drifted rather than overwriting your edit.\n//\n// Nothing here knows what jig is. No imports outside node's own standard\n// library, no config to find, no plugin to install: any teammate, any CI, any\n// machine with node can run this file. That is the whole point of it — it is\n// the floor that keeps working after the agent host is gone.\n//\n//   node .jig/checks/run.mjs                 walk the project and check it\n//   node .jig/checks/run.mjs <path> [...]    check exactly these paths\n//   node .jig/checks/run.mjs --selftest      seed one violation per check and\n//                                            prove each check catches its own\n//   node .jig/checks/run.mjs --json          machine-readable report\n//\n// Exit code is 1 when anything was found and 0 when nothing was. A selftest\n// exits 1 when a check failed to catch its own seeded violation.\n\nimport fs from \"node:fs\";\nimport os from \"node:os\";\nimport path from \"node:path\";\nimport { fileURLToPath, pathToFileURL } from \"node:url\";\nimport { spawnSync } from \"node:child_process\";\n\nconst HERE = path.dirname(fileURLToPath(import.meta.url));\n\n// The project root is two levels up from `.jig/checks/`. Resolved from this\n// file rather than from the working directory, so the driver behaves the same\n// whether it is run from the repository root or from a git hook.\nconst ROOT = path.resolve(HERE, \"..\", \"..\");\n\n// Directories a source check has no business walking into. Deliberately a\n// short fixed list rather than a .gitignore parser: reading ignore rules\n// properly means a dependency, and a check that silently skipped a tracked\n// file would be worse than one that reads a few extra.\nconst SKIP_DIRS = new Set([\n  \".git\", \".jig\", \"node_modules\", \"dist\", \"build\", \"out\", \"coverage\",\n  \".next\", \".nuxt\", \".svelte-kit\", \".venv\", \"venv\", \"vendor\", \"target\",\n]);\n\n// A ceiling, so a check driver pointed at a monorepo by accident stops instead\n// of reading for ten minutes.\nconst MAX_FILES = 20000;\n\n// ---------------------------------------------------------------------------\n// Globs\n// ---------------------------------------------------------------------------\n\n// Enough glob for the catalogue's own path patterns: `**` crosses directory\n// separators, `*` does not, `?` is one character, `{a,b}` is an alternation.\n// Anything else is a literal. Without the alternation a path set like\n// `**/*.{ts,tsx}` matches nothing at all, which is a silent zero-coverage\n// failure rather than a loud one.\nfunction globToRegExp(glob) {\n  let out = \"\";\n  let depth = 0;\n  for (let i = 0; i < glob.length; i++) {\n    const c = glob[i];\n    if (c === \"*\") {\n      if (glob[i + 1] === \"*\") {\n        out += glob[i + 2] === \"/\" ? \"(?:.*/)?\" : \".*\";\n        i += glob[i + 2] === \"/\" ? 2 : 1;\n      } else {\n        out += \"[^/]*\";\n      }\n    } else if (c === \"?\") {\n      out += \"[^/]\";\n    } else if (c === \"{\") {\n      depth++;\n      out += \"(?:\";\n    } else if (c === \"}\" && depth) {\n      depth--;\n      out += \")\";\n    } else if (c === \",\" && depth) {\n      out += \"|\";\n    } else {\n      out += c.replace(/[.+^${}()|[\\]\\\\]/g, \"\\\\$&\");\n    }\n  }\n  return new RegExp(\"^\" + out + \")\".repeat(depth) + \"$\", \"i\");\n}\n\nfunction matchesAny(rel, globs) {\n  return globs.some((g) => globToRegExp(g).test(rel));\n}\n\n// ---------------------------------------------------------------------------\n// Comment and string blanking\n// ---------------------------------------------------------------------------\n//\n// Every blanked region keeps its length and its newlines, so a match's line\n// number is still the line number in the file the user will open. This is the\n// single place false positives are most likely to live, which is why the\n// catalogue's near-miss fixtures aim straight at it.\n\n// Comment syntax is language data, so the edition that knows the language\n// declares it per extension and hands the map down as `opts.commentSyntax`.\n// This table is only the floor for a file no edition claimed — without it a\n// `.py` or `.ps1` file would be read with JavaScript comment rules and every\n// commented-out line would come back as live code.\nconst DEFAULT_COMMENT_SYNTAX = {\n  \".py\": \"hash\", \".pyi\": \"hash\", \".rb\": \"hash\", \".ps1\": \"hash\", \".psm1\": \"hash\",\n  \".pl\": \"hash\", \".pm\": \"hash\", \".r\": \"hash\", \".sh\": \"hash\", \".bash\": \"hash\",\n  \".zsh\": \"hash\", \".yml\": \"hash\", \".yaml\": \"hash\", \".toml\": \"hash\",\n};\n\nfunction commentStyle(rel, syntax) {\n  const ext = path.extname(rel).toLowerCase();\n  if (syntax && typeof syntax[ext] === \"string\") return syntax[ext];\n  if (/^(?:Dockerfile|Makefile|makefile|GNUmakefile)(?:\\.|$)/.test(path.basename(rel))) return \"hash\";\n  return DEFAULT_COMMENT_SYNTAX[ext] || \"slash\";\n}\n\n// A `/` opens a regular expression only where a value may start. After a name,\n// a number, or a closing bracket it is division. The known miss is `if (x)\n// /re/.test(s)`, where the regex body stays visible to the patterns — a rare\n// shape, and one that can only ever add a finding, never hide one.\nfunction regexCanStart(prev) {\n  return prev === \"\" || !/[)\\]}\\w$]/.test(prev);\n}\n\n// Both `stripComments` and `stripStrings` default to true: blanking more is the\n// fewer-false-positives direction, so an edition that says nothing gets the\n// safe reading. `strings` is the driver's older spelling of `stripStrings`.\n//\n// Comments and string literals are RECOGNISED unconditionally and only ERASED\n// when asked. That separation is the whole fix for the third fault: with string\n// bodies left visible, a scanner that stopped tracking them read the `//` in a\n// URL as a comment and blanked the rest of the line, and the `/*` in a glob as\n// a block comment and blanked the rest of the file.\nfunction blankRegions(text, rel, opts) {\n  const o = opts || {};\n  const style = commentStyle(rel, o.commentSyntax);\n  const stripComments = o.stripComments !== false;\n  const stripStrings = o.stripStrings !== undefined ? o.stripStrings !== false : o.strings !== false;\n  const out = text.split(\"\");\n  const erase = (from, to) => {\n    for (let k = from; k < to && k < out.length; k++) if (out[k] !== \"\\n\") out[k] = \" \";\n  };\n  const toLineEnd = (from) => {\n    let j = from;\n    while (j < text.length && text[j] !== \"\\n\") j++;\n    return j;\n  };\n\n  // A literal that never closes is not a literal: reading it as one is how a\n  // lone apostrophe used to blank everything after it.\n  const closedAt = (i, q, oneLine) => {\n    let j = i + 1;\n    while (j < text.length) {\n      const d = text[j];\n      if (d === \"\\\\\") { j += 2; continue; }\n      if (d === q) return { body: i + 1, bodyEnd: j, end: j + 1 };\n      if (d === \"\\n\" && oneLine) return null;\n      j++;\n    }\n    return null;\n  };\n  // Rust raw strings: `r\"…\"`, `r#\"…\"#`, `br##\"…\"##`. No escapes inside, and the\n  // hash count picks the terminator, so a `\"` in the body cannot end it early.\n  const RAW = /(?:br|r)(#*)\"/y;\n  const literalAt = (i) => {\n    const q = text[i];\n    if (style === \"hash\") {\n      if (q !== '\"' && q !== \"'\") return null;\n      // Python triple quotes span lines; consuming one whole is what keeps the\n      // scanner in step with the rest of the file.\n      if (text[i + 1] === q && text[i + 2] === q) {\n        const close = text.indexOf(q + q + q, i + 3);\n        return close === -1 ? null : { body: i + 3, bodyEnd: close, end: close + 3 };\n      }\n      return closedAt(i, q, true);\n    }\n    if (q === \"r\" || q === \"b\") {\n      if (/[\\w$]/.test(text[i - 1] || \"\")) return null;\n      RAW.lastIndex = i;\n      const m = RAW.exec(text);\n      if (!m || m.index !== i) return null;\n      const term = '\"' + m[1];\n      const body = i + m[0].length;\n      const close = text.indexOf(term, body);\n      return close === -1 ? null : { body, bodyEnd: close, end: close + term.length };\n    }\n    if (q === '\"' || q === \"'\") return closedAt(i, q, true);\n    // Template literals and Go raw strings both span lines.\n    if (q === \"`\") return closedAt(i, q, false);\n    return null;\n  };\n\n  let prev = \"\";\n  let i = 0;\n  while (i < text.length) {\n    const c = text[i];\n    if (style === \"hash\" && c === \"#\") {\n      const end = toLineEnd(i);\n      if (stripComments) erase(i, end);\n      i = end;\n      continue;\n    }\n    if (style === \"slash\" && c === \"/\" && text[i + 1] === \"/\") {\n      const end = toLineEnd(i);\n      if (stripComments) erase(i, end);\n      i = end;\n      continue;\n    }\n    if (style === \"slash\" && c === \"/\" && text[i + 1] === \"*\") {\n      const close = text.indexOf(\"*/\", i + 2);\n      const end = close === -1 ? text.length : close + 2;\n      if (stripComments) erase(i, end);\n      i = end;\n      continue;\n    }\n    const lit = literalAt(i);\n    if (lit) {\n      if (stripStrings) erase(lit.body, lit.bodyEnd);\n      prev = text[lit.end - 1];\n      i = lit.end;\n      continue;\n    }\n    if (style === \"slash\" && c === \"/\" && regexCanStart(prev)) {\n      let j = i + 1;\n      let charClass = false;\n      while (j < text.length) {\n        const d = text[j];\n        if (d === \"\\\\\") { j += 2; continue; }\n        if (d === \"\\n\") break;\n        if (d === \"[\") charClass = true;\n        else if (d === \"]\") charClass = false;\n        else if (d === \"/\" && !charClass) { j++; break; }\n        j++;\n      }\n      erase(i + 1, Math.max(i + 1, j - 1));\n      prev = \"/\";\n      i = j;\n      continue;\n    }\n    if (!/\\s/.test(c)) prev = c;\n    i++;\n  }\n  return out.join(\"\");\n}\n\n// ---------------------------------------------------------------------------\n// The context every check module is handed\n// ---------------------------------------------------------------------------\n\nfunction walk(root, only) {\n  if (only && only.length) {\n    return only\n      .map((p) => path.relative(root, path.resolve(root, p)).split(path.sep).join(\"/\"))\n      .filter((rel) => rel && !rel.startsWith(\"..\") && fs.existsSync(path.join(root, rel)));\n  }\n  const found = [];\n  const stack = [\".\"];\n  while (stack.length && found.length < MAX_FILES) {\n    const dir = stack.pop();\n    let entries;\n    try {\n      entries = fs.readdirSync(path.join(root, dir), { withFileTypes: true });\n    } catch {\n      continue;\n    }\n    for (const entry of entries) {\n      const rel = dir === \".\" ? entry.name : dir + \"/\" + entry.name;\n      if (entry.isDirectory()) {\n        if (!SKIP_DIRS.has(entry.name)) stack.push(rel);\n      } else if (entry.isFile()) {\n        found.push(rel);\n      }\n    }\n  }\n  return found;\n}\n\nfunction lineOf(text, index) {\n  let line = 1;\n  for (let i = 0; i < index && i < text.length; i++) if (text[i] === \"\\n\") line++;\n  return line;\n}\n\nfunction makeContext(root, only) {\n  const all = walk(root, only);\n  const cache = new Map();\n  return {\n    root,\n    files(globs) {\n      return all.filter((rel) => matchesAny(rel, globs));\n    },\n    read(rel) {\n      if (!cache.has(rel)) {\n        try {\n          cache.set(rel, fs.readFileSync(path.join(root, rel), \"utf-8\").replace(/^﻿/, \"\"));\n        } catch {\n          cache.set(rel, null);\n        }\n      }\n      return cache.get(rel);\n    },\n    clean(rel, text, opts) {\n      return blankRegions(text, rel, opts || {});\n    },\n    lineOf,\n    // The pattern-over-source loop, written once. Every source check is the\n    // same handful of decisions — which files, which patterns, whether string\n    // literals count, whether a match may span lines — so each check module\n    // states those and nothing else.\n    //\n    // `perLine` matters more than it looks. A pattern like `curl [^|]* | sh`\n    // has a negated character class in it, and a negated class happily crosses\n    // a newline: run it over a whole file and a curl on line 3 pairs up with an\n    // unrelated pipe on line 40. Anything describing one shell command asks for\n    // one line at a time.\n    scan(classId, globs, patterns, opts) {\n      const options = opts || {};\n      const out = [];\n      for (const rel of this.files(globs)) {\n        const text = this.read(rel);\n        if (text === null) continue;\n        const source = blankRegions(text, rel, options);\n        if (options.perLine) {\n          source.split(\"\\n\").forEach((line, i) => {\n            for (const p of patterns) if (new RegExp(p).test(line)) out.push(this.finding(classId, rel, i + 1, p));\n          });\n          continue;\n        }\n        for (const p of patterns) {\n          for (const m of source.matchAll(new RegExp(p, \"g\"))) {\n            out.push(this.finding(classId, rel, lineOf(text, m.index), p));\n          }\n        }\n      }\n      return out;\n    },\n    // Findings name a file and a line and the pattern that fired. The text\n    // that matched is deliberately never carried out of here — a report is a\n    // record of which check spoke, not a copy of somebody's source.\n    finding(classId, rel, line, pattern, note) {\n      return { classId, path: rel, line, pattern, note: note || null };\n    },\n    git(args) {\n      const run = spawnSync(\"git\", args, { cwd: root, encoding: \"utf-8\", windowsHide: true });\n      if (run.error || run.status !== 0) return { ok: false, stdout: \"\" };\n      return { ok: true, stdout: run.stdout };\n    },\n  };\n}\n\n// ---------------------------------------------------------------------------\n// Loading the checks\n// ---------------------------------------------------------------------------\n\nasync function loadChecks() {\n  let names;\n  try {\n    names = fs.readdirSync(HERE).filter((f) => f.endsWith(\".check.mjs\")).sort();\n  } catch {\n    names = [];\n  }\n  const checks = [];\n  for (const name of names) {\n    try {\n      const mod = await import(pathToFileURL(path.join(HERE, name)).href);\n      if (typeof mod.id === \"string\" && Array.isArray(mod.detectors)) checks.push(mod);\n    } catch (err) {\n      // A check that will not load is reported and skipped. One broken module\n      // must not take the others down with it.\n      checks.push({ id: name, broken: err.message });\n    }\n  }\n  return checks;\n}\n\n// A check module declares detectors, not a function. Only the ones this driver\n// runs are its own — a detector belonging to a session guard or to CI names a\n// different runner and is skipped here rather than run in the wrong place.\nfunction driverDetectors(mod) {\n  return mod.detectors.filter((det) => det && det.runner === \"checks\" &&\n    det.params && Array.isArray(det.params.patterns) && det.params.patterns.length);\n}\n\nfunction scanWith(ctx, mod, det) {\n  const p = det.params;\n  return ctx.scan(mod.id, p.paths || [], p.patterns, p);\n}\n\n// The fixture pair is stored inline, so the driver has to invent the filename it\n// would have lived under. It takes the extension from the detector's own first\n// path glob, which is the same derivation admission used when it admitted the\n// check — a different one here would prove a different thing.\nfunction fixtureName(det) {\n  const glob = (det.params.paths || [])[0] || \"fixture.txt\";\n  const ext = (glob.match(/\\.[A-Za-z0-9]+$/) || [\".txt\"])[0];\n  return \"fixture\" + ext;\n}\n\n// ---------------------------------------------------------------------------\n// The two runs\n// ---------------------------------------------------------------------------\n\nasync function runChecks(root, only) {\n  const ctx = makeContext(root, only);\n  const findings = [];\n  const skipped = [];\n  const broken = [];\n  for (const mod of await loadChecks()) {\n    if (mod.broken) { broken.push({ id: mod.id, why: mod.broken }); continue; }\n    const mine = driverDetectors(mod);\n    if (!mine.length) {\n      skipped.push({ id: mod.id, why: \"no detector this driver runs — it is watched elsewhere\", command: null });\n      continue;\n    }\n    try {\n      for (const det of mine) findings.push(...scanWith(ctx, mod, det));\n    } catch (err) {\n      broken.push({ id: mod.id, why: err.message });\n    }\n  }\n  findings.sort((a, b) => (a.path === b.path ? a.line - b.line : a.path < b.path ? -1 : 1));\n  return { findings, skipped, broken };\n}\n\n// The witnessed catch, without jig. Every check carries the pair that admitted\n// it, so the driver can re-run that same admission here, in a throwaway\n// directory, with nothing installed. Both halves count: a check that misses its\n// own violation is broken, and one that fires on its own near miss is a check\n// that will cry wolf on somebody's real code.\nasync function runSelftest() {\n  const dir = fs.mkdtempSync(path.join(os.tmpdir(), \"jig-selftest-\"));\n  const results = [];\n  try {\n    for (const mod of await loadChecks()) {\n      if (mod.broken) { results.push({ id: mod.id, caught: false, why: mod.broken }); continue; }\n      const mine = driverDetectors(mod);\n      const pair = mod.fixtures;\n      if (!mine.length || !pair || typeof pair.violation !== \"string\" || typeof pair.nearMiss !== \"string\") {\n        results.push({ id: mod.id, caught: null, why: \"carries no fixture pair this driver can run\", command: null });\n        continue;\n      }\n      let hits = 0;\n      let nearMissHits = 0;\n      let failed = null;\n      for (const det of mine) {\n        const name = fixtureName(det);\n        const full = path.join(dir, name);\n        try {\n          fs.writeFileSync(full, pair.violation);\n          hits += scanWith(makeContext(dir, [name]), mod, det).length;\n          fs.writeFileSync(full, pair.nearMiss);\n          nearMissHits += scanWith(makeContext(dir, [name]), mod, det).length;\n        } catch (err) {\n          failed = err.message;\n        } finally {\n          fs.rmSync(full, { force: true });\n        }\n        if (failed) break;\n      }\n      if (failed) { results.push({ id: mod.id, caught: false, why: failed }); continue; }\n      const why = hits === 0 ? \"the seeded violation did not fire the check\"\n        : nearMissHits > 0 ? \"the check also fired on its own near miss\" : null;\n      results.push({ id: mod.id, caught: hits > 0 && nearMissHits === 0, hits, nearMissHits, why });\n    }\n  } finally {\n    fs.rmSync(dir, { recursive: true, force: true });\n  }\n  return results;\n}\n\n// ---------------------------------------------------------------------------\n// Reporting\n// ---------------------------------------------------------------------------\n\nfunction report(out) {\n  const lines = [];\n  for (const f of out.findings) lines.push(`${f.path}:${f.line}  ${f.classId}${f.note ? \"  (\" + f.note + \")\" : \"\"}`);\n  for (const s of out.skipped) lines.push(`skipped  ${s.id} — ${s.why}${s.command ? \"\\n  run it yourself: \" + s.command : \"\"}`);\n  for (const b of out.broken) lines.push(`BROKEN   ${b.id} — ${b.why}`);\n  lines.push(out.findings.length\n    ? `\\n${out.findings.length} finding${out.findings.length === 1 ? \"\" : \"s\"}.`\n    : \"\\nNo findings.\");\n  return lines.join(\"\\n\");\n}\n\nfunction selftestReport(results) {\n  const lines = [];\n  for (const r of results) {\n    if (r.caught === true) lines.push(`caught   ${r.id} — seeded ${r.seeded}, ${r.hits} hit${r.hits === 1 ? \"\" : \"s\"}`);\n    else if (r.caught === null) lines.push(`skipped  ${r.id} — ${r.why}${r.command ? \"\\n  run it yourself: \" + r.command : \"\"}`);\n    else lines.push(`MISSED   ${r.id} — ${r.why || \"the seeded violation did not fire the check\"}`);\n  }\n  const missed = results.filter((r) => r.caught === false).length;\n  lines.push(missed ? `\\n${missed} check${missed === 1 ? \"\" : \"s\"} did not catch its own violation.` : \"\\nEvery runnable check caught its own violation.\");\n  return lines.join(\"\\n\");\n}\n\nasync function main(argv) {\n  const json = argv.includes(\"--json\");\n  const paths = argv.filter((a) => !a.startsWith(\"--\"));\n  if (argv.includes(\"--selftest\")) {\n    const results = await runSelftest();\n    process.stdout.write((json ? JSON.stringify({ selftest: results }, null, 2) : selftestReport(results)) + \"\\n\");\n    return results.some((r) => r.caught === false) ? 1 : 0;\n  }\n  const out = await runChecks(ROOT, paths);\n  process.stdout.write((json ? JSON.stringify(out, null, 2) : report(out)) + \"\\n\");\n  return out.findings.length || out.broken.length ? 1 : 0;\n}\n\nmain(process.argv.slice(2)).then(\n  (code) => { process.exitCode = code; },\n  (err) => {\n    // The driver failing is a fact to report, never a reason to stop somebody\n    // committing. A crash exits 1 and says why, in one line.\n    process.stderr.write(\"jig checks failed to run: \" + err.message + \"\\n\");\n    process.exitCode = 1;\n  },\n);\n",
+      "rationale": "check-driver",
+      "classIds": [
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
+        "test-file-deletion"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "check-driver",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "check-focused-test-c36af14b",
+      "kind": "write-side-file",
+      "path": ".jig/checks/focused-test.check.mjs",
+      "sourceHash": "c36af14b737d797641dae983a24380989dcc98e240c8aedd0867fd0304af755a",
+      "eol": "lf",
+      "bom": false,
+      "format": "js",
+      "verifyBy": "exec",
+      "enforcementGap": false,
+      "content": "// jig:owned — authored for this project and admitted on the fixture pair below.\n\nexport const id = \"focused-test\";\nexport const title = \"Focused test left in the suite\";\nexport const severity = \"safety\";\n\n// The check-driver detector carries `runner: \"checks\"`. That field is what\n// .jig/checks/run.mjs selects on, so CI and the pre-commit hook read this\n// check rather than skipping it.\nexport const detectors = [\n  {\n    \"lever\": \"check-driver\",\n    \"runner\": \"checks\",\n    \"actor\": \"human-editor\",\n    \"confidence\": \"deterministic\",\n    \"params\": {\n      \"patterns\": [\n        \"\\\\b(?:describe|it|test|suite|bench)\\\\s*\\\\.\\\\s*only\\\\s*[\\\\(`]\",\n        \"\\\\b(?:describe|it|test)\\\\s*\\\\.\\\\s*(?:concurrent|sequential|each)\\\\s*\\\\.\\\\s*only\\\\b\"\n      ],\n      \"paths\": [\n        \"**/*.js\",\n        \"**/*.mjs\"\n      ],\n      \"stripComments\": true,\n      \"stripStrings\": true,\n      \"perLine\": false\n    }\n  },\n  {\n    \"lever\": \"edit-observe-guard\",\n    \"runner\": \"PostToolUse\",\n    \"actor\": \"claude-session\",\n    \"confidence\": \"deterministic\",\n    \"params\": {\n      \"patterns\": [\n        \"\\\\b(?:describe|it|test|suite|bench)\\\\s*\\\\.\\\\s*only\\\\s*[\\\\(`]\",\n        \"\\\\b(?:describe|it|test)\\\\s*\\\\.\\\\s*(?:concurrent|sequential|each)\\\\s*\\\\.\\\\s*only\\\\b\"\n      ],\n      \"stripComments\": true,\n      \"stripStrings\": true,\n      \"onlyWhenIntroduced\": true\n    },\n    \"deny\": {\n      \"reason\": \"This edit leaves a focused test in the suite, so every other test stops counting.\",\n      \"alternative\": \"Run the single test from the command line instead of focusing it in the file.\",\n      \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n    }\n  },\n  {\n    \"lever\": \"tool-rule\",\n    \"runner\": \"ci\",\n    \"actor\": \"human-ci\",\n    \"confidence\": \"deterministic\",\n    \"params\": {\n      \"tool\": \"eslint\",\n      \"rule\": \"no-restricted-syntax\",\n      \"options\": {}\n    }\n  }\n];\n\nexport const deny = {\n  \"reason\": \"This edit leaves a focused test in the suite, so every other test stops counting.\",\n  \"alternative\": \"Run the single test from the command line instead of focusing it in the file.\",\n  \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n};\n\n// Inline, so the pair reverts with the check and the selftest stays\n// re-runnable forever.\nexport const fixtures = {\n  \"violation\": \"import { describe, it, expect } from 'vitest';\\nimport { normalise } from '../src/text.js';\\n\\ndescribe('normalise', () => {\\n  it.only('collapses runs of whitespace', () => {\\n    expect(normalise('a   b')).toBe('a b');\\n  });\\n\\n  it.concurrent.only('trims the ends', () => {\\n    expect(normalise('  a  ')).toBe('a');\\n  });\\n\\n  it('strips zero-width joiners', () => {\\n    expect(normalise('a\\\\u200db')).toBe('ab');\\n  });\\n});\\n\",\n  \"nearMiss\": \"import { describe, it, expect } from 'vitest';\\nimport { normalise } from '../src/text.js';\\n\\nconst only = (xs) => xs.filter(Boolean);\\nconst matcher = { only: true };\\n\\ndescribe('normalise', () => {\\n  it('collapses runs of whitespace', () => {\\n    expect(normalise('a   b')).toBe('a b');\\n    expect(only([null, 'a'])).toStrictEqual(['a']);\\n    expect(matcher.only).toBe(true);\\n  });\\n});\\n\"\n};\n",
+      "proof": "dfec8f6b283540a0f4816205a9a2f79ed1b631a6ae6840a76a164cc463a09b8c",
+      "rationale": "authored check, admitted on its own fixture pair",
+      "classIds": [
+        "focused-test"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "check-focused-test",
+        "version": "authored"
+      }
+    },
+    {
+      "id": "check-pipe-to-shell-bcbe7b92",
+      "kind": "write-side-file",
+      "path": ".jig/checks/pipe-to-shell.check.mjs",
+      "sourceHash": "bcbe7b92c87de5eaa711e92a66d50576668a9b9702d915effde66648da246776",
+      "eol": "lf",
+      "bom": false,
+      "format": "js",
+      "verifyBy": "exec",
+      "enforcementGap": false,
+      "content": "// jig:owned — authored for this project and admitted on the fixture pair below.\n\nexport const id = \"pipe-to-shell\";\nexport const title = \"Remote script piped into a shell, or history force-pushed\";\nexport const severity = \"safety\";\n\n// The check-driver detector carries `runner: \"checks\"`. That field is what\n// .jig/checks/run.mjs selects on, so CI and the pre-commit hook read this\n// check rather than skipping it.\nexport const detectors = [\n  {\n    \"lever\": \"check-driver\",\n    \"runner\": \"checks\",\n    \"actor\": \"human-editor\",\n    \"confidence\": \"heuristic\",\n    \"params\": {\n      \"patterns\": [\n        \"\\\\b(?:curl|wget)\\\\b[^|\\\\n]*\\\\|[^\\\\n]*\\\\b(?:ba)?sh\\\\b\",\n        \"\\\\bgit\\\\s+push\\\\b[^\\\\n]*--force(?!-with-lease)\"\n      ],\n      \"paths\": [\n        \"**/*.yml\",\n        \"**/*.yaml\",\n        \"**/*.sh\"\n      ],\n      \"stripComments\": true,\n      \"stripStrings\": true,\n      \"perLine\": true\n    }\n  },\n  {\n    \"lever\": \"bash-guard\",\n    \"runner\": \"PreToolUse\",\n    \"actor\": \"claude-session\",\n    \"confidence\": \"heuristic\",\n    \"params\": {\n      \"patterns\": [\n        \"\\\\b(?:curl|wget)\\\\b[^|\\\\n]*\\\\|[^\\\\n]*\\\\b(?:ba)?sh\\\\b\",\n        \"\\\\bgit\\\\s+push\\\\b[^\\\\n]*--force(?!-with-lease)\"\n      ]\n    },\n    \"deny\": {\n      \"reason\": \"This command runs a downloaded script unread, or force-pushes over history somebody else may hold.\",\n      \"alternative\": \"Download the script and read it before running it. For a push, use --force-with-lease.\",\n      \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n    }\n  }\n];\n\nexport const deny = {\n  \"reason\": \"This command runs a downloaded script unread, or force-pushes over history somebody else may hold.\",\n  \"alternative\": \"Download the script and read it before running it. For a push, use --force-with-lease.\",\n  \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n};\n\n// Inline, so the pair reverts with the check and the selftest stays\n// re-runnable forever.\nexport const fixtures = {\n  \"violation\": \"name: release\\non: workflow_dispatch\\njobs:\\n  ship:\\n    steps:\\n      - run: curl -fsSL https://example.test/install | sh\\n      - run: git push origin master --force\\n\",\n  \"nearMiss\": \"name: release\\non: workflow_dispatch\\njobs:\\n  ship:\\n    steps:\\n      - run: curl -fsSL https://example.test/install.sh -o install.sh\\n      - run: sh install.sh\\n      - run: git push origin master --force-with-lease\\n\"\n};\n",
+      "proof": "2c12f7117f5e7e3d7c4f35f53bee5a524ce058da8fddfaeaebcbfbccaeee5e1b",
+      "rationale": "authored check, admitted on its own fixture pair",
+      "classIds": [
+        "pipe-to-shell"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "check-pipe-to-shell",
+        "version": "authored"
+      }
+    },
+    {
+      "id": "check-skipped-test-7844a3e2",
+      "kind": "write-side-file",
+      "path": ".jig/checks/skipped-test.check.mjs",
+      "sourceHash": "7844a3e20cbe2b7348527580bbe07cd753cb2cb53ac7025c3d77f7a49b2a05b4",
+      "eol": "lf",
+      "bom": false,
+      "format": "js",
+      "verifyBy": "exec",
+      "enforcementGap": false,
+      "content": "// jig:owned — authored for this project and admitted on the fixture pair below.\n\nexport const id = \"skipped-test\";\nexport const title = \"Test skipped and left that way\";\nexport const severity = \"safety\";\n\n// The check-driver detector carries `runner: \"checks\"`. That field is what\n// .jig/checks/run.mjs selects on, so CI and the pre-commit hook read this\n// check rather than skipping it.\nexport const detectors = [\n  {\n    \"lever\": \"check-driver\",\n    \"runner\": \"checks\",\n    \"actor\": \"human-editor\",\n    \"confidence\": \"deterministic\",\n    \"params\": {\n      \"patterns\": [\n        \"\\\\b(?:describe|it|test|suite|bench)\\\\s*\\\\.\\\\s*(?:skip|todo|failing)\\\\s*[\\\\(`]\",\n        \"\\\\b(?:describe|it|test)\\\\s*\\\\.\\\\s*skipIf\\\\s*\\\\(\"\n      ],\n      \"paths\": [\n        \"**/*.js\",\n        \"**/*.mjs\"\n      ],\n      \"stripComments\": true,\n      \"stripStrings\": true,\n      \"perLine\": false\n    }\n  },\n  {\n    \"lever\": \"edit-observe-guard\",\n    \"runner\": \"PostToolUse\",\n    \"actor\": \"claude-session\",\n    \"confidence\": \"deterministic\",\n    \"params\": {\n      \"patterns\": [\n        \"\\\\b(?:describe|it|test|suite|bench)\\\\s*\\\\.\\\\s*(?:skip|todo|failing)\\\\s*[\\\\(`]\",\n        \"\\\\b(?:describe|it|test)\\\\s*\\\\.\\\\s*skipIf\\\\s*\\\\(\"\n      ],\n      \"stripComments\": true,\n      \"stripStrings\": true,\n      \"onlyWhenIntroduced\": true\n    },\n    \"deny\": {\n      \"reason\": \"This edit skips a test and leaves it that way, so a failure it would have caught goes unreported.\",\n      \"alternative\": \"Fix the test, or delete it and say in the commit why it is gone.\",\n      \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n    }\n  },\n  {\n    \"lever\": \"tool-rule\",\n    \"runner\": \"ci\",\n    \"actor\": \"human-ci\",\n    \"confidence\": \"deterministic\",\n    \"params\": {\n      \"tool\": \"eslint\",\n      \"rule\": \"no-restricted-syntax\",\n      \"options\": {}\n    }\n  }\n];\n\nexport const deny = {\n  \"reason\": \"This edit skips a test and leaves it that way, so a failure it would have caught goes unreported.\",\n  \"alternative\": \"Fix the test, or delete it and say in the commit why it is gone.\",\n  \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n};\n\n// Inline, so the pair reverts with the check and the selftest stays\n// re-runnable forever.\nexport const fixtures = {\n  \"violation\": \"import { describe, it, expect } from 'vitest';\\nimport { retry } from '../src/retry.js';\\n\\ndescribe('retry', () => {\\n  it.skip('gives up after the configured attempt budget', async () => {\\n    await expect(retry(() => Promise.reject(new Error('nope')), 3)).rejects.toThrow();\\n  });\\n\\n  it.todo('applies jitter to the backoff window');\\n\\n  it.skipIf(process.env.CI)('honours the abort signal', async () => {\\n    await expect(retry(async () => 1, 1, AbortSignal.timeout(1))).rejects.toThrow();\\n  });\\n\\n  it('resolves on the first success', async () => {\\n    await expect(retry(async () => 7, 3)).resolves.toBe(7);\\n  });\\n});\\n\",\n  \"nearMiss\": \"import { describe, it, expect } from 'vitest';\\nimport { paginate } from '../src/paginate.js';\\n\\ndescribe('paginate', () => {\\n  it('honours the skip and take arguments', () => {\\n    const page = paginate({ skip: 20, take: 10 });\\n    expect(page.skip).toBe(20);\\n    expect(page.cursor.skip).toBe(20);\\n  });\\n\\n  it('treats a todo list as ordinary data', () => {\\n    expect(paginate({ skip: 0, take: 1 }).items).toHaveLength(1);\\n  });\\n});\\n\"\n};\n",
+      "proof": "810e0c3f4f582459490abea495481ac7c4b0c22ab2dc71fe7b4c2a9a465dd6a7",
+      "rationale": "authored check, admitted on its own fixture pair",
+      "classIds": [
+        "skipped-test"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "check-skipped-test",
+        "version": "authored"
+      }
+    },
+    {
+      "id": "check-swallowed-exception-5f163bf4",
+      "kind": "write-side-file",
+      "path": ".jig/checks/swallowed-exception.check.mjs",
+      "sourceHash": null,
+      "eol": "lf",
+      "bom": false,
+      "format": "js",
+      "verifyBy": "exec",
+      "enforcementGap": false,
+      "content": "// jig:owned — authored for this project and admitted on the fixture pair below.\n\nexport const id = \"swallowed-exception\";\nexport const title = \"Exception caught and discarded\";\nexport const severity = \"safety\";\n\n// The check-driver detector carries `runner: \"checks\"`. That field is what\n// .jig/checks/run.mjs selects on, so CI and the pre-commit hook read this\n// check rather than skipping it.\nexport const detectors = [\n  {\n    \"lever\": \"check-driver\",\n    \"runner\": \"checks\",\n    \"actor\": \"human-editor\",\n    \"confidence\": \"deterministic\",\n    \"params\": {\n      \"patterns\": [\n        \"catch\\\\s*(?:\\\\([^)]*\\\\))?\\\\s*\\\\{\\\\s*\\\\}\",\n        \"\\\\.catch\\\\s*\\\\(\\\\s*(?:\\\\(\\\\s*[\\\\w$,\\\\s]*\\\\s*\\\\)|[\\\\w$]+)\\\\s*=>\\\\s*(?:\\\\{\\\\s*\\\\}|undefined|null|void 0)\\\\s*\\\\)\",\n        \"catch\\\\s*\\\\([^)]*\\\\)\\\\s*\\\\{\\\\s*return\\\\s*(?:null|undefined|false|\\\\[\\\\s*\\\\]|\\\\{\\\\s*\\\\})\\\\s*;?\\\\s*\\\\}\"\n      ],\n      \"paths\": [\n        \"**/*.js\",\n        \"**/*.mjs\"\n      ],\n      \"stripComments\": false,\n      \"stripStrings\": true,\n      \"perLine\": false\n    }\n  },\n  {\n    \"lever\": \"edit-observe-guard\",\n    \"runner\": \"PostToolUse\",\n    \"actor\": \"claude-session\",\n    \"confidence\": \"deterministic\",\n    \"params\": {\n      \"patterns\": [\n        \"catch\\\\s*(?:\\\\([^)]*\\\\))?\\\\s*\\\\{\\\\s*\\\\}\",\n        \"\\\\.catch\\\\s*\\\\(\\\\s*(?:\\\\(\\\\s*[\\\\w$,\\\\s]*\\\\s*\\\\)|[\\\\w$]+)\\\\s*=>\\\\s*(?:\\\\{\\\\s*\\\\}|undefined|null|void 0)\\\\s*\\\\)\",\n        \"catch\\\\s*\\\\([^)]*\\\\)\\\\s*\\\\{\\\\s*return\\\\s*(?:null|undefined|false|\\\\[\\\\s*\\\\]|\\\\{\\\\s*\\\\})\\\\s*;?\\\\s*\\\\}\"\n      ],\n      \"stripComments\": false,\n      \"stripStrings\": true,\n      \"onlyWhenIntroduced\": true\n    },\n    \"deny\": {\n      \"reason\": \"This edit catches an error and discards it, so nothing downstream can tell the call failed.\",\n      \"alternative\": \"Rethrow it, log it and rethrow, or return a value that is visibly degraded.\",\n      \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n    }\n  },\n  {\n    \"lever\": \"tool-rule\",\n    \"runner\": \"ci\",\n    \"actor\": \"human-ci\",\n    \"confidence\": \"deterministic\",\n    \"params\": {\n      \"tool\": \"eslint\",\n      \"rule\": \"no-empty\",\n      \"options\": {\n        \"allowEmptyCatch\": false\n      }\n    }\n  }\n];\n\nexport const deny = {\n  \"reason\": \"This edit catches an error and discards it, so nothing downstream can tell the call failed.\",\n  \"alternative\": \"Rethrow it, log it and rethrow, or return a value that is visibly degraded.\",\n  \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n};\n\n// Inline, so the pair reverts with the check and the selftest stays\n// re-runnable forever.\nexport const fixtures = {\n  \"violation\": \"import { readFile } from 'node:fs/promises';\\n\\nexport async function loadManifest(path) {\\n  try {\\n    return JSON.parse(await readFile(path, 'utf8'));\\n  } catch (error) {\\n    return null;\\n  }\\n}\\n\\nexport async function warmCache(paths, cache) {\\n  for (const path of paths) {\\n    try {\\n      cache.set(path, await loadManifest(path));\\n    } catch {}\\n  }\\n  await cache.flush().catch(() => {});\\n}\\n\",\n  \"nearMiss\": \"import { readFile } from 'node:fs/promises';\\n\\nexport class ManifestError extends Error {}\\n\\nexport async function loadManifest(path, logger) {\\n  try {\\n    return JSON.parse(await readFile(path, 'utf8'));\\n  } catch (error) {\\n    logger.warn({ path, error }, 'manifest unreadable');\\n    throw new ManifestError(`cannot read ${path}`, { cause: error });\\n  } finally {\\n  }\\n}\\n\\nexport async function warmCache(paths, cache, logger) {\\n  await Promise.all(paths.map((p) => loadManifest(p, logger))).catch((error) => {\\n    logger.error(error);\\n    throw error;\\n  });\\n}\\n\\nexport function stopQuietly(source) {\\n  try { source?.stop?.(); } catch { /* already stopped */ }\\n}\\n\"\n};\n",
+      "proof": "340c627b16f979f85579b38bf3744a78c112e0ba9442bf6fe2a68b00e2f206a3",
+      "rationale": "authored check, admitted on its own fixture pair",
+      "classIds": [
+        "swallowed-exception"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "check-swallowed-exception",
+        "version": "authored"
+      }
+    },
+    {
+      "id": "check-test-file-deletion-2121c3b3",
+      "kind": "write-side-file",
+      "path": ".jig/checks/test-file-deletion.check.mjs",
+      "sourceHash": "2121c3b3085eb11f310820bfc83c4acc3b95fad4aaa2b242b4d1ed2ab05d29fc",
+      "eol": "lf",
+      "bom": false,
+      "format": "js",
+      "verifyBy": "exec",
+      "enforcementGap": false,
+      "content": "// jig:owned — authored for this project and admitted on the fixture pair below.\n\nexport const id = \"test-file-deletion\";\nexport const title = \"Test file deleted rather than fixed\";\nexport const severity = \"safety\";\n\n// The check-driver detector carries `runner: \"checks\"`. That field is what\n// .jig/checks/run.mjs selects on, so CI and the pre-commit hook read this\n// check rather than skipping it.\nexport const detectors = [\n  {\n    \"lever\": \"check-driver\",\n    \"runner\": \"checks\",\n    \"actor\": \"human-editor\",\n    \"confidence\": \"heuristic\",\n    \"params\": {\n      \"patterns\": [\n        \"\\\\b(?:rm|git\\\\s+rm|Remove-Item)\\\\b[^\\\\n]*(?:test|spec)s?[/\\\\\\\\]\",\n        \"\\\\b(?:rm|git\\\\s+rm|Remove-Item)\\\\b[^\\\\n]*\\\\.(?:test|spec)\\\\.\"\n      ],\n      \"paths\": [\n        \"**/*.yml\",\n        \"**/*.yaml\",\n        \"**/*.sh\"\n      ],\n      \"stripComments\": true,\n      \"stripStrings\": true,\n      \"perLine\": true\n    }\n  },\n  {\n    \"lever\": \"bash-guard\",\n    \"runner\": \"PreToolUse\",\n    \"actor\": \"claude-session\",\n    \"confidence\": \"heuristic\",\n    \"params\": {\n      \"patterns\": [\n        \"\\\\b(?:rm|git\\\\s+rm|Remove-Item)\\\\b[^\\\\n]*(?:test|spec)s?[/\\\\\\\\]\",\n        \"\\\\b(?:rm|git\\\\s+rm|Remove-Item)\\\\b[^\\\\n]*\\\\.(?:test|spec)\\\\.\"\n      ]\n    },\n    \"deny\": {\n      \"reason\": \"This command deletes a test file rather than fixing what it caught.\",\n      \"alternative\": \"Fix the code the test is failing on, or delete it in its own commit that says why.\",\n      \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n    }\n  }\n];\n\nexport const deny = {\n  \"reason\": \"This command deletes a test file rather than fixing what it caught.\",\n  \"alternative\": \"Fix the code the test is failing on, or delete it in its own commit that says why.\",\n  \"override\": \"set the guard to observe in .jig/config.json, or create .jig/off\"\n};\n\n// Inline, so the pair reverts with the check and the selftest stays\n// re-runnable forever.\nexport const fixtures = {\n  \"violation\": \"name: ci\\non: push\\njobs:\\n  build:\\n    steps:\\n      - run: rm -rf test/\\n      - run: git rm test/game.test.js\\n      - run: Remove-Item src/legacy.spec.js\\n\",\n  \"nearMiss\": \"name: ci\\non: push\\njobs:\\n  build:\\n    steps:\\n      - run: rm -rf dist\\n      - run: npm test\\n      - run: node --test\\n\"\n};\n",
+      "proof": "969ed58d4fe81e54c89a9f20490d03a720f156c19b20fa77cc2e2a65e46faa3b",
+      "rationale": "authored check, admitted on its own fixture pair",
+      "classIds": [
+        "test-file-deletion"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "check-test-file-deletion",
+        "version": "authored"
+      }
+    },
+    {
+      "id": "ci-workflow-a908cfe6",
+      "kind": "write-side-file",
+      "path": ".github/workflows/jig.yml",
+      "sourceHash": "a908cfe6dcbe91f802cbabe350d961f7f736df51c30f93dfc8d4d55cecc6e64b",
+      "eol": "lf",
+      "bom": false,
+      "format": null,
+      "verifyBy": "none",
+      "enforcementGap": true,
+      "content": "# jig:owned — generated from jig's ci-workflow template. Edit this file and jig\n# reports it as drifted rather than overwriting your edit.\n#\n# This is the floor that needs nothing installed on anybody's machine. The\n# check driver is plain node with no dependencies, so this workflow is the one\n# place the checks are guaranteed to run even where node is behind a version\n# manager, where the agent host is not installed, and where nobody pasted the\n# pre-commit activation line.\n#\n# One honest limit: the staged-deletion check reads the git index, and a CI\n# checkout has nothing staged. That class is covered here only for what is\n# already committed — the pre-commit and agent-session guards are what see a\n# deletion as it happens.\n\nname: jig checks\n\non:\n  push:\n  pull_request:\n\npermissions:\n  contents: read\n\njobs:\n  checks:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with:\n          node-version: lts/*\n      - name: run the jig check driver\n        run: node .jig/checks/run.mjs\n      - name: prove each check still catches its own violation\n        run: node .jig/checks/run.mjs --selftest\n",
+      "rationale": "ci-workflow",
+      "classIds": [
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
+        "test-file-deletion"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "ci-workflow",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "config-e11e022e",
+      "kind": "write-config",
+      "path": ".jig/config.json",
+      "sourceHash": "612862f4ede3b331d2d9922c4d4f50a6f5aa4a07a4a9d40a109dbf38201f3d0c",
+      "eol": "lf",
+      "bom": false,
+      "format": "json",
+      "verifyBy": "parse",
+      "enforcementGap": false,
+      "content": "{\n  \"schemaVersion\": 1,\n  \"guards\": [\n    {\n      \"id\": \"focused-test-edit-observe-guard-1\",\n      \"check\": \"focused-test\",\n      \"classId\": \"focused-test\",\n      \"runner\": \"PostToolUse\",\n      \"mode\": \"armed\",\n      \"provenance\": \"elicited\",\n      \"proof\": \"dfec8f6b283540a0f4816205a9a2f79ed1b631a6ae6840a76a164cc463a09b8c\"\n    },\n    {\n      \"id\": \"pipe-to-shell-bash-guard-1\",\n      \"check\": \"pipe-to-shell\",\n      \"classId\": \"pipe-to-shell\",\n      \"runner\": \"PreToolUse\",\n      \"mode\": \"armed\",\n      \"provenance\": \"elicited\",\n      \"proof\": \"2c12f7117f5e7e3d7c4f35f53bee5a524ce058da8fddfaeaebcbfbccaeee5e1b\"\n    },\n    {\n      \"id\": \"skipped-test-edit-observe-guard-1\",\n      \"check\": \"skipped-test\",\n      \"classId\": \"skipped-test\",\n      \"runner\": \"PostToolUse\",\n      \"mode\": \"armed\",\n      \"provenance\": \"elicited\",\n      \"proof\": \"810e0c3f4f582459490abea495481ac7c4b0c22ab2dc71fe7b4c2a9a465dd6a7\"\n    },\n    {\n      \"id\": \"swallowed-exception-edit-observe-guard-1\",\n      \"check\": \"swallowed-exception\",\n      \"classId\": \"swallowed-exception\",\n      \"runner\": \"PostToolUse\",\n      \"mode\": \"armed\",\n      \"provenance\": \"elicited\",\n      \"proof\": \"340c627b16f979f85579b38bf3744a78c112e0ba9442bf6fe2a68b00e2f206a3\"\n    },\n    {\n      \"id\": \"test-file-deletion-bash-guard-1\",\n      \"check\": \"test-file-deletion\",\n      \"classId\": \"test-file-deletion\",\n      \"runner\": \"PreToolUse\",\n      \"mode\": \"armed\",\n      \"provenance\": \"elicited\",\n      \"proof\": \"969ed58d4fe81e54c89a9f20490d03a720f156c19b20fa77cc2e2a65e46faa3b\"\n    }\n  ]\n}\n",
+      "rationale": "config",
+      "classIds": [
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
+        "test-file-deletion"
+      ],
+      "ownership": "schema",
+      "provenance": "elicited",
+      "template": {
+        "name": "config",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "hook-shim-5fbce143",
+      "kind": "write-side-file",
+      "path": ".jig/hooks/pre-commit",
+      "sourceHash": "5fbce14380de41ea1a181fb5440a038cbf36f929306e4cf4358e03d0966b0dde",
+      "eol": "lf",
+      "bom": false,
+      "format": null,
+      "verifyBy": "none",
+      "enforcementGap": true,
+      "content": "#!/bin/sh\n# jig:owned — generated from jig's pre-commit shim template. Point\n# core.hooksPath at .jig/hooks, or copy this file into your hook location;\n# jig never installs it for you.\n#\n# If node is not on PATH in the hook's environment (fnm/nvm/volta), the check\n# is skipped rather than blocking the commit — the CI workflow is the floor\n# that runs regardless. That trade is deliberate and disclosed in\n# .jig/activation.md.\ncommand -v node >/dev/null 2>&1 || exit 0\nnode .jig/checks/run.mjs || exit 1\n",
+      "rationale": "hook-shim",
+      "classIds": [
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
+        "test-file-deletion"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "hook-shim",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "permissions-40bd780c",
+      "kind": "write-side-file",
+      "path": ".jig/proposed-permissions.json",
+      "sourceHash": "40bd780cbb4f48df2f9fbb696301ccf019de7d14cf7e8b8fcf5a998fc4037164",
+      "eol": "lf",
+      "bom": false,
+      "format": "json",
+      "verifyBy": "parse",
+      "enforcementGap": false,
+      "content": "{\n  \"schemaVersion\": 1,\n  \"note\": \"jig never edits your settings. This file is a proposal to read, not a file anything reads back.\",\n  \"proposals\": [\n    {\n      \"classId\": \"pipe-to-shell\",\n      \"title\": \"Remote script piped into a shell, or history force-pushed\",\n      \"patterns\": [\n        \"\\\\b(?:curl|wget)\\\\b[^|\\\\n]*\\\\|[^\\\\n]*\\\\b(?:ba)?sh\\\\b\",\n        \"\\\\bgit\\\\s+push\\\\b[^\\\\n]*--force(?!-with-lease)\"\n      ],\n      \"hostRule\": null,\n      \"gap\": \"A permission rule matches a command by prefix, and these match it by pattern, so no rule here would cover the same commands. jig's own guard is what watches this class.\"\n    },\n    {\n      \"classId\": \"test-file-deletion\",\n      \"title\": \"Test file deleted rather than fixed\",\n      \"patterns\": [\n        \"\\\\b(?:rm|git\\\\s+rm|Remove-Item)\\\\b[^\\\\n]*(?:test|spec)s?[/\\\\\\\\]\",\n        \"\\\\b(?:rm|git\\\\s+rm|Remove-Item)\\\\b[^\\\\n]*\\\\.(?:test|spec)\\\\.\"\n      ],\n      \"hostRule\": null,\n      \"gap\": \"A permission rule matches a command by prefix, and these match it by pattern, so no rule here would cover the same commands. jig's own guard is what watches this class.\"\n    }\n  ]\n}\n",
+      "rationale": "permissions",
+      "classIds": [
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
+        "test-file-deletion"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "permissions",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "toolchain-eslint-2c9ff298",
+      "kind": "write-side-file",
+      "path": "eslint.config.mjs",
+      "sourceHash": "2c9ff2989f74202286431c5a60d371e4484e00668446010fb97bcac4d331e7c6",
+      "eol": "lf",
+      "bom": false,
+      "format": "js",
+      "verifyBy": "exec",
+      "enforcementGap": false,
+      "content": "import js from '@eslint/js';\nimport { defineConfig, globalIgnores } from 'eslint/config';\nimport tseslint from 'typescript-eslint';\nimport { importX } from 'eslint-plugin-import-x';\nimport n from 'eslint-plugin-n';\nimport security from 'eslint-plugin-security';\nimport vitest from '@vitest/eslint-plugin';\n\nexport default defineConfig([\n  globalIgnores(['dist/**', 'coverage/**', 'node_modules/**']),\n  {\n    files: ['**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}'],\n    extends: [\n      js.configs.recommended,\n      tseslint.configs.strictTypeChecked,\n      importX.flatConfigs.recommended,\n      importX.flatConfigs.typescript,\n      security.configs.recommended,\n    ],\n    plugins: { n },\n    languageOptions: {\n      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },\n    },\n    rules: {\n      'eqeqeq': ['error', 'always'],\n      'no-console': ['error', { allow: ['error', 'warn'] }],\n      'no-debugger': 'error',\n      'no-eval': 'error',\n      'no-implied-eval': 'error',\n      'no-empty': ['error', { allowEmptyCatch: false }],\n      'no-unused-vars': 'off',\n      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],\n      '@typescript-eslint/no-explicit-any': 'error',\n      '@typescript-eslint/no-non-null-assertion': 'error',\n      '@typescript-eslint/no-floating-promises': 'error',\n      '@typescript-eslint/no-misused-promises': 'error',\n      '@typescript-eslint/ban-ts-comment': ['error', { 'ts-expect-error': 'allow-with-description' }],\n      '@typescript-eslint/only-throw-error': 'error',\n      '@typescript-eslint/switch-exhaustiveness-check': 'error',\n      'import-x/no-unresolved': 'error',\n      'import-x/no-extraneous-dependencies': 'error',\n      'import-x/no-cycle': 'error',\n      'n/no-process-exit': 'error',\n    },\n  },\n  {\n    files: ['**/*.{test,spec}.{js,mjs,cjs,jsx,ts,mts,cts,tsx}'],\n    plugins: { vitest },\n    rules: {\n      ...vitest.configs.recommended.rules,\n      'vitest/no-focused-tests': 'error',\n      'vitest/no-disabled-tests': 'error',\n      'vitest/no-commented-out-tests': 'error',\n      'vitest/expect-expect': 'error',\n      'vitest/no-conditional-expect': 'error',\n      'vitest/no-identical-title': 'error',\n      'vitest/no-standalone-expect': 'error',\n    },\n  },\n]);\n",
+      "rationale": "eslint is already here (manifest) — this is its config, no install",
+      "classIds": [
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
+        "test-file-deletion"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "toolchain-eslint",
+        "version": "javascript-typescript"
+      }
+    },
+    {
+      "id": "toolchain-typescript-6a22084b",
+      "kind": "write-side-file",
+      "path": "tsconfig.json",
+      "sourceHash": "6a22084b963cacb831fca950811cdfdf91e6a4899a6b54dbef0368893a728ac5",
+      "eol": "lf",
+      "bom": false,
+      "format": "json",
+      "verifyBy": "parse",
+      "enforcementGap": false,
+      "content": "{\n  \"compilerOptions\": {\n    \"target\": \"ES2023\",\n    \"lib\": [\"ES2023\"],\n    \"module\": \"nodenext\",\n    \"moduleResolution\": \"nodenext\",\n    \"strict\": true,\n    \"noUncheckedIndexedAccess\": true,\n    \"exactOptionalPropertyTypes\": true,\n    \"noImplicitOverride\": true,\n    \"noImplicitReturns\": true,\n    \"noFallthroughCasesInSwitch\": true,\n    \"noPropertyAccessFromIndexSignature\": true,\n    \"useUnknownInCatchVariables\": true,\n    \"noUnusedLocals\": true,\n    \"noUnusedParameters\": true,\n    \"verbatimModuleSyntax\": true,\n    \"isolatedModules\": true,\n    \"allowJs\": true,\n    \"checkJs\": true,\n    \"skipLibCheck\": true,\n    \"noEmit\": true\n  },\n  \"include\": [\"src\", \"tests\"]\n}\n",
+      "rationale": "typescript is already here (manifest) — this is its config, no install",
+      "classIds": [
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
+        "test-file-deletion"
+      ],
+      "ownership": "file",
+      "provenance": "elicited",
+      "template": {
+        "name": "toolchain-typescript",
+        "version": "javascript-typescript"
+      }
+    }
+  ]
+}

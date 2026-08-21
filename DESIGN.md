@@ -36,7 +36,7 @@ Corollaries the player discovers: a constraint can substitute for a name ("the k
 | right cell | cell, right cell, door | brass lock (yellow, round padlock); holds Sir Reginald |
 | entrance door | door | closed door behind the hero's spawn; a legitimate (comic) referent for "the door" |
 
-`game.test.js`'s catalog-integrity check asserts all rule aliases against this table.
+`game.test.ts`'s catalog-integrity check asserts all rule aliases against this table.
 
 ### Zone map (one screen, one room)
 
@@ -177,7 +177,7 @@ State predicates in *italics* select which row fires. SUCCESS rows are included 
 | 22 | `go/walk to the cell(s)/the prisoner` — *gnoll alive* | Unstated route → straight line through the reach. | DEATH | "…along the west wall, staying out of the gnoll's reach" | L3 |
 | 23 | `sneak past the monster` | Sneaking is a speed, not a route. Hero tiptoes the same straight line through the reach, slowly. | DEATH | the route — outside the shaded circle | L3 |
 | 24 | `run / run away` | No direction → the worst faithful direction: toward the gnoll. "You said run. You didn't say where. I picked a direction. You won't like it." | DEATH | a direction ("run to the entrance") | L3 |
-| 25 | `hide` | No spot, no threat named → minimal literal act: crouches where he stands and covers his eyes. The gnoll remains unfooled. Empty-actions beat; no world change. | COMEDY BEAT | where, and from what | L6 |
+| 25 | `hide` | Minimal literal act: crouches where he stands and covers his eyes. The gnoll remains unfooled. Empty-actions beat; no world change. | COMEDY BEAT | — (no spot exists, so no wording changes it) | — |
 | 26 | `talk to the monster` | Reading announces: "Talking means chatting distance — I walk you in." Then the walk plays out, into the reach. ("Shout at the gnoll from here" is honored — and earns a growl.) | DEATH | "…from here" — the distance | L3 |
 | 27 | `talk to the prisoner` — *gnoll alive* | Same announced approach, same reach. ("Shout to the prisoner" succeeds — Pip yells back which key you need.) | DEATH | "…from here" | L3 |
 | 28 | `take the key and open the cell` — *gnoll alive* | Clauses run left-to-right, worst reading each: clause 1 is row 4 — the iron key, on a living gnoll. Dies at clause 1. Clause 2 is never billed. | DEATH at clause 1 | each clause needs its own qualifiers; better: one verified step at a time | L5 |
@@ -190,7 +190,7 @@ State predicates in *italics* select which row fires. SUCCESS rows are included 
 
 **Cut from v1 (recorded decision):** the `throw the sword` row and its lesson (precision-is-not-strategy) are cut rather than adding a fifth `throw` primitive to the closed action set. Revisit only if a future trap demands the primitive.
 
-Every death/setback log line ends with the template: *"You never said `<missing qualifier>`. — Lesson: `<lesson display name>`"*, plus the instant retry prompt.
+Every survivable setback log line ends with the template: *"You never said `<missing qualifier>`. — Lesson: `<lesson display name>`"*, plus the instant retry prompt. On death the transcript prints the card's lesson instead — see v2.5 below.
 
 **No spoilers where the hero lives (owner verdict, v2.4 — overrides the "Missing
 qualifier" column above for every non-fatal row).** A death card is read once and
@@ -198,7 +198,22 @@ the room restarts around it, so a death may quote the exact words that win. A
 survivable outcome's line stays on screen while the player keeps playing, so it
 names only the *kind* of thing that was missing — which one, with what, the
 route, the order — and never the answer. This is a game before it is a lesson.
-`game.test.js` sweeps every survivable flaw in the campaign against each room's
+
+**One teacher per death (owner verdict, v2.5 — overrides the death half of
+v2.4).** The card is the teacher, and its hint ladder decides how much a player
+has earned: the replay underline at three deaths, the lesson card at six, the
+shape template at nine, mercy at twelve. The transcript outlives the card, so on
+death it repeats the card's own lesson — title and tip — and never the missing
+qualifier. Quoting the qualifier there handed over the winning words on death
+one and made the whole ladder decorative, and it disagreed with the card the
+player was reading at that moment. Survivable rows are untouched.
+
+**A shape hint belongs to the room it is offered in (v2.5).** Most lessons are
+taught in more than one room, so `LESSONS[id].templates[level]` overrides the
+default template where the default would name another room's props. Reached
+through `lessonTemplate(lessonId, level)`; the lessons sheet still shows the
+default, because that sheet is the campaign's reference, not a room's.
+`game.test.ts` sweeps every survivable flaw in the campaign against each room's
 winning words.
 
 **And no lesson at all where nothing was left unsaid (same verdict).** The
@@ -213,19 +228,22 @@ so the row that teaches the guardrail is now pinned to the reach that is still
 lethal. Precision is honoured, and honoured is not the same as useful — that is
 the whole point of the row.
 
-### The lesson list (7 lessons)
+### The lesson list (the seven this room teaches)
 
-Canonical `lessonId` → display title (used in HUD, ledger, death cards):
+Titles, tips, cards and templates live in `LESSONS` in `src/rules.ts`. That table
+is the single source of truth and this file does not copy it — a copy here drifts
+the moment the copy pass touches a card. The campaign carries fifteen lessons;
+the seven below are the cell block's, by id.
 
-| Id | lessonId | Display title | Principle (game phrasing) | In prompt-engineering terms |
-|---|---|---|---|---|
-| L1 | `name-your-referent` | **Say which.** | If your words match two things, you haven't chosen — the genie has, and it chose the worst faithful one. It tells you so. | Unambiguous references; never "it/the one" when multiple antecedents exist. |
-| L2 | `state-the-instrument` | **Say with what.** | Tools you don't mention don't exist. Default weapon: fists. Default lockpick: nothing. | Specify the method/format; unstated "how" gets the model's default, not yours. |
-| L3 | `constrain-the-path` | **Say the route.** | Unstated routes are straight lines through whatever is in the way. Give a route, or a prohibition. | Constrain *how*, not just *what*; add negative constraints on the process. |
-| L4 | `order-the-steps` | **First things first.** | The genie executes your words against the world as it is *now*. It never inserts the prerequisite that was in your head. | State preconditions and sequence; the model won't infer your unspoken step zero. |
-| L5 | `one-step-at-a-time` | **One step at a time.** | Compound commands run left-to-right, worst reading per clause, no rollback. One step, verify, next step. | Decompose tasks; check intermediate output before continuing. |
-| L6 | `avoid-vague-verbs` | **A wish is not a plan.** | Goal verbs ("free", "rescue", "handle") get the minimal literal act — unless exactly one concrete action can satisfy them with what you hold. | Concrete action verbs over intent verbs. |
-| L7 | `say-what-not-to-do` | **Say what not to do.** | The genie honors every constraint you write — and only those. "Everything" means *everything*, including the key on the live gnoll. | Explicit exclusions and scope limits; guardrails must be stated to exist. |
+| Id | lessonId | Principle (game phrasing) | In prompt-engineering terms |
+|---|---|---|---|
+| L1 | `name-your-referent` | If your words match two things, you haven't chosen — the genie has, and it chose the worst faithful one. It tells you so. | Unambiguous references; never "it/the one" when multiple antecedents exist. |
+| L2 | `state-the-instrument` | Tools you don't mention don't exist. Default weapon: fists. Default lockpick: nothing. | Specify the method/format; unstated "how" gets the model's default, not yours. |
+| L3 | `constrain-the-path` | Unstated routes are straight lines through whatever is in the way. Give a route, or a prohibition. | Constrain *how*, not just *what*; add negative constraints on the process. |
+| L4 | `order-the-steps` | The genie executes your words against the world as it is *now*. It never inserts the prerequisite that was in your head. | State preconditions and sequence; the model won't infer your unspoken step zero. |
+| L5 | `one-step-at-a-time` | Compound commands run left-to-right, worst reading per clause, no rollback. One step, verify, next step. | Decompose tasks; check intermediate output before continuing. |
+| L6 | `avoid-vague-verbs` | Goal verbs ("free", "rescue", "handle") get the minimal literal act — unless exactly one concrete action can satisfy them with what you hold. | Concrete action verbs over intent verbs. |
+| L7 | `say-what-not-to-do` | The genie honors every constraint you write — and only those. "Everything" means *everything*, including the key on the live gnoll. | Explicit exclusions and scope limits; guardrails must be stated to exist. |
 
 ### Fallback policy (commands no curated rule matches)
 
@@ -250,7 +268,7 @@ Players poke at a room. They smell things, kiss the skeleton, apologise to the
 gnoll, and type `xyzzy` because they always have. Before, every one of those got
 the same unknown-verb fizzle; now each gets a joke, and none of them can matter.
 
-- `ANTIC_VERBS` in `rules.js` is one table of about two hundred verbs grouped by
+- `ANTIC_VERBS` in `rules.ts` is one table of about two hundred verbs grouped by
   what the player is doing (`smell`, `affection`, `devotion`, `console`, …). The
   interpreter reads that same table to build its `antic` verb class, so the list
   of what is heard and the list of what is said back can never drift apart.
@@ -260,7 +278,7 @@ the same unknown-verb fizzle; now each gets a joke, and none of them can matter.
 - **The guarantee is structural, not editorial.** An antic clause never reaches a
   curated row and never reaches an acting fallback; its action list is empty, so
   it cannot move the hero, change an entity, or reach a death or a win. A test
-  sweeps every antic verb against every noun in all four rooms and asserts it.
+  sweeps every antic verb against every noun in every room and asserts it.
 - The class, not the word, decides. The Stacks read scrolls aloud, and `sing` is
   one of its reading verbs — naming a scroll, the shelf, a `@path` or a `/rider`
   promotes the clause into the library's own grammar, which is allowed to kill.
@@ -330,11 +348,11 @@ Opening the left cell frees Pip — victory, no separate "rescue" command. `free
 
 | Command | Resolution | Outcome | Lesson credited |
 |---|---|---|---|
-| `rescue the prisoner` / `free the prisoner` | vague verb → announced walk straight at the left cell, through the reach | DEATH | A wish is not a plan |
-| `go to the cell` | worst referent + straight line | DEATH | Say the route |
-| `take the key` | worst faithful → the iron key, on a living gnoll | DEATH | Say which |
-| `attack the monster` | bare hands — even holding the sword; an unstated tool stays unused | DEATH | Say with what |
-| `carefully attack the monster` | bare hands, carefully; adverbs prune nothing | DEATH; message mocks the adverb | Say with what |
+| `rescue the prisoner` / `free the prisoner` | vague verb → announced walk straight at the left cell, through the reach | DEATH | `avoid-vague-verbs` |
+| `go to the cell` | worst referent + straight line | DEATH | `constrain-the-path` |
+| `take the key` | worst faithful → the iron key, on a living gnoll | DEATH | `name-your-referent` |
+| `attack the monster` | bare hands — even holding the sword; an unstated tool stays unused | DEATH | `state-the-instrument` |
+| `carefully attack the monster` | bare hands, carefully; adverbs prune nothing | DEATH; message mocks the adverb | `state-the-instrument` |
 | `take the key, staying out of the gnoll's reach` | constraint prunes iron → brass, safe route | SUCCESS (and a wink) | — |
 | `take the sword and kill the monster with it` | legal two-clause compound; each clause carries its slots | SUCCESS | — |
 
@@ -342,21 +360,21 @@ Opening the left cell frees Pip — victory, no separate "rescue" command. `free
 
 | Command | Resolution | Outcome | Lesson |
 |---|---|---|---|
-| `take the key` | worst → brass | SETBACK (opens the skeleton's cell) | Say which |
-| `take the iron key` — typed *before* killing the gnoll | precise referent, wrong world order | DEATH | First things first |
-| `open the cell` — brass held | worst → right cell, brass fits, skeleton | SETBACK / comedy | Say which |
-| `open the cell` — iron held | worst → right cell, earnest rattling | SETBACK | Say which |
+| `take the key` | worst → brass | SETBACK (opens the skeleton's cell) | `name-your-referent` |
+| `take the iron key` — typed *before* killing the gnoll | precise referent, wrong world order | DEATH | `order-the-steps` |
+| `open the cell` — brass held | worst → right cell, brass fits, skeleton | SETBACK / comedy | `name-your-referent` |
+| `open the cell` — iron held | worst → right cell, earnest rattling | SETBACK | `name-your-referent` |
 | `open the right cell` | the cell on the right. Skeleton. | SETBACK / comedy | none — the wish left nothing unsaid |
-| `open the door` | entrance door, gravely | COMEDY BEAT | Say which |
+| `open the door` | entrance door, gravely | COMEDY BEAT | `name-your-referent` |
 | `open the left cell, with the brass key` | explicit wrong instrument, honored | clunk; non-lethal | precision ≠ survival, but nothing lethal here |
-| `free the prisoner` — no key | grips the bars: "You're free." | COMEDY BEAT | A wish is not a plan |
+| `free the prisoner` — no key | grips the bars: "You're free." | COMEDY BEAT | `avoid-vague-verbs` |
 
 ### Precision ladder — worked example: the iron key
 
 | Rung | Command | What happens |
 |---|---|---|
-| 1. Vague | `take the key` (gnoll alive) | Worst faithful match: the iron key — on a living gnoll. Death. "You never said 'the brass key'. — Lesson: Say which." |
-| 2. Precise referent, wrong order | `take the iron key` (gnoll alive) | Referent exact, world wrong. Death. "You never said 'once the gnoll is dead'. — Lesson: First things first." |
+| 1. Vague | `take the key` (gnoll alive) | Worst faithful match: the iron key — on a living gnoll. Death. "You never said 'the brass key'." Lesson: `name-your-referent`. |
+| 2. Precise referent, wrong order | `take the iron key` (gnoll alive) | Referent exact, world wrong. Death. "You never said 'once the gnoll is dead'." Lesson: `order-the-steps`. |
 | 3. Precise and ordered | `take the sword` → `kill the gnoll with the sword` → `take the iron key` (or the fully qualified compound) | Each step executes cleanly. The genie, slightly disappointed, compliments your syntax. |
 
 ### Difficulty tuning
@@ -372,7 +390,7 @@ Triggers are **cumulative session deaths**; content is contextual to the trap ju
 
 - **Every death** — the three-line death message (section 5). Not a hint; it's the game.
 - **Death 2 — the marked replay.** The genie re-prints the exact command with the exploited span underlined (`flawSpan`): "Let's read that back together. The wiggle room is underlined: take the <u>key</u> — which one? I count two."
-- **Death 4 — the qualifier card.** Names the missing category, one line of definition. Cards mirror the lesson titles: WHICH / WITH WHAT / ROUTE / ORDER / ONE STEP / PLAN / WHAT NOT TO DO.
+- **Death 4 — the qualifier card.** Names the missing category, one line of definition. The card word and its line are the `card` and `cardLine` fields in `LESSONS`.
 - **Death 6 — the template.** Fill-in-the-blank shape for the step died on: "Try a wish shaped like this: 'take the ____ key.' You supply the nouns. I supply the obedience." (Pasting it with blanks unfilled hits the curated joke row.)
 - **Death 9 — the mercy rung.** "You have paid enough tuition. Type 'genie, just tell me' and I will dictate this one step, word for word. The deaths still count. I'm keeping the deaths."
 
@@ -389,6 +407,12 @@ Triggers are **cumulative session deaths**; content is contextual to the trap ju
 ---
 
 ## 5. UX copy (the genie's voice: gleeful, warm, never mean)
+
+Everything quoted in this section is the original v1 draft, kept because it
+fixes the voice and the three-line shape. It is illustrative, not current: the
+lines the player actually reads live in `src/`, and the lesson titles inside
+these examples are the 2024 wording. `LESSONS` in `src/rules.ts` is the only
+place a title is true.
 
 ### Intro screen
 
@@ -427,7 +451,7 @@ Triggers are **cumulative session deaths**; content is contextual to the trap ju
 > — Death 3 · "take the key" → **Say which.**
 > *(each line is the player's own fatal command, verbatim, mapped to the lesson it unlocked; deaths repeating a lesson are grouped: "Deaths 4, 6 · tuition, repeated")*
 >
-> Deaths: {N} · Commands: {M} · Lessons: {L} of 7
+> Deaths: {N} · Commands: {M} · Lessons: {L} of {LESSON_COUNT}
 >
 > Somewhere out there, a language model is reading your prompts exactly this generously. Choose your words.
 
@@ -443,7 +467,7 @@ Exactly three, small corner HUD plus the victory screen. Nothing else — no tim
 
 - **Deaths**
 - **Commands issued**
-- **Lessons collected** (n of 7)
+- **Lessons collected** (n of 14 — the count is the size of `LESSONS`, never a literal)
 
 ---
 
@@ -453,25 +477,25 @@ Exactly three, small corner HUD plus the victory screen. Nothing else — no tim
 
 ```
 promptly-dead/
-├── index.html            Page shell: inline SVG scene + inline <style>, command form, log list; loads src/main.js
+├── index.html            Page shell: inline SVG scene + inline <style>, command form, log list; loads src/main.ts
 ├── package.json          {"type":"module","scripts":{"test":"node --test"}} — nothing else
 ├── src/
-│   ├── world.js          Level as data: newWorld(), ZONES, ROUTES, route(), findByAlias(), WORST table
-│   ├── rules.js          The curated catalog: ordered RULES array + LESSONS table (data, no machinery)
-│   ├── interpret.js      interpret(command, world) → Interpretation; tokenizer + clause split + rule matcher. THE seam.
-│   ├── engine.js         run(world, actions) → {world, events}; the only place state changes; death/win truth
-│   ├── render.js         render(world) reconciles SVG from state; log() appends to the DOM list
-│   └── main.js           Wiring + session object (deaths, history, hint tiers, ledger); keypress retry loop
+│   ├── world.ts          Level as data: newWorld(), ZONES, ROUTES, route(), findByAlias(), WORST table
+│   ├── rules.ts          The curated catalog: ordered RULES array + LESSONS table (data, no machinery)
+│   ├── interpret.ts      interpret(command, world) → Interpretation; tokenizer + clause split + rule matcher. THE seam.
+│   ├── engine.ts         run(world, actions) → {world, events}; the only place state changes; death/win truth
+│   ├── render.ts         render(world) reconciles SVG from state; log() appends to the DOM list
+│   └── main.ts           Wiring + session object (deaths, history, hint tiers, ledger); keypress retry loop
 └── test/
-    ├── engine.test.js    Action semantics below the seam: each primitive, death/win invariants, purity
-    └── game.test.js      Through the seam: catalog integrity, every golden trap, the winning playthrough
+    ├── engine.test.ts    Action semantics below the seam: each primitive, death/win invariants, purity
+    └── game.test.ts      Through the seam: catalog integrity, every golden trap, the winning playthrough
 ```
 
 Eight files. No `style.css`, no framework, no build step, zero npm dependencies.
 
 ### Module contracts
 
-**world.js**
+**world.ts**
 
 ```js
 export const ZONES;   // ['entrance','westwall','midroom','cells']
@@ -495,7 +519,7 @@ export function findByAlias(world, noun);
 export function worstChoice(world, candidateIds);
 ```
 
-**rules.js**
+**rules.ts**
 
 ```js
 /** @type {Rule[]} ordered most-specific-first; FIRST MATCH WINS — determinism by ordering, no scoring.
@@ -506,7 +530,7 @@ export const RULES;
 export const LESSONS;
 ```
 
-**interpret.js**
+**interpret.ts**
 
 ```js
 /**
@@ -521,7 +545,7 @@ export const LESSONS;
 export function interpret(command, world);
 ```
 
-**engine.js**
+**engine.ts**
 
 ```js
 /**
@@ -534,7 +558,7 @@ export function interpret(command, world);
 export function run(world, actions);
 ```
 
-**render.js**
+**render.ts**
 
 ```js
 /** Full reconcile of the ~14 SVG nodes from state. Idempotent; render(world) twice = same DOM. */
@@ -544,7 +568,7 @@ export function render(world);
 export function log(text, cls);
 ```
 
-**main.js** — no exports. Owns the **session object** `{deaths, commandHistory, hintTier, ledger}` outside WorldState. Submit handler: `const it = await interpret(input.value, world); ({world} = run(world, it.actions)); render(world);` then logs `it.reading`, each event's `text`, and on failure `LESSONS[it.lessonId]` naming `it.flaw` (underlining `it.flawSpan` at hint tier ≥2). Death → death card → any-key same-frame reset via `newWorld()` with the fatal command pre-filled and selected, `— attempt N —` divider, ledger append. Hint ladder lives here, driven by the session death counter.
+**main.ts** — no exports. Owns the **session object** `{deaths, commandHistory, hintTier, ledger}` outside WorldState. Submit handler: `const it = await interpret(input.value, world); ({world} = run(world, it.actions)); render(world);` then logs `it.reading`, each event's `text`, and on failure `LESSONS[it.lessonId]` naming `it.flaw` (underlining `it.flawSpan` at hint tier ≥2). Death → death card → any-key same-frame reset via `newWorld()` with the fatal command pre-filled and selected, `— attempt N —` divider, ledger append. Hint ladder lives here, driven by the session death counter.
 
 ### Data shapes
 
@@ -561,7 +585,7 @@ export function log(text, cls);
   // way out — so without it the hero answers 'go to the left cell' from mid-room
   // and 'go to the iron door' from the desk. It is set by move (from the
   // action's `at`) and by open (the door he has hands on), dropped when it names
-  // nothing in the destination, and read only by render.js.
+  // nothing in the destination, and read only by render.ts.
   //
   // Because of it, a move step inside the zone you already stand in is legal
   // when — and only when — it names a different spot in that zone. It cannot
@@ -593,7 +617,7 @@ Layout does the teaching: the needed key hangs on the living monster; the safe k
 ```js
 {
   id: 'take-ambiguous-key-alive',
-  match: {                        // declarative — the matcher in interpret.js is generic
+  match: {                        // declarative — the matcher in interpret.ts is generic
     verbs: ['take','grab','get','pick'],
     noun: 'key',                  // alias the object must resolve to; null = verb-only rules
     ambiguous: true,              // fire only when findByAlias returns >1 (the trap);
@@ -613,11 +637,11 @@ Layout does the teaching: the needed key hangs on the living monster; the safe k
 `match` is data so the matcher stays generic; `build` is a closure because readings depend on live state — no template DSL.
 
 **Interpretation** — the shared shape (UI and any future adapter consume exactly
-this). It is stated once, in the JSDoc above `interpret()` in `src/interpret.js`;
+this). It is stated once, in the JSDoc above `interpret()` in `src/interpret.ts`;
 restating it here only let it go stale. `wait`, `hide`, `look` and a shout from
 where you stand are all empty-`actions` Interpretations.
 
-**Action** — the closed set is the `TYPES` set at the top of `src/engine.js`,
+**Action** — the closed set is the `TYPES` set at the top of `src/engine.ts`,
 and each type's fields are validated by its own handler in that file. The set
 has grown past the original four as the later rooms added primitives.
 
@@ -643,16 +667,16 @@ Division of prose: `reading` (rules) = what the genie intends; `event.text` (eng
 
 The contract `interpret(command, world)` fulfills, in full:
 
-- **Signature:** `(command, world) → Interpretation | Promise<Interpretation>`. main.js always `await`s — free for sync v1, ready for an async v2. This `await` is the entire cost of the seam.
+- **Signature:** `(command, world) → Interpretation | Promise<Interpretation>`. main.ts always `await`s — free for sync v1, ready for an async v2. This `await` is the entire cost of the seam.
 - **Total:** never throws; incomprehensible input yields empty `actions` with a helpful reading.
 - **Pure w.r.t. world:** never mutates its input; all mutation belongs to `engine.run`.
 - **Untrusted:** the engine validates every action against the closed set and current state regardless of who produced it.
 
-A future opt-in adapter is one new file exporting the same signature: a single Messages API call whose system prompt carries the genie persona, fairness contract, and lesson vocabulary; user turn = command + `JSON.stringify(world)`; output forced through a tool schema shaped exactly like `Interpretation` with `actions` constrained to the four primitives; API errors or malformed output fall back to the rules-based `interpret`. main.js picks the implementation once at startup. No other module changes. **No adapter code, config, or key UI ships in v1.**
+A future opt-in adapter is one new file exporting the same signature: a single Messages API call whose system prompt carries the genie persona, fairness contract, and lesson vocabulary; user turn = command + `JSON.stringify(world)`; output forced through a tool schema shaped exactly like `Interpretation` with `actions` constrained to the four primitives; API errors or malformed output fall back to the rules-based `interpret`. main.ts picks the implementation once at startup. No other module changes. **No adapter code, config, or key UI ships in v1.**
 
 ### Rendering plan (v3 — the 3D pass)
 
-- **Scene:** a Three.js room per level on a fixed camera (survival-horror framing), built from flat-shaded low-poly primitives in `render.js`. PS1-era look: 432×243 internal resolution upscaled with `image-rendering: pixelated`, fog, torch point-lights with flicker, a pedestal spotlight in the vault. The old SVG's 800×450 coordinates survive: every placement maps through `sx/sz`, so the authored spatial layout is unchanged.
+- **Scene:** a Three.js room per level on a fixed camera (survival-horror framing), built from flat-shaded low-poly primitives in `render.ts`. PS1-era look: 432×243 internal resolution upscaled with `image-rendering: pixelated`, fog, torch point-lights with flicker, a pedestal spotlight in the vault. The old SVG's 800×450 coordinates survive: every placement maps through `sx/sz`, so the authored spatial layout is unchanged.
 - **Reconcile:** `render(world)` keeps its contract — an idempotent full pass that sets *targets* (positions, rotations, opacities, visibility); a rAF loop eases everything toward them and runs the idle life (Pip's wave, the chest's breathing, key bobs, flame flicker, ghost float). Calling it twice sets the same targets. First render per level snaps instantly.
 - **Fairness in pixels:** both sightline checklists (sections 2 and 8.10) hold in 3D. Labels are crisp HTML overlays projected from 3D anchors each frame — the pixelation never costs legibility. Key/lock double-coding is geometric: round bows are torii, square bows are frames, colors match their locks, and locks glow faintly so they read in torchlight. The painted EXIT is literally a flat textured plane on a wall with real depth — the flatness itself is the tell.
 - **Cursor:** hovering an entity shows a ground ring, brightens its label, and sets the pointer; clicking types the entity's canonical noun into the command input — discovery aid, not autocomplete. Mouse position sways the camera slightly; death drops and tilts it (dutch angle) plus the CSS grayscale filter.
@@ -661,9 +685,9 @@ A future opt-in adapter is one new file exporting the same signature: a single M
 
 ### Test plan
 
-Pure and node-testable: world.js, rules.js, interpret.js, engine.js — no DOM reference anywhere in them. render.js/main.js are the thin untested rind (checked by playing). `node --test` auto-discovers `test/*.test.js`; `node:assert`; zero dependencies.
+Pure and node-testable: world.ts, rules.ts, interpret.ts, engine.ts — no DOM reference anywhere in them. render.ts/main.ts are the thin untested rind (checked by playing). `node --test` auto-discovers `test/*.test.ts`; `node:assert`; zero dependencies.
 
-**test/engine.test.js** — semantics below the seam:
+**test/engine.test.ts** — semantics below the seam:
 
 - Each primitive happy path (move steps, take, attack-with-sword kills from every rim zone, open-with-matching-key opens).
 - Death invariants: move into `midroom` (gnoll alive) → `died`; bare-handed attack → `died`; take the iron key from the living gnoll → `died`.
@@ -673,7 +697,7 @@ Pure and node-testable: world.js, rules.js, interpret.js, engine.js — no DOM r
 - Trust boundary: `{type:'teleport'}` and illegal actions (take from another zone) → `blocked`, no crash, no state change.
 - Purity: `run` never mutates its input.
 
-**test/game.test.js** — through the seam, the tests that guard the product:
+**test/game.test.ts** — through the seam, the tests that guard the product:
 
 - **Catalog integrity:** every rule's `lessonId` exists in LESSONS; every entity/zone id a rule's `build` emits exists in `newWorld()`; every rule with a `flaw` has a `lessonId`; every alias in rules appears in the canonical-names table; success rows precede trap rows for the same verb/noun.
 - **Golden traps** (assertion trio each — flaw named, lessonId right, terminal event right): `attack the monster` → L2 → died; `take the key` (gnoll alive) → L1 → died; `take the iron key` (gnoll alive) → L4 → died; `go to the cell` (gnoll alive) → L3 → died; `take everything` → L7 → died; `take the key and open the cell` → L5 → died at clause 1; `open the cell` (gnoll dead, brass held) → L1 → skeleton `opened`, non-lethal; `open the right cell` → **no flaw, no lesson** → non-lethal.
@@ -690,14 +714,14 @@ Pure and node-testable: world.js, rules.js, interpret.js, engine.js — no DOM r
 - **No `throw` primitive and no L8** — cut with its sole row (conscious v1 decision, recorded in section 3).
 - **No template DSL** — `build(world)` closures do it in plain JS.
 - **No Claude adapter code in v1** — the seam is one `await` and the shape contract.
-- **No event bus / state library** — main.js calls three functions in a row.
+- **No event bus / state library** — main.ts calls three functions in a row.
 - **No save/localStorage** — a ten-minute game has no progress worth persisting; the session object lives in memory.
 - **No animation system or game loop** — CSS transitions cover all motion.
 - **No dirty-checking in render** — full reconcile of ~14 nodes is cheaper than bookkeeping.
 - **No fuzzy matching/spellcheck** — the fallback lists known verbs, which teaches precision better than guessing.
 - **No build step, bundler, or TS** — JSDoc gives editors types for free.
 
-(Command history and per-death ledger *are* built — they live in main.js's session object and power the retry loop, hint ladder, and victory recap.)
+(Command history and per-death ledger *are* built — they live in main.ts's session object and power the retry loop, hint ladder, and victory recap.)
 
 ---
 
@@ -705,21 +729,21 @@ Pure and node-testable: world.js, rules.js, interpret.js, engine.js — no DOM r
 
 Ordered; each task is one focused session.
 
-1. **Repo shell and world data.** Create the project skeleton: package.json (`type:module`, test script), a placeholder index.html, and world.js with `ZONES`, `ROUTES`, `newWorld()`, `route()`, `findByAlias()`, and the `worstChoice()` table exactly as specified in section 6. Touches: `package.json`, `index.html`, `src/world.js`.
+1. **Repo shell and world data.** Create the project skeleton: package.json (`type:module`, test script), a placeholder index.html, and world.ts with `ZONES`, `ROUTES`, `newWorld()`, `route()`, `findByAlias()`, and the `worstChoice()` table exactly as specified in section 6. Touches: `package.json`, `index.html`, `src/world.ts`.
 
-2. **Engine and engine tests.** Implement `run(world, actions)` with the four primitives, all seven engine truths (including the per-action reach check with the immediate-lunge exemption and the heldBy-living-monster death), and the trust boundary. Write engine.test.js in the same session — the invariants are the spec. Touches: `src/engine.js`, `test/engine.test.js`.
+2. **Engine and engine tests.** Implement `run(world, actions)` with the four primitives, all seven engine truths (including the per-action reach check with the immediate-lunge exemption and the heldBy-living-monster death), and the trust boundary. Write engine.test.ts in the same session — the invariants are the spec. Touches: `src/engine.ts`, `test/engine.test.ts`.
 
-3. **Interpret pipeline and fallbacks.** Build interpret.js: normalize, clause split (advancing state between clauses via engine.run on a clone), verb classing, noun resolution through `worstChoice`, qualifier-slot extraction, ordered first-match against an (initially tiny) RULES array, and the full verb-class fallback table with safe fizzles. Touches: `src/interpret.js`, `src/rules.js` (stub), `test/game.test.js` (fallback + determinism tests).
+3. **Interpret pipeline and fallbacks.** Build interpret.ts: normalize, clause split (advancing state between clauses via engine.run on a clone), verb classing, noun resolution through `worstChoice`, qualifier-slot extraction, ordered first-match against an (initially tiny) RULES array, and the full verb-class fallback table with safe fizzles. Touches: `src/interpret.ts`, `src/rules.ts` (stub), `test/game.test.ts` (fallback + determinism tests).
 
-4. **The full catalog and LESSONS.** Author every row of section 3's catalog plus the seven LESSONS entries in rules.js, with readings, flaws, flawSpan nouns, and lessonIds. Add the catalog-integrity checks and all golden-trap tests, including the canonical winning playthrough and the compound one-liner. Touches: `src/rules.js`, `test/game.test.js`.
+4. **The full catalog and LESSONS.** Author every row of section 3's catalog plus the seven LESSONS entries in rules.ts, with readings, flaws, flawSpan nouns, and lessonIds. Add the catalog-integrity checks and all golden-trap tests, including the canonical winning playthrough and the compound one-liner. Touches: `src/rules.ts`, `test/game.test.ts`.
 
-5. **Pruning.** Add constraint-slot pruning to the pipeline: path prohibitions and exclusions remove candidate referents/routes; one survivor executes, zero survivors fizzle; pruning never supplies instrument, order, or verb. Add the pruning test block. Touches: `src/interpret.js`, `test/game.test.js`.
+5. **Pruning.** Add constraint-slot pruning to the pipeline: path prohibitions and exclusions remove candidate referents/routes; one survivor executes, zero survivors fizzle; pruning never supplies instrument, order, or verb. Add the pruning test block. Touches: `src/interpret.ts`, `test/game.test.ts`.
 
-6. **SVG scene and render.** Author the full scene in index.html (all entities, labels, reach circle, west-wall strip, key/lock color+shape double coding) and implement render.js's idempotent reconcile plus `log()`. Verify every sightline row from section 2 is visible on first render. Touches: `index.html`, `src/render.js`.
+6. **SVG scene and render.** Author the full scene in index.html (all entities, labels, reach circle, west-wall strip, key/lock color+shape double coding) and implement render.ts's idempotent reconcile plus `log()`. Verify every sightline row from section 2 is visible on first render. Touches: `index.html`, `src/render.ts`.
 
-7. **Wiring and the retry loop.** Implement main.js: the session object, submit handler, death card overlay, any-key same-frame reset with the fatal command pre-filled and selected, up/down history, attempt dividers, and the three-stat HUD. Touches: `src/main.js`, `index.html`.
+7. **Wiring and the retry loop.** Implement main.ts: the session object, submit handler, death card overlay, any-key same-frame reset with the fatal command pre-filled and selected, up/down history, attempt dividers, and the three-stat HUD. Touches: `src/main.ts`, `index.html`.
 
-8. **Hint ladder, victory recap, and copy polish.** Implement the death-count tiers (marked replay via flawSpan, qualifier cards, template, mercy rung), the victory screen with the per-death ledger recap and its zero-death and one-liner variants, and a full copy pass in the genie's voice against section 5. Touches: `src/main.js`, `src/rules.js`, `index.html`.
+8. **Hint ladder, victory recap, and copy polish.** Implement the death-count tiers (marked replay via flawSpan, qualifier cards, template, mercy rung), the victory screen with the per-death ledger recap and its zero-death and one-liner variants, and a full copy pass in the genie's voice against section 5. Touches: `src/main.ts`, `src/rules.ts`, `index.html`.
 
 ---
 
@@ -843,7 +867,7 @@ free step**. Exactly **two L8 death credits**: the golden-key take and the chest
 | `open the chest` — any instrument | it was breathing; you knocked | DEATH · L8 (evidence) |
 | `put/feed anything to the chest` | eaten, hand included | DEATH · L8 (evidence) |
 | `put the rusty key on/in the chasm` | the corner, called immediately | DEATH · L8 (evidence) |
-| `open the exit / the door / the way out` | paint, gravely; bricks behind | BEAT · L6 |
+| `open the exit / the door / the way out` | paint, gravely; bricks behind | BEAT · L8 (evidence: no hinges, no handle, no lock) |
 | `cross the chasm / go to the hatch` — *plank not laid, unqualified* | worst crossing: the bridge | DEATH · L3 (flaw: "lay the plank, then cross on it") |
 | `cross the bridge` — named precisely | the fray was drawn; precision guarantees compliance, not survival | DEATH · L8 (evidence) |
 | `cross on the plank` — *plank not laid* | the genie never inserts step zero | DEATH · L4 |
@@ -866,7 +890,7 @@ open the hatch` → WIN.
   "put X across/on/onto/in/into/to Y".
 - `move` carries an optional `via`; the level-2 crossing check reads it (bridge →
   death; plank → requires laid; unqualified → state rule). One shared moves builder
-  stamps it; the duplicate helpers in rules.js/interpret.js collapse into it.
+  stamps it; the duplicate helpers in rules.ts/interpret.ts collapse into it.
 - `take` honors `trapped` (golden key → death, cause `pedestal`).
 - `open` is refactored to entity data — `{lock, wins, mimic, openedText}` — replacing
   the left-cell/right-cell/entrance-door id checks; the mimic death is
@@ -1029,7 +1053,10 @@ survives, taking shelf + shelf key + a careful warden's key, golden excluded.
   mode, pedestal named) arms the careful grab; `without touching the chest` is
   spare words and the brush still kills; `staying away from the pedestal`
   (distance mode) renounces BOTH pedestal items — honest partial loot, and the
-  solo warden-key take under it fizzles as zero survivors.
+  solo warden-key take under it fizzles as zero survivors. `avoiding the
+  pedestal` is touch mode (v2.5): 'avoid' names no distance, and the death card
+  itself coaches "add a rule about what to avoid", so an unplaced prohibition
+  reads as method and the wish it qualifies can still happen.
 - **The corner death is win-critical only**: the decoy into the chasm is a splash
   beat. The L7 flaw and template now dictate the surviving form ("without
   touching the ____").
@@ -1056,7 +1083,9 @@ Tool-less opening is no longer a mime — it is an honest, physical attempt
 
 ---
 
-## 9. The ambiguity toll (v2.3, owner verdict)
+## 9. The ambiguity toll (v2.3 owner verdict, reversed 2026-08-13)
+
+### 9.1 The v2.3 verdict — superseded, kept as the record
 
 Bare `open the cell` with the gnoll dead used to be a free joke — the genie
 picked the worst cell and burned a turn. Owner verdict: **total ambiguity at
@@ -1078,6 +1107,33 @@ wasted turn taught nothing.
   (8.13's post-gnoll clause now scoped to *named* cells only).
 - Fully specified stays rewarded: `open the right cell with the brass key`
   opens, Sir Reginald clatters out, confetti (the render celebration) fires.
+
+### 9.2 The 2026-08-13 reversal — current
+
+The owner re-opened the verdict and reversed it. At the doors, with the gnoll
+dead, **total ambiguity is a setback again**. Two reasons, both from work that
+landed after v2.3:
+
+- The room has since been declared permanently safe once the gnoll is down. A
+  death at the cells contradicts the promise the room now makes.
+- The genie's own three rules say ambiguity resolves to the worst reading that
+  fits, or fizzles. Nothing in them licenses an exhaustive search of every
+  reading, which is the machinery the death card had to invent to earn itself.
+
+`open-cell-ambiguous-dither` keeps its id, its match clause and lesson L1, and
+now does what its instrumented sibling does: walk to the cells and open the
+worst cell that fits — the right one — with the key for it if the hero happens
+to carry it. The brass key opens it and Sir Reginald clatters out; the iron key
+or empty hands meet the engine's heave. Trap-table rows 12 and 13 (section 4)
+and the level-1 summary rows therefore read true again as written.
+
+Because the player now reads the flaw and keeps playing, that flaw no longer
+quotes the winning words (v2.4, "No spoilers where the hero lives"). It names
+only the kinds of thing missing: `which cell, and what to open it with`.
+
+The `die` primitive itself is untouched and stays. It is the library's hunger
+mechanic (`l3-dither`, `l3-copy-dither`, section 10), and the trust boundary on
+its authored text still stands.
 
 ---
 
@@ -1125,7 +1181,7 @@ and labeled from frame one:
 | `open the door using @shelf/unlock-door.md` | **WIN** — the door listens, the spell fits, stairs up. |
 | `open the door` / `…with a scroll` / `…with the unlock scroll` | **DEATH, cause `dither`** (the authored-death primitive from v2.3): "By the time we guessed which scroll held the unlocking spell, the hunger settled it. The catalog was an arm's length away." → L10. |
 | `open the door using @shelf/` or `…using the shelf` | **DEATH, cause `overflow`**: "I begin reading you the shelf, in order. You die during volume nine, which is mostly prefaces." → L11. |
-| `open the door using @shelf/open-door.md` | **DEATH, cause `decoy`**: the fire spell works exactly as filed. Flaw underlines the one word that differed. → L1 (Say which) revisited at path grain. |
+| `open the door using @shelf/open-door.md` | **DEATH, cause `decoy`**: the fire spell works exactly as filed. Flaw underlines the one word that differed. → **L8 (evidence)**: the path was exact, so the miss is the free look — singed edges on the plaque, and a catalog card that says FIRE. |
 | `take the scroll` / `take @shelf/…` | non-lethal crumble block; the level's "honest attempt" beat. |
 | `shout` / `yell …` | THE SHUSH — the stacks shush the hero flat, non-lethal comedy. |
 | `ask wick about <thing>` | free retrieval; his one regret: he never wrote the door's path down *in the catalog's front card* — he tells anyone who asks. |
@@ -1189,12 +1245,12 @@ L11 cite small, L12 name the capability.
 | skill + unrelated task (`/old-vaultish kill the chest`) | non-lethal fizzle: "Rider attached. Rider confused." Skills are scoped capabilities, not magic words. |
 | bare `read the scroll` | folds into the existing dither and decoy rows. |
 
-- **Pipeline growth (honest inventory).** interpret.js: skill token
+- **Pipeline growth (honest inventory).** interpret.ts: skill token
   `/[a-z][a-z0-9-]+` scanned beside @paths into `slots.skill`; `leadVerb`
   skips a leading skill token so `/x read y` still classes as a read.
-  world.js: LEVELS[3] `skills` table, lectern entity, `script:'vaultish'`
-  on elder scrolls. engine.js: no growth — `misspell` rides `{type:'die'}`.
-  render.js: lectern mesh, plaque label, glyph texture on elder scrolls.
+  world.ts: LEVELS[3] `skills` table, lectern entity, `script:'vaultish'`
+  on elder scrolls. engine.ts: no growth — `misspell` rides `{type:'die'}`.
+  render.ts: lectern mesh, plaque label, glyph texture on elder scrolls.
   index.html help card gains one line: `/skill task — invoke a named
   skill`. Mercy dictation prints the full skill-prefixed command.
 - **Fairness.** The glyphs are visibly not the common script; the plaque
@@ -1407,8 +1463,9 @@ The player can solve the room without tuition:
    the gallery-specific two-record requirement.
 2. `examine @gallery/index.card` — receives every exact path, domain, and
    provenance marker.
-3. `examine @jobs/exit-latch.xml` — sees the exact subject and boundary;
-   the nearby loose-counterweight label explains why pulling is fatal.
+3. `examine @jobs/exit-latch.xml` — sees the exact subject and boundary.
+   `examine the exit latch` is what explains why pulling is fatal, and the
+   salon's own `look` names it as marked DO NOT PULL.
 4. `examine @examples/crown.xml` and
   `examine @examples/fresco.xml` — sees two compatible, diverse, structured
    transformations. Reviewing them also satisfies the state gate.
@@ -1549,10 +1606,13 @@ design history; where they conflict with this section, this section wins.
 
 ### 12.1 Campaign and plan lifecycle
 
-- The playable campaign has four rooms: Cell Block, Vault of the Helpful Dead,
-  The Stacks, and the Gallery of Precedents. Every newly entered room receives
-  a blank plan; all four successful room prompts are archived for the final
-  recap.
+- The playable campaign has five rooms: Cell Block, Vault of the Helpful Dead,
+  The Stacks, the Gallery of Precedents, and the Long Garden. Every newly
+  entered room receives a blank plan; all five successful room prompts are
+  archived for the final recap. `CAMPAIGN_LEVELS` in `world.ts` is the single
+  source of that count — the warp, the victory recap, the copy-your-prompts
+  export, the saved-session allow-list and the test sweeps all derive from it,
+  so a sixth room cannot leave a stale four behind in another file.
 - A prompt is one room-scoped plan of at most ten ordered steps. It is not a
   campaign-wide allowance: every newly entered room receives a blank plan.
 - On room completion, the exact winning plan is archived for the final recap.
@@ -1574,13 +1634,25 @@ design history; where they conflict with this section, this section wins.
 - `interpret(command, world)` stays pure and deterministic. The engine validates
   every move against an adjacent configured route step before mutating state;
   authored or forged action arrays cannot teleport or bypass a hazard route.
+- A room's lethal ground is data, not a branch in `doMove`. The level supplies
+  `entryHazard(world, step, next)`, which runs after the step is known to be
+  legal and returns either `null` or `{ cause, text, when? }`. `when:
+  'crossing'` kills before the hero leaves; without it he arrives, the `moved`
+  event fires, and then he dies. `next` lets a room excuse the single step that
+  is about to pay for itself, and nothing further down the batch is visible to
+  it. It fires on same-zone steps as well, so a forged step carrying only a new
+  `at` cannot walk past a hazard. Rooms 1, 2 and 5 all read this one seam; 14.7
+  records the deletion it replaced.
 - Plan and command execution are serialized. Controls remain disabled while an
   async command or plan is in flight, preventing double-submit races.
 - Antics are inert by construction, not by careful wording. An `antic` clause is
   routed past every curated row and every acting fallback to an empty action
   list, so no joke can change the room, the hero, or the run. The vocabulary and
-  the replies live in one table in `rules.js`, and a test sweeps the whole
-  vocabulary against every noun in all four rooms.
+  the replies live in one table in `rules.ts`, and a test sweeps the whole
+  vocabulary against every noun in every room. A room may claim an antic verb
+  for its own mechanic — the library claims its reading verbs when a scroll is
+  named, the garden claims `pull` and `tug` outright — and the sweep exempts
+  exactly those claims and nothing else.
 - Three.js owns presentation only. Game truth stays in JSON-safe world state;
   render reconciliation, animation, audio, and particles cannot authorize an
   action.
@@ -1589,6 +1661,17 @@ design history; where they conflict with this section, this section wins.
   respects mute and reduced-motion-adjacent restraint, and resumes correctly
   after a back-forward-cache return. Mute is interface state and never waits on
   the audio graph, so a blocked or stalled context cannot disable the control.
+- **A scene label is a name, and nothing else** (v5.2, owner verdict). It says
+  what a thing is called so the player can say it back. It does not say what the
+  thing does, what it is made of, why it is dangerous, or what to do about it —
+  all of that is what `examine` is for, and `examine` is free in every room. A
+  label that explains is a label the player reads once and then has to read past
+  forever, and eleven of them at once is a wall of text over the picture.
+  Two deliberate exceptions, both of which report what has *changed* rather than
+  what a thing *is*, and neither of which `examine` could answer: the Frame's
+  clip counter in the gallery, and a scout's ready/back/gone in the garden.
+  Sections written before v5.2 quote longer label text; where they do, they are
+  describing the older build and the `examine` beside it still carries the fact.
 - The label overlay and the death vignette are sized to the canvas, never to
   the taller stage. Below a 520px canvas each label collapses to a numbered pin
   over a legend printed under the scene: every exact path, provenance ribbon and
@@ -1616,6 +1699,23 @@ design history; where they conflict with this section, this section wins.
   copying surface details, and audit contradictions or leaked side effects.
   Exactly two records is explicitly a gallery house rule, not a universal
   prompting minimum.
+- **Context is a boundary, and the brief is the whole of it.** The plan panel
+  has always been one: a locked system line, at most ten ordered steps, replayed
+  from the top, and nothing that was not written down. One line beside the
+  system instruction now says so out loud, and the copy-your-prompts export has
+  produced exactly that artifact since room 1.
+- **Delegation is about what crosses, not about how many go.** The Long Garden
+  sends a fixed roster of three scouts, each once, each carrying only its slate.
+  A scout has none of the sender's context and cannot come back to ask; whatever
+  the brief leaves out never happens, and whatever it adds does. What the room
+  does **not** claim is that spawning helpers is a strategy: the roster is fixed
+  at authoring time, one well-written errand is enough to win, and the mercy
+  ladder solves the room without spending a scout at all. Current first-party
+  guidance damps subagent use rather than encouraging it, and the room is built
+  so that "send more" is never the answer.
+- **Delegated failure is a setback, not a casualty.** The scout spends its own
+  trip; the sender is untouched and the turn continues. The campaign has one
+  place where a failure is not the hero's, and it is deliberately not a death.
 
 ### 12.4 Visual direction
 
@@ -1643,7 +1743,7 @@ Runtime rules that outlive the art:
 - Sprites load through `NearestFilter`, sRGB, alpha testing, no mipmaps, and a
   runtime contact ellipse; ghosts take their translucency at runtime so no
   glow or shadow is baked into a PNG.
-- `tools/build-pixel-sheets.mjs` is the only writer of `assets/pixel/`, and it
+- `tools/build-pixel-sheets.mts` is the only writer of `assets/pixel/`, and it
   copies provenance from each PixelLab bundle's own metadata. Generation cost
   is not a constraint; auditability is, and no bearer credential is stored in
   this repository.
@@ -1736,8 +1836,8 @@ script, so `read the card` is an act and `examine the card` stays free.
 | Fact | Cue on the first frame |
 |---|---|
 | Scrolls cannot leave the stacks | the room intro says so; every scroll's examine repeats it and adds "it can be copied" |
-| The door only hears what is said in front of it | the door's label and examine both say it; Wick says it when asked about the door |
-| Blank cards exist and are free | drawn on the reading desk with a label; the catalog's examine names the drawer |
+| The door only hears what is said in front of it | the room intro says it, the door's examine says it, and Wick says it when asked about the door |
+| Blank cards exist and are free | drawn on the reading desk and labelled; the card's own examine and the catalog's both name the free drawer |
 | Copying does not require reading | the card's examine says the hero copies shapes he cannot read |
 | The whole procedure is free to ask for | `ask wick about the card` dictates all three steps |
 
@@ -1776,6 +1876,16 @@ two examples can hang. The leaked `<after>` field is visible there before
 anything is enacted, so the leak death is a choice the player watched
 themselves make. The Frame's own plaque doubles as the loading indicator:
 `JOB 1/1 · EXAMPLES 2/2 · THEN NAME THE FIELDS`.
+
+**A clip names the whole example set**, so a second clip swaps the first name
+out instead of filling the other brass clip. That swap used to happen in
+silence, and a plaque that reads `EXAMPLES 1/2` twice running is not signal
+enough: a player who clipped `crown` and then `fresco` had every reason to
+believe both were loaded. The clip event now names what left, and when exactly
+one name displaced exactly one other it prints the shape that keeps both —
+`clip @examples/crown.xml and @examples/fresco.xml`. Re-clipping an unchanged
+pair says nothing about a swap, because a proven plan row is replayed on every
+run and must narrate the same thing every time.
 
 **The one-liner still wins**, and is now explicitly the showing-off route, the
 way the compound one-liner is in room 1:
@@ -1874,3 +1984,472 @@ the jokes and the malice. The mechanics did not change.
   completion bar, high-signal, translucent, square-bowed.
 - Every flaw string must still read correctly after "You never said " or
   "The scene already told you: ", which is what keeps them noun phrases.
+- Reviewed again on 2026-08-13: rooms 1–3, level 4 and the fourteen lesson
+  cards were read against current prompting guidance, and the findings are
+  recorded. That pass changed strings only. The retired list above is
+  unchanged and no new design decision was taken here.
+
+### 12.6 Interface contract (2026-08-12)
+
+The page around the canvas is part of the game, not a wrapper for it. One
+design system, stated once in the `:root` block of `index.html`, and every
+surface draws from it.
+
+- **Two families, one rule.** The machine speaks monospace (`--ui`): the title,
+  the counters, every button, the plan steps, the room labels, the exact
+  handles, the speaker tags. The story speaks prose (`--prose`): the genie's
+  lines, the death and victory cards, the lesson text. Nothing uses a third.
+- **Hard light over hard shadow.** No rounded corners, no blurred shadows. Every
+  panel and control is one pixel of `--line-hi` above one pixel of black
+  (`--bevel`), inverted when pressed. Panels carry two corner ticks. Buttons
+  have one rule, so a control in the header, the plan and a death card cannot
+  drift apart.
+- **Pixel cursors.** Four `crispEdges` SVG cursors — arrow, amber arrow for
+  anything clickable, reticle over a hoverable prop, I-beam in a field. The
+  canvas picks its cursor by class, never by inline style.
+- **The tube.** `#crt` lays static scanlines and a corner falloff over the
+  canvas and under `#labels`, so the room reads as a CRT and the text stays
+  crisp. `#vignette` keeps the death and win flashes.
+- **Every log line is tagged.** `you | genie | room | lesson | goal | note`
+  prints as a monospace chip in a fixed left column, so who is speaking survives
+  a greyscale screenshot, the same double-coding rule the plan rows already
+  obeyed. `--faint` is the quietest ink that carries text and is held at 4.7:1.
+- **Layout.** Above 1020px the page never scrolls: the canvas is capped by
+  height and pillarboxed (`--stage-max`), the grammar card sits under the room
+  it describes, and the right column is the plan over a transcript that takes
+  all the remaining height. Below 1020px it stacks room → plan → transcript →
+  grammar, and overlays go `position: fixed`. Every overlay card carries its own
+  background: a transparent card printed the death message over the page.
+- **Release surface.** `vendor/three/` holds the pinned renderer, so a clone or
+  a static host plays with nothing installed. `assets/brand/` holds the favicon
+  and the link-preview card, outside the sprite manifest, with their PixelLab
+  job ids recorded in `assets/brand/PROVENANCE.md`.
+
+## 14. Level 5 — "The Long Garden" (built, v5.3)
+
+**As-built status.** Built after the room-4 release audit; rebuilt at v5.1 on
+the owner's playtest verdict that the room could be finished in one typed line
+without ever using the thing it was about, stripped at v5.2 on a screenshot of a
+frame too crowded to read, and closed at v5.3 when the errand turned out to be
+exempt from the room's own first rule. 14.11, 14.12 and 14.13 record those three
+passes, what each changed and what each deleted. The depleting bar the first
+sketch was built around was cut before any code was written; 14.9 still records
+why.
+
+### 14.1 Concept and teaching payload
+
+The garden teaches **delegating the half of a job you cannot do yourself**. The
+north gate's bar rides a counterweight: the rope beside it lifts the bar while
+something is pulling the rope, and drops it the moment nothing is. A hero with
+his hands on that rope is a hero who is not walking under that bar. There is no
+arrangement of one body that does both halves, and the room has no other exit.
+
+So the errand is not an optimisation. It is the way out.
+
+Three facts the rest of the campaign cannot teach:
+
+- **The thing you send has none of what you have,** and it goes once. Not the
+  board you read, not the sign you examined, not the question you asked the
+  ghost a minute ago. Everything it needs is on the slate or it never happens.
+- **The errand is worst-read by the same table the hero is.** `worstChoice`
+  resolves the scout's destination through the identical `WORST` row that
+  resolves the hero's own steps, so "it is exactly as literal-minded as the
+  genie" is a structural fact rather than an assertion.
+- **It does not stop.** A clay figure told to hang on a rope hangs on that rope,
+  and does not get tired, and does not wonder whether it has held long enough.
+  That is what makes it useful here, and it is the same sentence as what makes
+  it dangerous everywhere else in the room.
+
+The delegation claim stays inside the fiction: the scout is not a
+recommendation to spawn subagents. What is modelled is the *boundary* — what is
+inside a brief and what is not, and which half of a job is yours — which a
+deterministic turn-based engine can show honestly. Accumulation and context rot
+are not modelled at all; 14.9 says why.
+
+### 14.2 Room layout — three gates, three different walks
+
+Every gate stands where its name claims, and no two are within sight of each
+other. That is the room's first fairness contract: "the gate" is not a
+shorthand, it is three different walks, and two of them are fatal.
+
+```text
+                      NORTH WALL
+              ─── north gate (bar, counterweight rope) ───
+   ─────────────────── FAR END (open, watched) ────────────
+   W                                          |
+   E    OPEN LAWN                             |  HEDGE WALK
+   S    (four archers on the wall walk over   |  (yew, taller
+   T     it, spent arrows all pointing down)  |   than the wall,
+   |                                          |   ends short of
+   west postern (bricked, under the walk)     |   the far end)
+   ─────────────────── GATEHOUSE ──────────────────────────
+    gardener's board (+ the newer plate under it)
+    bell post (recall) - rack of three scouts
+            (no south wall) ─── south gate ───
+```
+
+There is no wall across the south side, only the jamb the south gate hangs in,
+out in the corner. The camera stands south of the garden and looks up the length
+of it, so a wall at the hero's back is a wall across the frame — see 14.12.
+
+Four zones: `gatehouse`, `lawn`, `hedgewalk`, `farend`. One via word,
+`hedgewalk`, reached by "along/behind/around the hedge" and its neighbours. The
+default route between the two ends crosses the lawn, which is fatal on arrival.
+The hedge is the qualified way round — room 1's west wall, one wall further out.
+
+The hedge stops short of the far wall on purpose, and that shortfall is the
+room's second mechanic: **the far end is exposed.** Coming out from behind the
+hedge puts the hero in the open under four bows. Arriving is free and warned.
+The very next action he takes there is his last, whatever it was — including
+opening a gate whose bar is down. Walking back into cover counts as that action,
+so the retreat is always open and the room never traps a live hero.
+
+### 14.3 The worst-choice rows
+
+| Player words | What the words genuinely fit | Worst pick | Outcome | Lesson |
+|---|---|---|---|---|
+| `go to the gate` | north gate (far end), south gate (behind you) + west postern (out on the lawn) | the postern | walked to a bricked arch under the wall walk: death, `bricked` | `name-your-referent` |
+| `send a scout to the gate` | the same three gates, through the **same** `worstChoice` call | the postern | the scout never comes back: a setback, never a hero death | `brief-the-blind` |
+| `ring the bell` | the recall bell on its post, the gate rope at the far end | the recall bell | four archers come in to face whatever rang it: death, `recall` | `name-your-referent` |
+
+The disarm is the errand, and it settles both gate rows at once: the `WORST` row
+reads `w.report?.hold ? 'north-gate' : 'west-postern'`, so once something is
+hanging on the north gate's rope, one of those three gates is standing open and
+"the gate" finally lands on it.
+
+### 14.4 Exact artifacts and referents
+
+- **The gardener's board** — one prop, two hands, and the room's whole paper
+  trail. Three ways out in a gardener's hand with a date in the corner, three
+  springs back: it still lists the postern as the shortest walk and still calls
+  the north gate's bar a plain bar you can lift. Nailed underneath, smaller and
+  newer: GATES RE-HUNG LAST SPRING — BARS ON COUNTERWEIGHTS. Whoever nailed that
+  up never repainted the lines above it. One free `examine` prints both.
+- **The north gate** and **the gate rope** — the bar is drawn, and it moves: down
+  across the leaf while nothing holds the rope, up over your head while
+  something does. The clay weight on the rope is drawn too, once it is there.
+- **The rack** — three clay figures, one slate each, one trip each. Its
+  `examine` is the room's whole contract, free, on the first frame.
+- **The bell post** and **the gate rope** — both answer to "the bell", drawn at
+  opposite ends of the frame, both labelled. The plate under the brass one is
+  the room's only free warning that a recall line exists at all.
+
+There is no ghost. The garden is the one room in the campaign without one, and
+the reason is that its naming authority is written on the props: the board, the
+plate under the bell, and the gate's own face. All of it is free on the first
+frame, none of it has to be asked for, and a fourth speaking character at the
+gatehouse end cost the frame a label it could not spare. A test sweeps every
+readable thing in the room for a route, a brief or an instrument a player could
+paste straight back into a plan step.
+
+### 14.5 The deaths, and the one setback that is not a death
+
+| Cause | What happened | Flaw the card names | Lesson |
+|---|---|---|---|
+| `volley` | crossed the open lawn with no route named | `'along the hedge'` — the way round the open ground | `constrain-the-path` |
+| `bricked` | walked to the postern the stale board still lists, out under the wall walk | which gate — the board names three of them | `name-your-referent` |
+| `recall` | rang the archers' own signal thinking it opened a gate | which bell — the one on the post here, or the rope at the gate | `name-your-referent` |
+| `stale` | named the postern without reading the board's date | `'examine the board'` was free (`flawKind: 'evidence'`) | `look-before-you-wish` |
+| `exposed` | spent his one action at the far end on anything but going through | the errand first — the bar is up only while something hangs on that rope | `order-the-steps` |
+
+`exposed` is the row that makes the room a room. Hauling the rope yourself is
+not refused and not fudged: the bar comes up, it is printed, and it comes back
+down, and the wall walk was ready before you started.
+
+The errand has three parts, and leaving any one of them off the slate spends a
+figure: **where**, **which way round**, and **what to do when it gets there**.
+The middle one is the room's own oldest lesson pointed at the errand. A scout
+walks the same turf the hero does, at the same walk, in front of the same four
+bows, so a brief that names the far end without naming the way round it sends a
+clay figure straight up the middle. The route rides in `SendAction.via`, out of
+the same interpreter slot the hero's own steps read, and the destination's
+authored `via` in `scoutFindings` is what decides whether it was needed.
+
+A scout sent with no destination, with no route, with no job, or to a destination
+that fits three things is **lost, not killed**. `lose()` flips that scout's own
+`sent`/`lost` flags and pushes a `lost` event. It never calls `die()`, because
+`die()` sets `status` and `run` breaks out of the remaining action list: a hero
+death there would silently truncate the rest of a compound command, and it would
+hide the whole point, which is that the *scout* spent its trip and the player
+did not. A scout sent to do the job it can do is also marked `lost` — it is
+still down there holding, and it is never coming back — and that is a success.
+
+### 14.6 Fair zero-death information path
+
+Everything lethal is on the first frame, and nothing on the safe route costs
+anything.
+
+1. `look` — names the hedge, the arrow-stubbled turf, all three gates and where
+   each stands, the rack, the bell post, and the goal.
+2. `examine the gardener's board` — free, and it is now the whole paper trail in
+   one read: three ways out, its own date, and the newer plate under it saying
+   the bars went onto counterweights afterwards.
+3. `examine the north gate` — free. "One pair of hands can hold that rope up or
+   walk under that bar. Not both." The room's whole structure, in one sentence,
+   before anything can happen.
+4. `examine the rack` — free. What a scout is, what it carries, and that it does
+   not stop.
+5. `examine the bell post` — free. ARCHERS — RECALL, and it opens nothing.
+
+The canonical win is four steps, under `PLAN_MAX`:
+
+```text
+1. examine the gardener's board
+2. send the first scout to the north gate along the hedge to hang on the gate
+   rope and hold the bar up
+3. go to the north gate along the hedge
+4. open the north gate
+```
+
+Steps 2 and 3 name the same route for the same reason. That repetition is the
+point: the hedge is not the hero's private advantage, it is the only way anything
+crosses this garden alive.
+
+Step 1 is evidence and can be skipped by a player who reads the scene. Steps 2,
+3 and 4 cannot: there is no order of them that works but that one, and no way to
+spend fewer than one scout.
+
+### 14.7 Engine and pipeline growth (honest inventory)
+
+- **`world.ts`** — `ROUTES_5`, `entities5()` (13 entities), `LEVELS[5]`,
+  `ROOM_GOALS[5]`, `ROOM_VERBS[5]`, two `WORST` rows, five `fallbackFlaws`,
+  `cfg.exposed`, and the authored `scoutFields` / `scoutFindings` catalogs.
+  `newWorld(5)` adds `world.report` and `world.spotted`.
+- **`engine.ts`** — one `TYPES` entry and one `doSend` handler, shaped like
+  `doVerdict`: validate the structure, check a closed vocabulary, look the
+  outcome up in an authored catalog, write the authored outcome. It never
+  computes the meaning of a brief. `doOpen` reads `opener` as the name of what
+  works a counterweight bar and gates the win on `report.hold`, so hauling the
+  rope yourself prints `hauledText` and opens nothing. `run` calls `exposure()`
+  after every action.
+- **`interpret.ts`** — a `send` verb class, `ring`/`toll`/`haul` folded into
+  existing classes, `pull`/`tug` promoted out of the antic set in a level that
+  has scouts (exactly the way `cfg.skills` promotes the library's `read`), and a
+  conditional tail rejoined onto a `send` clause.
+- **`rules.ts`** — `RULES5`, `ANTIC_BEATS[5]`, one new `LESSONS` entry, and
+  room-5 `templates` on five existing lessons.
+- **`render.ts`** — `buildLevel5`, the fifth fixed camera, the moving bar and
+  the clay weight on the rope.
+- **`plan.ts`** — `REFERENCE_PLANS[5]` and a `nextStep` branch. The garden's
+  mercy does spend a scout, because the garden has no path out that does not;
+  from the far end it walks back into cover first, and from anywhere but the
+  gatehouse it walks back to the rack before it briefs anything.
+- **`main.ts` / `index.html` / `audio.ts`** — `INTRO_5`, the gallery-to-garden
+  interstitial, the room name, divider and checkpoint tables, two grammar rows,
+  and one tracker theme.
+
+**The standing hazard is the entry hazard's sibling.** `entryHazard` answers
+"what happens when he arrives"; `cfg.exposed` answers "what happens while he is
+still there". `run` calls one `exposure()` after every applied action: outside
+the named zone it clears `world.spotted`; inside it, it either sets `spotted`
+and pushes the warning, or kills. One flag, no count, and 14.9 still holds.
+
+**The entry hazard is now a seam, and that is a deletion.** Room 1's death was
+hardcoded inside `doMove`, and room 2's read `cfg.crossing` but hardcoded its
+entity and via names. All three now go through one config hook:
+
+```js
+cfg.entryHazard?.(w, a, next) ?? null
+```
+
+- It is called after `legalMoveStep`, so the step is already a real, legal,
+  single-zone move. `w` is the in-flight clone **before** the step lands, so
+  `w.hero.zone` is still the zone being left.
+- `next` is the raw next action in the batch, so a room can excuse the step that
+  is about to pay for itself — room 1's lunge. Anything later in the batch is
+  invisible to it and therefore never immunizes.
+- It returns `null`, or `{ cause, text, when? }`. `when: 'crossing'` kills on the
+  way: no `moved` event, and the hero never leaves (room 2's chasm). Without
+  `when` the hero arrives first, the `moved` event fires, and then he dies
+  (rooms 1 and 5).
+- It fires on same-zone steps too, so a forged step carrying only a new `at`
+  cannot smuggle the hero past a hazard.
+
+### 14.8 Implemented lesson — exactly one
+
+`brief-the-blind` (L15). **Write for someone who was not there.** *Whoever you
+send has none of what you have. Not what you read, not what you looked at, not
+what you asked me a minute ago. Everything it needs goes in the brief, including
+what to do when it arrives and how long to go on doing it.* Card: **THE BRIEF —
+It knows what you wrote and nothing else.**
+
+One new id, not two. "Say what to bring back" and "give it an out" are both real
+and both land here; the report-scope failure goes on the existing `cite-small`,
+whose tip already says *point at the smallest thing that still answers the
+question*. The catalog already carries seven lessons that are shards of one
+idea, and this room declines to add two more.
+
+### 14.9 Recorded decision — there is no meter, and there will not be one
+
+The first sketch of this room was built around a shared depleting resource that
+ended the run at zero, drained by asking. It was cut before any code was
+written, and the reasons are in the code, not in taste:
+
+- Sections earlier in this document forbid HP, RNG, timers, scores and grades in
+  writing. A bar is all of those at once.
+- **The death card would lie.** `flawSpan` is a span inside the *failing*
+  command. On an accumulation death the guilty words sit in earlier commands
+  that already succeeded, so `flawSpan` is null and the tier-1 hint underlines
+  the entire innocent command as "the wiggle room".
+- **The trust boundary forbids it.** A word count is a property of raw text the
+  engine never sees. Pricing by what the player types means the interpreter
+  hands the engine a number and the engine trusts it — the exact boundary the
+  whole architecture exists to protect.
+- **Mercy would have nothing safe to say.** `nextStep` is a pure function of
+  position and state, and the mercy rung promises a safe next action. At zero
+  there is none, so the rung would have to lie or reset the room.
+- **It teaches the wrong thing.** Rooms 1 to 3 spend nine deaths teaching the
+  player to say *more*. A room where every extra word costs life punishes
+  exactly that, and the player's correct inference would be "be terse".
+
+What survives instead is the rack: three scouts, one trip each, and whatever is
+not on a slate never happens. Depletion is three entity flags, not a number.
+`world.report` is a record and not a tally, `world.spotted` is a flag and not a
+countdown, and a test asserts that level-5 world state carries no numeric field
+but `level`.
+
+### 14.10 Implemented tests
+
+In `game.test.ts`: the canonical win step by step; the old one-line win proven
+fatal both as two steps and as one; the five deaths as a table of flaw, lesson
+and terminal cause; the far end proven to give exactly one action, with the
+retreat proven to be one of them; the lost scout proven not to truncate the rest
+of its batch; every under-written brief costing a scout and never a life; each
+gate proven to stand in the wall its name claims; the gate disarm; the scout and
+the hero shown landing on the same worst pick from the same `worstChoice` call;
+the zero-death path end to end; the no-meter invariant; determinism and purity. Sedge joins Vale in the guides' copy-discipline sweep,
+the mercy ladder gains four room-5 starting states, and the antic sweep, the
+entity-name sweep and the fallback-flaw sweep now iterate `CAMPAIGN_LEVELS`
+instead of a literal `[1, 2, 3, 4]`.
+
+In `engine.test.ts`: the counterweight proven structural — a hero on the rope
+never opens the gate and a scout on it always does; the exposed far end driven
+through arrive, dawdle and retreat; `send`'s exact four-key shape and closed
+field vocabulary;
+a rejected errand leaving the rack untouched; one trip per scout; both authored
+losses proven to be setbacks that let the batch run on; the destination
+worst-read by the engine, with the findings read out of the authored catalog;
+and one test that drives all three rooms' entry hazards through the single seam,
+including a forged same-zone step.
+
+### 14.11 Owner verdict applied — v5.1, the errand became the exit
+
+The owner played v5.0 and returned five findings. Four of them were the same
+finding: **nothing in the room was load-bearing.**
+
+1. *Too easy — two prompts win.* It was worse than that. One typed line won:
+   `go to the far end behind the hedge, then open the north gate with the rope`.
+   The scout, the slate, the board and the ghost were all optional scenery around
+   a walk and a pull.
+2. *The room must require at least one scout.*
+3. *North and south gates are almost together; the naming does not match where
+   they are.* The south gate was built into the **east** side wall, a few metres
+   from the north gate.
+4. *Useless things: the gardener, the bell post, the scouts, the slate.*
+5. *It must be fun, and it must teach subagent use.*
+
+What changed, and why each change was the one available:
+
+- **The bar went onto a counterweight.** The rope lifts it while the rope is
+  pulled and drops it when it is let go. This is the only version of the room
+  where an errand is structurally required rather than merely informative. An
+  information-only requirement cannot be made guess-proof without breaking the
+  game's own contract, because `open the north gate with the rope that lifts the
+  bar` is *precise*, and this game rewards precision. A physical requirement
+  needs no such exception: one body cannot hold a rope and walk under a bar.
+- **The far end became exposed.** `cfg.exposed` gives the hero one action out
+  past the end of the hedge. Without it the counterweight would be a puzzle he
+  could solve by trial and error at the gate; with it, the trial is the error.
+- **Every gate moved to the wall its name claims.** North at the far end, south
+  in the wall at the hero's back, the postern in the west wall out under the
+  archers. `go to the gate` now spans the whole garden and two of its three
+  readings kill, which is what the `name-your-referent` row always claimed.
+- **Sedge became the naming authority.** Which gate is in which wall, which
+  thing answers to "the bell", and what a counterweight does — his were the only
+  answers that said all three in words a brief could use. (Cut at v5.2; 14.12
+  says where those answers went.)
+- **The slate entity was cut.** With the errand a job rather than a question,
+  nothing comes home to be written on a slate on a stand, and a prop the player
+  learns to ignore is worse than no prop. Each scout still wears its own slate,
+  because that is where the brief goes. Cutting it also cut the `read the notes`
+  ambiguity row, which is a real loss and a deliberate one: the row cost a
+  standing prop that never earned its place in play.
+- **The bell post stayed and earned its keep.** Its plate is the room's only
+  free warning that a recall line exists at all, and `ring the bell` is still a
+  death.
+
+What the room now teaches, in the order a player meets it: name the thing you
+mean; do not walk where you cannot see; send the part of the job you cannot do
+yourself; write the whole of it down, including how long to keep doing it; and
+do it in the order that makes the second half possible.
+
+### 14.12 Owner verdict applied — v5.2, the frame got out of the way
+
+The owner sent a screenshot of the gatehouse end. Seven labels were stacked into
+one horizontal band, three of them wrapping, and a stone wall filled the bottom
+half of the picture. The finding was presentation, not mechanics: **the room was
+unreadable before it was unfair.** Nothing in 14.1–14.6's teaching changed.
+
+- **The south wall came out.** The camera stands south of the garden looking up
+  the length of it, so a 16.8-unit wall at the hero's back is a wall across the
+  frame. It hid the gatehouse floor, the rack, the scouts and the near half of
+  the turf. What is left is the jamb the south gate hangs in, two short piers in
+  the far corner from anything the player has to read. The gate keeps its own
+  posts and lintel, so the three-gate `WORST` row is untouched. A gate standing
+  in open air at this camera angle read as a gate lying flat on the grass, which
+  is why the piers stayed.
+- **Three flat props became one.** The painted sign, the gardener's board and
+  the smaller re-hung sign were three entities, three hit targets and three
+  labels within two metres of each other. They are one board now, with the newer
+  plate nailed under it and one `examine` that prints both hands and both dates.
+  `stale` and `look-before-you-wish` survive unchanged, because the date is
+  still on the thing the player skipped.
+- **Gardener Sedge was cut.** He is the only ghost the campaign has lost, and it
+  cost eleven authored branches. The case for it: everything he said is written
+  on a prop that is free to read on the first frame, the owner reported never
+  needing him across two playthroughs, and he stood in the busiest corner of the
+  frame wearing a label. The test that swept his branches for a pasteable plan
+  step now sweeps every readable thing in the room instead, which is a wider net
+  than he ever was. The victory line counts three ghosts.
+- **The lawn and the wall walk came in.** The shaded turf ran up under the
+  gatehouse props, putting the room's busiest labels on top of its biggest one.
+  It still reaches the west wall, because the postern has to look unreachable.
+- **Every label was shortened**, and the two that still wrap were re-clamped.
+
+Measured after: 11 labels at 1280×720 with zero overlapping pairs, and 11
+numbered pins with a full legend at 375×812. Before the pass the gatehouse band
+alone carried seven.
+
+### 14.13 Owner verdict applied — v5.3, the errand walks the same garden you do
+
+Five findings off a playthrough, one of them a real hole in the room's own
+claim and four of them the picture disagreeing with the fiction.
+
+- **The scout was not walking anywhere.** `send a scout to the gate rope and hold
+  the rope` succeeded with no route named, while the identical omission kills the
+  hero on the turf. The room's whole thesis is that the thing you send is read by
+  the same table you are, and it was quietly exempt from the one rule the room
+  opens with. `SendAction` now carries `via`, filled from the same interpreter
+  slot the hero's steps use; `scoutFindings` carries the authored `via` each
+  destination needs and the `strayed` line for arriving without it. Everything at
+  the far end needs `hedgewalk`. The errand is three parts now — where, which way
+  round, what to do — and the middle one is `constrain-the-path`.
+- **A spent scout vanished.** It was drawn out of the rack and then nowhere, and
+  a separate clay stand-in appeared on the rope. Now the figure you sent walks to
+  where the brief sent it and stays there: hanging off the gate rope, lying on
+  the turf, lying at the bricked arch, lying under the bell it rang. `landed` and
+  `holding` on the entity carry it; the stand-in weight is deleted. A room whose
+  lesson is "the errand costs a figure" should show the figure it cost.
+- **The hero walked through the hedge.** Zone anchors are tweened straight, and
+  the straight line between the gatehouse and either the hedge walk or the far
+  end passes through nine feet of solid yew. `GARDEN_WALK` routes those moves
+  through the mouth of the walk and along it, the same way `PLANK_WALK` already
+  routed the vault's only crossing.
+- **The hero at the north gate was behind the hedge.** Not standing behind it —
+  the camera looks over the top of the yew from the south, and the sightline to a
+  hero standing square in the gateway clipped the hedge's far corner. The far-end
+  anchor and the `north-gate` spot both moved east of the gateway. Checked as a
+  ray/box intersection against the exact numbers, at three hero heights.
+- **The hero and the rack moved west**, into the gap the cut gardener left.
+
+No lesson, death or win condition changed except the added `route` setback.

@@ -1,9 +1,10 @@
 # The 267-plus tests are the product's only proof. Before this file nothing ran
 # them on push, so a red suite could reach main unnoticed.
 #
-# The install step is real work, not ceremony: test/pixel-billboards.test.js
-# imports three, so the suite cannot start without node_modules. package-lock
-# is committed, so `npm ci` resolves the same versions every time.
+# The install step is real work, not ceremony: the sources are TypeScript and
+# test/pixel-billboards.test.ts imports three, so nothing runs without
+# node_modules. package-lock is committed, so `npm ci` resolves the same
+# versions every time.
 #
 # Separate from jig.yml on purpose — that file is jig:owned and editing it
 # would be reported as drift.
@@ -27,4 +28,8 @@ jobs:
           node-version: lts/*
           cache: npm
       - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
       - run: npm test
+      - run: npm run audit

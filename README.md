@@ -49,7 +49,10 @@ in [PROMPTING_GUIDANCE.md](PROMPTING_GUIDANCE.md).
 
 ## Stack
 
-Vanilla JavaScript ES modules, no framework and no build step. Three.js renders
+TypeScript ES modules, no framework. `tsdown` bundles `src/main.ts` into
+`dist/`, and that folder is the whole site: any static host serves it with no
+configuration. Three.js ships committed under `vendor/three/`, is left out of
+the bundle, and is reached through the page's import map. Three.js renders
 fixed-camera 3D rooms at a pixelated internal resolution, and every character
 is a camera-facing pixel-art plane over that geometry. The 3D room stays
 authoritative for staging and collision, and the original procedural figures
@@ -67,23 +70,35 @@ rebuild them, download each character bundle from PixelLab, extract one folder
 per character, then:
 
 ```bash
-node tools/build-pixel-sheets.mjs <bundle-root>
+npx tsx tools/build-pixel-sheets.mts <bundle-root>
 ```
 
-That writes every sprite sheet and regenerates `assets/pixel/manifest.js`,
+That writes every sprite sheet and regenerates `assets/pixel/manifest.ts`,
 provenance included. Do not edit the manifest by hand. The PixelLab bearer
 token belongs in your environment, never in this repository.
 
 ## Run
 
-Install once, then serve statically (ES modules need a server, not `file://`):
-
 ```bash
 npm install
-python -m http.server
+npm start
 ```
 
-Then open http://localhost:8000.
+Then open http://localhost:8000. `npm start` builds and then serves `dist/`,
+which is the whole site: the build copies `index.html`, `assets/` and `vendor/`
+beside the compiled entry, so any static host serves it the same way.
+
+Serving the repository root instead will not work. Its `index.html` asks for
+`src/main.js`, which only exists once the build has written it into `dist/`.
+
+The import map points at `vendor/three/three.module.min.js`, which is `three` at
+the version pinned in `package.json`, copied from `node_modules/three/build/`
+along with its licence. To move to a newer three:
+
+```bash
+npm install three@latest
+cp node_modules/three/build/three.module.min.js node_modules/three/build/three.core.min.js node_modules/three/LICENSE vendor/three/
+```
 
 ## Test
 
@@ -91,4 +106,10 @@ Then open http://localhost:8000.
 npm test
 ```
 
-Runs Node's built-in test runner over `test/`.
+Runs Node's built-in test runner, through `tsx`, over `test/`.
+
+The full gate is lint, types, build, tests and audit in one command:
+
+```bash
+npm run check
+```

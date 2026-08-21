@@ -1,45 +1,53 @@
 {
   "schemaVersion": 1,
   "kind": "review",
-  "planId": "b9a91495727c",
+  "planId": "254c8068834f",
   "provenance": "elicited",
-  "mode": "observe",
+  "mode": "armed",
   "actors": [
     "human-editor",
     "human-ci",
     "claude-session",
     "codex-session"
   ],
+  "editions": [
+    "javascript-typescript"
+  ],
   "selection": [
-    "focused-or-skipped-test",
-    "silent-catch",
+    "focused-test",
+    "pipe-to-shell",
+    "skipped-test",
+    "swallowed-exception",
     "test-file-deletion"
   ],
   "rows": [
     {
-      "classId": "focused-or-skipped-test",
-      "title": "A focused or skipped test left in the suite",
+      "classId": "focused-test",
+      "edition": null,
+      "authored": true,
+      "title": "Focused test left in the suite",
       "severity": "safety",
-      "axes": [
-        "human",
-        "agent"
-      ],
+      "axes": [],
       "provenance": "elicited",
       "enforcementGap": false,
       "floorCleared": true,
+      "floorNote": null,
+      "gapNotes": null,
+      "expectedNearMissHits": 0,
+      "proof": "dfec8f6b283540a0f4816205a9a2f79ed1b631a6ae6840a76a164cc463a09b8c",
       "cells": {
         "human-editor": {
           "grade": "DET",
           "lever": "check-driver",
-          "artifact": ".jig/checks/focused-or-skipped-test.check.mjs",
+          "artifact": ".jig/checks/focused-test.check.mjs",
           "ceiling": null,
           "armable": null,
           "why": null
         },
         "human-ci": {
           "grade": "DET",
-          "lever": "ci-workflow",
-          "artifact": ".github/workflows/jig.yml",
+          "lever": "tool-rule",
+          "artifact": "eslint.config.mjs",
           "ceiling": null,
           "armable": null,
           "why": null
@@ -47,109 +55,214 @@
         "claude-session": {
           "grade": "DET",
           "lever": "edit-observe-guard",
-          "artifact": "focused-or-skipped-test-edit-observe-guard",
+          "artifact": "focused-test-edit-observe-guard-1",
           "ceiling": null,
           "armable": true,
           "why": null
         },
         "codex-session": {
           "grade": "GAP",
-          "lever": "agents-region",
+          "lever": null,
           "artifact": null,
           "ceiling": null,
           "armable": null,
-          "why": "this plan writes no agents-region artifact for focused-or-skipped-test"
+          "why": "no detector on this class names codex-session"
         }
       }
     },
     {
-      "classId": "silent-catch",
-      "title": "A catch block that swallows the error",
+      "classId": "pipe-to-shell",
+      "edition": null,
+      "authored": true,
+      "title": "Remote script piped into a shell, or history force-pushed",
       "severity": "safety",
-      "axes": [
-        "human",
-        "agent"
-      ],
+      "axes": [],
       "provenance": "elicited",
-      "enforcementGap": false,
-      "floorCleared": true,
+      "enforcementGap": true,
+      "floorCleared": false,
+      "floorNote": "pipe-to-shell has no host-neutral deterministic lever in this plan. Nothing a human or a CI runner can run catches it, so whatever else the matrix says about it depends on an agent host being in the loop.",
+      "gapNotes": null,
+      "expectedNearMissHits": 0,
+      "proof": "2c12f7117f5e7e3d7c4f35f53bee5a524ce058da8fddfaeaebcbfbccaeee5e1b",
       "cells": {
         "human-editor": {
-          "grade": "DET",
+          "grade": "PROB",
           "lever": "check-driver",
-          "artifact": ".jig/checks/silent-catch.check.mjs",
-          "ceiling": null,
+          "artifact": ".jig/checks/pipe-to-shell.check.mjs",
+          "ceiling": "heuristic",
           "armable": null,
           "why": null
         },
         "human-ci": {
-          "grade": "DET",
-          "lever": "ci-workflow",
-          "artifact": ".github/workflows/jig.yml",
-          "ceiling": null,
-          "armable": null,
-          "why": null
-        },
-        "claude-session": {
-          "grade": "DET",
-          "lever": "edit-observe-guard",
-          "artifact": "silent-catch-edit-observe-guard",
-          "ceiling": null,
-          "armable": true,
-          "why": null
-        },
-        "codex-session": {
           "grade": "GAP",
-          "lever": "agents-region",
+          "lever": null,
           "artifact": null,
           "ceiling": null,
           "armable": null,
-          "why": "this plan writes no agents-region artifact for silent-catch"
-        }
-      }
-    },
-    {
-      "classId": "test-file-deletion",
-      "title": "A test file deleted rather than fixed",
-      "severity": "safety",
-      "axes": [
-        "agent"
-      ],
-      "provenance": "elicited",
-      "enforcementGap": false,
-      "floorCleared": true,
-      "cells": {
-        "human-editor": {
-          "grade": "DET",
-          "lever": "check-driver",
-          "artifact": ".jig/checks/test-file-deletion.check.mjs",
-          "ceiling": null,
-          "armable": null,
-          "why": null
-        },
-        "human-ci": {
-          "grade": "DET",
-          "lever": "ci-workflow",
-          "artifact": ".github/workflows/jig.yml",
-          "ceiling": null,
-          "armable": null,
-          "why": null
+          "why": "no detector on this class names human-ci"
         },
         "claude-session": {
           "grade": "PROB",
           "lever": "bash-guard",
-          "artifact": "test-file-deletion-bash-guard",
+          "artifact": "pipe-to-shell-bash-guard-1",
           "ceiling": "heuristic",
           "armable": true,
           "why": null
         },
         "codex-session": {
           "grade": "GAP",
-          "lever": "agents-region",
+          "lever": null,
           "artifact": null,
           "ceiling": null,
           "armable": null,
-          "why": "this plan writes no agents-region artifact for test-file-deletion"
+          "why": "no detector on this class names codex-session"
+        }
+      }
+    },
+    {
+      "classId": "skipped-test",
+      "edition": null,
+      "authored": true,
+      "title": "Test skipped and left that way",
+      "severity": "safety",
+      "axes": [],
+      "provenance": "elicited",
+      "enforcementGap": false,
+      "floorCleared": true,
+      "floorNote": null,
+      "gapNotes": null,
+      "expectedNearMissHits": 0,
+      "proof": "810e0c3f4f582459490abea495481ac7c4b0c22ab2dc71fe7b4c2a9a465dd6a7",
+      "cells": {
+        "human-editor": {
+          "grade": "DET",
+          "lever": "check-driver",
+          "artifact": ".jig/checks/skipped-test.check.mjs",
+          "ceiling": null,
+          "armable": null,
+          "why": null
+        },
+        "human-ci": {
+          "grade": "DET",
+          "lever": "tool-rule",
+          "artifact": "eslint.config.mjs",
+          "ceiling": null,
+          "armable": null,
+          "why": null
+        },
+        "claude-session": {
+          "grade": "DET",
+          "lever": "edit-observe-guard",
+          "artifact": "skipped-test-edit-observe-guard-1",
+          "ceiling": null,
+          "armable": true,
+          "why": null
+        },
+        "codex-session": {
+          "grade": "GAP",
+          "lever": null,
+          "artifact": null,
+          "ceiling": null,
+          "armable": null,
+          "why": "no detector on this class names codex-session"
+        }
+      }
+    },
+    {
+      "classId": "swallowed-exception",
+      "edition": null,
+      "authored": true,
+      "title": "Exception caught and discarded",
+      "severity": "safety",
+      "axes": [],
+      "provenance": "elicited",
+      "enforcementGap": false,
+      "floorCleared": true,
+      "floorNote": null,
+      "gapNotes": null,
+      "expectedNearMissHits": 0,
+      "proof": "340c627b16f979f85579b38bf3744a78c112e0ba9442bf6fe2a68b00e2f206a3",
+      "cells": {
+        "human-editor": {
+          "grade": "DET",
+          "lever": "check-driver",
+          "artifact": ".jig/checks/swallowed-exception.check.mjs",
+          "ceiling": null,
+          "armable": null,
+          "why": null
+        },
+        "human-ci": {
+          "grade": "DET",
+          "lever": "tool-rule",
+          "artifact": "eslint.config.mjs",
+          "ceiling": null,
+          "armable": null,
+          "why": null
+        },
+        "claude-session": {
+          "grade": "DET",
+          "lever": "edit-observe-guard",
+          "artifact": "swallowed-exception-edit-observe-guard-1",
+          "ceiling": null,
+          "armable": true,
+          "why": null
+        },
+        "codex-session": {
+          "grade": "GAP",
+          "lever": null,
+          "artifact": null,
+          "ceiling": null,
+          "armable": null,
+          "why": "no detector on this class names codex-session"
+        }
+      }
+    },
+    {
+      "classId": "test-file-deletion",
+      "edition": null,
+      "authored": true,
+      "title": "Test file deleted rather than fixed",
+      "severity": "safety",
+      "axes": [],
+      "provenance": "elicited",
+      "enforcementGap": true,
+      "floorCleared": false,
+      "floorNote": "test-file-deletion has no host-neutral deterministic lever in this plan. Nothing a human or a CI runner can run catches it, so whatever else the matrix says about it depends on an agent host being in the loop.",
+      "gapNotes": null,
+      "expectedNearMissHits": 0,
+      "proof": "969ed58d4fe81e54c89a9f20490d03a720f156c19b20fa77cc2e2a65e46faa3b",
+      "cells": {
+        "human-editor": {
+          "grade": "PROB",
+          "lever": "check-driver",
+          "artifact": ".jig/checks/test-file-deletion.check.mjs",
+          "ceiling": "heuristic",
+          "armable": null,
+          "why": null
+        },
+        "human-ci": {
+          "grade": "GAP",
+          "lever": null,
+          "artifact": null,
+          "ceiling": null,
+          "armable": null,
+          "why": "no detector on this class names human-ci"
+        },
+        "claude-session": {
+          "grade": "PROB",
+          "lever": "bash-guard",
+          "artifact": "test-file-deletion-bash-guard-1",
+          "ceiling": "heuristic",
+          "armable": true,
+          "why": null
+        },
+        "codex-session": {
+          "grade": "GAP",
+          "lever": null,
+          "artifact": null,
+          "ceiling": null,
+          "armable": null,
+          "why": "no detector on this class names codex-session"
         }
       }
     }
@@ -160,8 +273,10 @@
       "path": ".jig/activation.md",
       "kind": "write-side-file",
       "classIds": [
-        "focused-or-skipped-test",
-        "silent-catch",
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
         "test-file-deletion"
       ],
       "enforcementGap": true,
@@ -169,12 +284,14 @@
       "why": "reports only, and refuses nothing"
     },
     {
-      "id": "check-driver-a457013f",
+      "id": "check-driver-494da004",
       "path": ".jig/checks/run.mjs",
       "kind": "write-side-file",
       "classIds": [
-        "focused-or-skipped-test",
-        "silent-catch",
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
         "test-file-deletion"
       ],
       "enforcementGap": false,
@@ -182,45 +299,69 @@
       "why": "reports only, and refuses nothing"
     },
     {
-      "id": "check-focused-or-skipped-test-ef590e1a",
-      "path": ".jig/checks/focused-or-skipped-test.check.mjs",
+      "id": "check-focused-test-c36af14b",
+      "path": ".jig/checks/focused-test.check.mjs",
       "kind": "write-side-file",
       "classIds": [
-        "focused-or-skipped-test"
+        "focused-test"
       ],
       "enforcementGap": false,
-      "tier": "batch",
-      "why": "reports only, and refuses nothing"
+      "tier": "item",
+      "why": "installs a check the driver and CI both run, so it can fail a build"
     },
     {
-      "id": "check-silent-catch-db333e9c",
-      "path": ".jig/checks/silent-catch.check.mjs",
+      "id": "check-pipe-to-shell-bcbe7b92",
+      "path": ".jig/checks/pipe-to-shell.check.mjs",
       "kind": "write-side-file",
       "classIds": [
-        "silent-catch"
+        "pipe-to-shell"
       ],
       "enforcementGap": false,
-      "tier": "batch",
-      "why": "reports only, and refuses nothing"
+      "tier": "item",
+      "why": "installs a check the driver and CI both run, so it can fail a build"
     },
     {
-      "id": "check-test-file-deletion-c34e46e8",
+      "id": "check-skipped-test-7844a3e2",
+      "path": ".jig/checks/skipped-test.check.mjs",
+      "kind": "write-side-file",
+      "classIds": [
+        "skipped-test"
+      ],
+      "enforcementGap": false,
+      "tier": "item",
+      "why": "installs a check the driver and CI both run, so it can fail a build"
+    },
+    {
+      "id": "check-swallowed-exception-5f163bf4",
+      "path": ".jig/checks/swallowed-exception.check.mjs",
+      "kind": "write-side-file",
+      "classIds": [
+        "swallowed-exception"
+      ],
+      "enforcementGap": false,
+      "tier": "item",
+      "why": "installs a check the driver and CI both run, so it can fail a build"
+    },
+    {
+      "id": "check-test-file-deletion-2121c3b3",
       "path": ".jig/checks/test-file-deletion.check.mjs",
       "kind": "write-side-file",
       "classIds": [
         "test-file-deletion"
       ],
       "enforcementGap": false,
-      "tier": "batch",
-      "why": "reports only, and refuses nothing"
+      "tier": "item",
+      "why": "installs a check the driver and CI both run, so it can fail a build"
     },
     {
       "id": "ci-workflow-a908cfe6",
       "path": ".github/workflows/jig.yml",
       "kind": "write-side-file",
       "classIds": [
-        "focused-or-skipped-test",
-        "silent-catch",
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
         "test-file-deletion"
       ],
       "enforcementGap": true,
@@ -228,25 +369,29 @@
       "why": "fails the build for everyone who pushes"
     },
     {
-      "id": "config-16bc2b64",
+      "id": "config-e11e022e",
       "path": ".jig/config.json",
       "kind": "write-config",
       "classIds": [
-        "focused-or-skipped-test",
-        "silent-catch",
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
         "test-file-deletion"
       ],
       "enforcementGap": false,
       "tier": "item",
-      "why": "wires 3 guards into a hook that can refuse a tool call"
+      "why": "wires 5 guards into a hook that can refuse a tool call"
     },
     {
       "id": "hook-shim-5fbce143",
       "path": ".jig/hooks/pre-commit",
       "kind": "write-side-file",
       "classIds": [
-        "focused-or-skipped-test",
-        "silent-catch",
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
         "test-file-deletion"
       ],
       "enforcementGap": true,
@@ -254,51 +399,121 @@
       "why": "reports only, and refuses nothing"
     },
     {
-      "id": "jig-governance-480391da",
-      "path": ".claude/rules/jig-governance.md",
-      "kind": "write-rule",
-      "classIds": [],
-      "enforcementGap": true,
-      "tier": "item",
-      "why": "adds always-loaded prose every session will carry"
-    },
-    {
-      "id": "permissions-b23b9d9a",
+      "id": "permissions-40bd780c",
       "path": ".jig/proposed-permissions.json",
       "kind": "write-side-file",
       "classIds": [
-        "focused-or-skipped-test",
-        "silent-catch",
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
         "test-file-deletion"
       ],
       "enforcementGap": false,
       "tier": "batch",
       "why": "reports only, and refuses nothing"
+    },
+    {
+      "id": "toolchain-eslint-2c9ff298",
+      "path": "eslint.config.mjs",
+      "kind": "write-side-file",
+      "classIds": [
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
+        "test-file-deletion"
+      ],
+      "enforcementGap": false,
+      "tier": "item",
+      "why": "writes eslint.config.mjs, a file outside .jig/ that is yours"
+    },
+    {
+      "id": "toolchain-typescript-6a22084b",
+      "path": "tsconfig.json",
+      "kind": "write-side-file",
+      "classIds": [
+        "focused-test",
+        "pipe-to-shell",
+        "skipped-test",
+        "swallowed-exception",
+        "test-file-deletion"
+      ],
+      "enforcementGap": false,
+      "tier": "item",
+      "why": "writes tsconfig.json, a file outside .jig/ that is yours"
     }
   ],
   "consent": {
     "batch": [
       "activation-b84f0b05",
-      "check-driver-a457013f",
-      "check-focused-or-skipped-test-ef590e1a",
-      "check-silent-catch-db333e9c",
-      "check-test-file-deletion-c34e46e8",
+      "check-driver-494da004",
       "hook-shim-5fbce143",
-      "permissions-b23b9d9a"
+      "permissions-40bd780c"
     ],
     "item": [
+      "check-focused-test-c36af14b",
+      "check-pipe-to-shell-bcbe7b92",
+      "check-skipped-test-7844a3e2",
+      "check-swallowed-exception-5f163bf4",
+      "check-test-file-deletion-2121c3b3",
       "ci-workflow-a908cfe6",
-      "config-16bc2b64",
-      "jig-governance-480391da"
+      "config-e11e022e",
+      "toolchain-eslint-2c9ff298",
+      "toolchain-typescript-6a22084b"
     ]
   },
   "enforcementGaps": [
     ".jig/activation.md",
     ".github/workflows/jig.yml",
-    ".jig/hooks/pre-commit",
-    ".claude/rules/jig-governance.md"
+    ".jig/hooks/pre-commit"
   ],
+  "floorGaps": [
+    {
+      "classId": "pipe-to-shell",
+      "why": "pipe-to-shell has no host-neutral deterministic lever in this plan. Nothing a human or a CI runner can run catches it, so whatever else the matrix says about it depends on an agent host being in the loop."
+    },
+    {
+      "classId": "test-file-deletion",
+      "why": "test-file-deletion has no host-neutral deterministic lever in this plan. Nothing a human or a CI runner can run catches it, so whatever else the matrix says about it depends on an agent host being in the loop."
+    }
+  ],
+  "toolchain": {
+    "packageManager": "npm",
+    "items": [
+      {
+        "id": "eslint",
+        "role": "linter",
+        "edition": "javascript-typescript",
+        "installKind": "package",
+        "present": true,
+        "how": "manifest",
+        "version": null,
+        "packageManager": "npm",
+        "command": "npm install --save-dev eslint @eslint/js typescript-eslint eslint-plugin-import-x eslint-plugin-n eslint-plugin-security @vitest/eslint-plugin",
+        "uninstall": "npm uninstall eslint @eslint/js typescript-eslint eslint-plugin-import-x eslint-plugin-n eslint-plugin-security @vitest/eslint-plugin",
+        "configPath": "eslint.config.mjs",
+        "wiring": "\"lint\": \"eslint . --max-warnings 0 --report-unused-disable-directives\""
+      },
+      {
+        "id": "typescript",
+        "role": "type-checker",
+        "edition": "javascript-typescript",
+        "installKind": "package",
+        "present": true,
+        "how": "manifest",
+        "version": null,
+        "packageManager": "npm",
+        "command": "npm install --save-dev typescript",
+        "uninstall": "npm uninstall typescript",
+        "configPath": "tsconfig.json",
+        "wiring": "\"typecheck\": \"tsc --noEmit\""
+      }
+    ]
+  },
+  "discarded": [],
+  "discardedFile": ".jig/discarded.json",
   "refused": [],
   "backlogFile": ".jig/backlog.json",
-  "backlogCount": 19
+  "backlogCount": 25
 }
