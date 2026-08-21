@@ -4,5 +4,9 @@
       "Bash(python -m http.server *)"
     ],
     "defaultMode": "auto"
-  }
+  },
+  "enabledMcpjsonServers": [
+    "context7"
+  ],
+  "enableAllProjectMcpServers": true
 }
