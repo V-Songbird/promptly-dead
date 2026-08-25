@@ -34,12 +34,18 @@ asking if you'd like a tour.
 
 ## Play it
 
+### ▶ **[Play in your browser](https://v-songbird.github.io/promptly-dead/)**
+
+No install, no sign-up. It is a static page and it starts where you left off.
+
+Or run it yourself:
+
 ```bash
 npm install
 npm start
 ```
 
-Open <http://localhost:8000>. That is it. Two commands and a dungeon.
+Then open <http://localhost:8000>.
 
 ---
 
