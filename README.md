@@ -232,6 +232,21 @@ version.
 
 ---
 
+## While you are here
+
+The dungeon is a joke about being taken literally. These are the tools I built
+for the days when that stops being funny — Claude Code plugins, part of
+[**foundry**](https://github.com/V-Songbird/foundry), and all three were used
+to build this game.
+
+| | |
+| --- | --- |
+| 📋 **[foreman](https://github.com/V-Songbird/foreman)** | Keeps the roadmap, picks what you do next, and writes the prompt that hands the task over. |
+| 🤫 **[hush](https://github.com/V-Songbird/hush)** | Makes a session cheap: a plain-spoken output style, plus hooks that trim what goes in and what comes out. |
+| 🪒 **[razor](https://github.com/V-Songbird/razor)** | YAGNI, enforced. Nudges toward the smallest thing that works and gates new dependencies at the door. |
+
+---
+
 ## Want to poke at it?
 
 Start with **[ONBOARDING.md](ONBOARDING.md)**. It assumes you know nothing
