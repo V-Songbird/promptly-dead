@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "guards": [
+    {
+      "id": "focused-test-edit-observe-guard-1",
+      "check": "focused-test",
+      "classId": "focused-test",
+      "runner": "PostToolUse",
+      "mode": "armed",
+      "provenance": "elicited",
+      "proof": "dfec8f6b283540a0f4816205a9a2f79ed1b631a6ae6840a76a164cc463a09b8c"
+    },
+    {
+      "id": "pipe-to-shell-bash-guard-1",
+      "check": "pipe-to-shell",
+      "classId": "pipe-to-shell",
+      "runner": "PreToolUse",
+      "mode": "armed",
+      "provenance": "elicited",
+      "proof": "2c12f7117f5e7e3d7c4f35f53bee5a524ce058da8fddfaeaebcbfbccaeee5e1b"
+    },
+    {
+      "id": "skipped-test-edit-observe-guard-1",
+      "check": "skipped-test",
+      "classId": "skipped-test",
+      "runner": "PostToolUse",
+      "mode": "armed",
+      "provenance": "elicited",
+      "proof": "810e0c3f4f582459490abea495481ac7c4b0c22ab2dc71fe7b4c2a9a465dd6a7"
+    },
+    {
+      "id": "swallowed-exception-edit-observe-guard-1",
+      "check": "swallowed-exception",
+      "classId": "swallowed-exception",
+      "runner": "PostToolUse",
+      "mode": "armed",
+      "provenance": "elicited",
+      "proof": "340c627b16f979f85579b38bf3744a78c112e0ba9442bf6fe2a68b00e2f206a3"
+    },
+    {
+      "id": "test-file-deletion-bash-guard-1",
+      "check": "test-file-deletion",
+      "classId": "test-file-deletion",
+      "runner": "PreToolUse",
+      "mode": "armed",
+      "provenance": "elicited",
+      "proof": "969ed58d4fe81e54c89a9f20490d03a720f156c19b20fa77cc2e2a65e46faa3b"
+    }
+  ]
+}

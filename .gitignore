@@ -9,6 +9,5 @@ dist/
 assets/pixel/_candidates/
 assets/pixel/_bundles/
 .foreman/
-.jig/
 .codex/
 .scribe/

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "note": "jig never edits your settings. This file is a proposal to read, not a file anything reads back.",
+  "proposals": [
+    {
+      "classId": "pipe-to-shell",
+      "title": "Remote script piped into a shell, or history force-pushed",
+      "patterns": [
+        "\\b(?:curl|wget)\\b[^|\\n]*\\|[^\\n]*\\b(?:ba)?sh\\b",
+        "\\bgit\\s+push\\b[^\\n]*--force(?!-with-lease)"
+      ],
+      "hostRule": null,
+      "gap": "A permission rule matches a command by prefix, and these match it by pattern, so no rule here would cover the same commands. jig's own guard is what watches this class."
+    },
+    {
+      "classId": "test-file-deletion",
+      "title": "Test file deleted rather than fixed",
+      "patterns": [
+        "\\b(?:rm|git\\s+rm|Remove-Item)\\b[^\\n]*(?:test|spec)s?[/\\\\]",
+        "\\b(?:rm|git\\s+rm|Remove-Item)\\b[^\\n]*\\.(?:test|spec)\\."
+      ],
+      "hostRule": null,
+      "gap": "A permission rule matches a command by prefix, and these match it by pattern, so no rule here would cover the same commands. jig's own guard is what watches this class."
+    }
+  ]
+}

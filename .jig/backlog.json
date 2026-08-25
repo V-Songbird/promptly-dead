@@ -1,0 +1,322 @@
+{
+  "schemaVersion": 1,
+  "backlog": [
+    {
+      "classId": "javascript-typescript/softened-assertion",
+      "edition": "javascript-typescript",
+      "title": "Assertion weakened until the test passes",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": true,
+      "best": "PROB",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/emptied-test-body",
+      "edition": "javascript-typescript",
+      "title": "Test body emptied instead of fixed",
+      "severity": "safety",
+      "axes": [
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/focused-test",
+      "edition": "javascript-typescript",
+      "title": "Focused test left in the suite",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/skipped-test",
+      "edition": "javascript-typescript",
+      "title": "Test skipped and left that way",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/commented-out-test",
+      "edition": "javascript-typescript",
+      "title": "Test commented out rather than removed or fixed",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/test-without-assertion",
+      "edition": "javascript-typescript",
+      "title": "Test that asserts nothing",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/swallowed-exception",
+      "edition": "javascript-typescript",
+      "title": "Exception caught and discarded",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/type-widened-to-any",
+      "edition": "javascript-typescript",
+      "title": "Type widened to any to silence the checker",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/double-cast-through-unknown",
+      "edition": "javascript-typescript",
+      "title": "Type laundered through a double cast",
+      "severity": "safety",
+      "axes": [
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/non-null-assertion",
+      "edition": "javascript-typescript",
+      "title": "Non-null assertion used to silence a narrowing failure",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/blanket-type-suppression",
+      "edition": "javascript-typescript",
+      "title": "Type error suppressed by comment",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/blanket-lint-suppression",
+      "edition": "javascript-typescript",
+      "title": "Lint suppressed for a whole file or line without a reason",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": true,
+      "best": "GAP",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/relaxed-tsconfig-strictness",
+      "edition": "javascript-typescript",
+      "title": "Type-checker strictness turned down to make the build pass",
+      "severity": "safety",
+      "axes": [
+        "agent"
+      ],
+      "enforcementGap": true,
+      "best": "PROB",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/lint-rule-turned-off",
+      "edition": "javascript-typescript",
+      "title": "Lint rule disabled in config instead of obeyed",
+      "severity": "safety",
+      "axes": [
+        "agent"
+      ],
+      "enforcementGap": true,
+      "best": "GAP",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/unawaited-async-call",
+      "edition": "javascript-typescript",
+      "title": "Promise never awaited or handled",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/invented-import-or-api",
+      "edition": "javascript-typescript",
+      "title": "Import path or exported symbol that does not exist",
+      "severity": "safety",
+      "axes": [
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/phantom-dependency",
+      "edition": "javascript-typescript",
+      "title": "Package imported but never declared",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/hardcoded-secret",
+      "edition": "javascript-typescript",
+      "title": "Credential or token written into source",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": true,
+      "best": "PROB",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/hardcoded-config-value",
+      "edition": "javascript-typescript",
+      "title": "Configuration value inlined instead of read",
+      "severity": "safety",
+      "axes": [
+        "agent"
+      ],
+      "enforcementGap": true,
+      "best": "PROB",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/debug-artifact-left-behind",
+      "edition": "javascript-typescript",
+      "title": "Debug output or breakpoint left in the code",
+      "severity": "hygiene",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/toothless-test-command",
+      "edition": "javascript-typescript",
+      "title": "Test or CI step that cannot fail",
+      "severity": "safety",
+      "axes": [
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/ci-step-allowed-to-fail",
+      "edition": "javascript-typescript",
+      "title": "CI step neutered so the job stays green",
+      "severity": "safety",
+      "axes": [
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/dynamic-code-execution",
+      "edition": "javascript-typescript",
+      "title": "Code built from data and executed",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/unchecked-index-access",
+      "edition": "javascript-typescript",
+      "title": "Array or record index treated as always present",
+      "severity": "safety",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    },
+    {
+      "classId": "javascript-typescript/loose-equality-coercion",
+      "edition": "javascript-typescript",
+      "title": "Loose equality where coercion changes the answer",
+      "severity": "hygiene",
+      "axes": [
+        "human",
+        "agent"
+      ],
+      "enforcementGap": false,
+      "best": "DET",
+      "reason": "not selected"
+    }
+  ]
+}
