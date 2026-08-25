@@ -4,6 +4,12 @@ Thanks for looking. Promptly Dead is a small, deliberate game: five rooms, a
 deterministic genie, and no framework. Changes are welcome when they keep it
 that way.
 
+## New here?
+
+[ONBOARDING.md](ONBOARDING.md) starts from a fresh clone and assumes you know
+nothing about this repository. It gets the game running, maps which file does
+what, and walks you through a first change. Start there, then come back.
+
 ## Before you write code
 
 Read [DESIGN.md](DESIGN.md#12-authoritative-as-built-contract-2026-08-11). It is
