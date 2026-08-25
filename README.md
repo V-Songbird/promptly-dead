@@ -120,3 +120,25 @@ The full gate is lint, types, build, tests and audit in one command:
 ```bash
 npm run check
 ```
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first. It covers the gate every change
+has to pass, and what a room has to do before it is worth building. Taking part
+means agreeing to the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+Found a security problem? Do not open a public issue. Follow
+[SECURITY.md](SECURITY.md).
+
+## Privacy
+
+The game collects nothing. No server, no accounts, no analytics. Two values live
+in your browser's `localStorage` so you can close the tab and come back.
+[PRIVACY.md](PRIVACY.md) has the detail.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE). Three.js is committed under `vendor/three/` with
+its own licence beside it. Sprites in `assets/pixel/` are generated with
+PixelLab; their provenance is recorded in the manifest and the terms are
+PixelLab's.
