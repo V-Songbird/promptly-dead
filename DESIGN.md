@@ -1665,15 +1665,25 @@ design history; where they conflict with this section, this section wins.
   respects mute and reduced-motion-adjacent restraint, and resumes correctly
   after a back-forward-cache return. Mute is interface state and never waits on
   the audio graph, so a blocked or stalled context cannot disable the control.
-- **A room's theme is that room, not a transposition of another one.** All five
-  are sixteen steps long and nothing else about them matches: the cell block
-  marches on a backbeat at 84bpm, the vault drones at one beat per step and 63
-  with no snare anywhere, the stacks scurry at four steps to the beat with page
-  ticks and no kit at all, the gallery processes on a 3-3-3-3-2-2 kick under the
-  campaign's only sine lead, and the garden is fourteen seconds of weather at
-  66. `stepsPerBeat` carries most of that: at 1 a gate above 1 becomes a drone,
-  at 4 the same sixteen steps turn over in three seconds. The suite refuses two
-  rooms that share a tempo, and refuses any percussion line copied between them.
+- **A room's theme is that room, not a transposition of another one.** Nothing
+  about the five matches: the cell block marches on a backbeat at 84bpm, the
+  vault drones at one beat per step and 63 with no snare anywhere, the stacks
+  scurry at four steps to the beat with page ticks and no kit at all, the
+  gallery processes on a 3-3-3-3-2-2 kick under a sine lead, and the garden is
+  weather at 66. `stepsPerBeat` carries most of that: at 1 a gate above 1
+  becomes a drone, at 4 sixteen steps turn over in three seconds. The suite
+  refuses two rooms that share a tempo, and refuses any line copied between them.
+- **A theme is a small song, not a loop** (2026-09-04, owner verdict on the
+  first pass: too repetitive, too thin, wrong mood). Each is authored as
+  sixteen-step sections joined by `song()` — A A B A' in the rooms with a beat,
+  A B in the two slow ones — so nothing repeats inside twelve to thirty seconds.
+  Every theme carries a bass, a lead and a kit or weather, and a per-track
+  `attack` swells a pad in while a per-track `detune` adds a second oscillator a
+  few cents off for a chorus. The suite checks all of that from the data: the
+  section count, the bass and lead octaves, that a theme's second half is not
+  its first, the attack and detune ranges, and a gain sum per room under 1.1.
+  `tools/theme-audition.html` plays every theme, stinger and cue on a button so
+  a piece can be judged without warping through the room that uses it.
 - **Three tables, three jobs, and no borrowing between them.** `EVENT_SFX` is
   keyed by engine event type and may hold nothing else — a name the engine never
   emits is a cue that can never play, and it makes the table look complete when

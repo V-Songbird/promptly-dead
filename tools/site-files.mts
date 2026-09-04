@@ -33,10 +33,11 @@ async function copyStaticFiles(): Promise<void> {
   await cp(projectPath('vendor'), resolve(outputRoot, 'vendor'), { recursive: true });
   await copyFile(projectPath('.nojekyll'), resolve(outputRoot, '.nojekyll'));
   await mkdir(resolve(outputRoot, 'tools'), { recursive: true });
-  await copyFile(
-    projectPath('tools/viewport-qa.html'),
-    resolve(outputRoot, 'tools/viewport-qa.html'),
-  );
+  // The two dev pages: the viewport harness and the theme audition. Their
+  // scripts are compiled beside the game by the build.
+  for (const page of ['tools/viewport-qa.html', 'tools/theme-audition.html']) {
+    await copyFile(projectPath(page), resolve(outputRoot, page));
+  }
 }
 
 const command = process.argv[2];

@@ -22,6 +22,10 @@ interface RoomTrack {
   readonly gain: number;
   readonly gate: number;
   readonly pattern: readonly (string | null)[];
+  /** Seconds to full level. The default is a click-free 6ms; a pad wants a swell. */
+  readonly attack?: number;
+  /** Cents. When set, a second oscillator this far off plays the same note: a chorus. */
+  readonly detune?: number;
 }
 
 interface RoomTheme {
@@ -38,6 +42,8 @@ interface ToneSpec {
   readonly duration?: number;
   readonly gain?: number;
   readonly slideTo?: string;
+  readonly attack?: number;
+  readonly detune?: number;
 }
 
 interface ToneCueEvent extends ToneSpec {
@@ -151,6 +157,13 @@ function pattern(source: string): readonly (string | null)[] {
   return source.trim().split(/\s+/).map((token) => token === REST ? null : token);
 }
 
+/** A track authored as sixteen-step sections, played in the order given. */
+function song(...sections: readonly string[]): readonly (string | null)[] {
+  return pattern(sections.join(' '));
+}
+
+const SILENT = '- - - - - - - - - - - - - - - -';
+
 function deepFreeze<T extends object>(value: T): Readonly<T>;
 function deepFreeze(value: unknown): unknown;
 function deepFreeze(value: unknown): unknown {
@@ -162,122 +175,247 @@ function deepFreeze(value: unknown): unknown {
   return Object.freeze(value);
 }
 
-// Tracker rows are intentionally small and loopable. K/H/S are kick, hat and
-// snare; W is filtered wind; P is a page-like noise tick.
+// Tracker rows are authored as sixteen-step sections and joined with song().
+// K/H/S are kick, hat and snare; W is filtered wind; P is a page-like tick.
 //
-// Each row is sixteen eighth notes, so one loop is two bars of 4/4:
+// One section is sixteen steps; at two steps to the beat that is two bars of 4/4:
 //
 //   step  0  1  2  3  4  5  6  7 | 8  9 10 11 12 13 14 15
 //   beat  1  &  2  &  3  &  4  & | 1  &  2  &  3  &  4  &
 //
-// Every room is sixteen steps long and nothing else about them matches. The
-// five used to be one arrangement transposed five ways — same pulse, same
-// bass rhythm, same backbeat, two of them sharing a kick line byte for byte —
-// so the campaign sounded like one song changing key at every door. Each room
-// now owns its tempo, its pulse, its instruments and its percussion:
+// The first pass looped a single section, three to fifteen seconds long, on
+// plain oscillators, and the owner heard it: too repetitive, too thin, wrong
+// mood. Every theme is now a small song with an A section and a B section that
+// answers it, a bass under a lead, and a pad where the room has air. A pad
+// swells in over `attack` seconds and a `detune`d second oscillator thickens a
+// voice into a chorus, both per track. Nothing about the rooms matches: each
+// owns its tempo, its pulse, its instruments and its percussion.
 //
-//   room            bpm  stepsPerBeat  one loop  kit                 feel
-//   1 cell block     84       2          5.7s    kick/snare/hats     marching
-//   2 vault          63       1         15.2s    wind + one thud     cavernous
-//   3 stacks         78       4          3.1s    page ticks, no kit  scurrying
-//   4 gallery        90       2          5.3s    kick + stamp        processional
-//   5 garden         66       1         14.5s    weather + a boot    open, still
+//   room            bpm  stepsPerBeat  steps  one loop  kit                 shape
+//   1 cell block     84       2         64     22.9s    kick/snare/hats     A A B A'
+//   2 vault          63       1         32     30.5s    wind + one thud     A B
+//   3 stacks         78       4         64     12.3s    page ticks, no kit  A A' B A''
+//   4 gallery        90       2         64     21.3s    kick + stamp        A A' B A''
+//   5 garden         66       1         32     29.1s    weather + a boot    A B
 //
-// `stepsPerBeat` is the lever that does the most work: at 1 the sixteen steps
-// are sixteen slow beats and a gate above 1 becomes a drone; at 4 they are one
-// bar of sixteenths and the same sixteen steps turn over in three seconds.
+// `stepsPerBeat` is the lever that does the most work: at 1 sixteen steps are
+// sixteen slow beats and a gate above 1 becomes a drone; at 4 they are one bar
+// of sixteenths and a whole four-section song turns over in twelve seconds.
 export const ROOM_THEMES: Readonly<Record<Level, RoomTheme>> = deepFreeze({
-  // Iron, close walls, and something patient in the middle of the room. This is
-  // the one straight backbeat in the campaign: snare on 2/6/10/14, kick under
-  // it, hats between. Every later room is heard against this.
+  // Iron, close walls, and something patient in the middle of the room. C minor,
+  // and the one straight backbeat in the campaign: snare on 2/6/10/14, kick
+  // under it, hats between. The hook is asked twice, the B section climbs to
+  // the subdominant and answers it, and the last A walks the bass up to a fill.
+  // A sawtooth pad holds the chord root under all of it, swelling in.
   1: {
-    id: 'cell-block', bpm: 84, stepsPerBeat: 2, steps: 16,
+    id: 'cell-block', bpm: 84, stepsPerBeat: 2, steps: 64,
     tracks: [
-      { voice: 'triangle', gain: 0.30, gate: 0.95,
-        pattern: pattern('C2 - - C2 - Eb2 G1 - C2 - - Bb1 Ab1 - G1 -') },
-      { voice: 'square', gain: 0.17, gate: 0.80,
-        pattern: pattern('- - G3 Bb3 C4 - Bb3 G3 - - C4 Eb4 D4 - C4 -') },
+      { voice: 'triangle', gain: 0.28, gate: 0.95,
+        pattern: song(
+          'C2 - - C2 - Eb2 G1 - C2 - - Bb1 Ab1 - G1 -',
+          'C2 - - C2 - Eb2 G1 - C2 - - Bb1 Ab1 - G1 -',
+          'F1 - - F1 - Ab1 C2 - G1 - - G1 - Bb1 - G1',
+          'C2 - - C2 - Eb2 G1 - C2 - Eb2 - F2 - G2 -',
+        ) },
+      { voice: 'square', gain: 0.14, gate: 0.80, detune: 6,
+        pattern: song(
+          '- - G3 Bb3 C4 - Bb3 G3 - - C4 Eb4 D4 - C4 -',
+          '- - G3 Bb3 C4 - D4 Eb4 - - D4 C4 Bb3 - G3 -',
+          '- - F4 - Eb4 D4 C4 - - - Ab3 - Bb3 C4 D4 -',
+          '- - G3 Bb3 C4 - Bb3 G3 - - Eb4 D4 C4 - G4 -',
+        ) },
+      { voice: 'sawtooth', gain: 0.05, gate: 7.5, attack: 0.22, detune: 9,
+        pattern: song(
+          'Eb3 - - - - - - - - - - - Ab2 - - -',
+          'Eb3 - - - - - - - - - - - Bb2 - - -',
+          'F3 - - - - - - - G3 - - - - - - -',
+          'Eb3 - - - - - - - G3 - - - - - - -',
+        ) },
       { voice: 'noise', gain: 0.17, gate: 1,
-        pattern: pattern('K - S - K K S - K - S - K - S S') },
-      { voice: 'noise', gain: 0.075, gate: 1,
-        pattern: pattern('- H - H - H - H - H - H - H H H') },
+        pattern: song(
+          'K - S - K K S - K - S - K - S S',
+          'K - S - K K S - K - S - K - S S',
+          'K - S - K - S K - K S - K - S S',
+          'K - S - K K S - K S K S S S S S',
+        ) },
+      { voice: 'noise', gain: 0.07, gate: 1,
+        pattern: song(
+          '- H - H - H - H - H - H - H H H',
+          '- H - H - H - H - H - H - H H H',
+          'H - H - H - H - H - H - H H - H',
+          '- H - H - H - H - H - H H H H H',
+        ) },
     ],
   },
   // Three hundred years of dust over a hole in the floor. One beat per step at
-  // 63bpm makes the loop fifteen seconds long, and the sawtooth pedal is gated
-  // past 1 so each note is still sounding when the next arrives: a drone, not a
-  // bassline. No snare anywhere — nothing in this room keeps time but the wind,
-  // and the single high triangle at step 11 is the drip the chasm answers with.
+  // 63bpm, and the sawtooth pedal is now held for the whole eight steps until
+  // the next root arrives, swelling in over a third of a second with a second
+  // oscillator six cents off: a drone with weight, not a bassline. The sine
+  // phrase falls in A and climbs an octave in B. No snare anywhere — nothing in
+  // this room keeps time but the wind, and the high sine is the drip the chasm
+  // answers with.
   2: {
-    id: 'helpful-dead-vault', bpm: 63, stepsPerBeat: 1, steps: 16,
+    id: 'helpful-dead-vault', bpm: 63, stepsPerBeat: 1, steps: 32,
     tracks: [
-      { voice: 'sawtooth', gain: 0.17, gate: 1.85,
-        pattern: pattern('D1 - - - - - - - C1 - - - - - - -') },
-      { voice: 'sine', gain: 0.13, gate: 0.90,
-        pattern: pattern('- - A2 - - F2 - - - - E2 - - D2 - -') },
+      { voice: 'sawtooth', gain: 0.15, gate: 8.2, attack: 0.35, detune: 6,
+        pattern: song(
+          'D1 - - - - - - - C1 - - - - - - -',
+          'Bb1 - - - - - - - A1 - - - - - - -',
+        ) },
+      { voice: 'sine', gain: 0.12, gate: 0.90,
+        pattern: song(
+          '- - A2 - - F2 - - - - E2 - - D2 - -',
+          '- - F3 - - E3 - - - - D3 - - A2 - -',
+        ) },
       { voice: 'noise', gain: 0.09, gate: 1,
-        pattern: pattern('W - - - - - - W - - - - W - - -') },
+        pattern: song(
+          'W - - - - - - W - - - - W - - -',
+          '- W - - - - W - - - W - - - - W',
+        ) },
       { voice: 'noise', gain: 0.10, gate: 1,
-        pattern: pattern('- - - - K - - - - - - - - - - K') },
-      { voice: 'triangle', gain: 0.055, gate: 0.12,
-        pattern: pattern('- - - - - - - - - - - Bb4 - - - -') },
+        pattern: song(
+          '- - - - K - - - - - - - - - - K',
+          '- - - - - - - K - - - - K - - -',
+        ) },
+      { voice: 'sine', gain: 0.055, gate: 0.12,
+        pattern: song(
+          '- - - - - - - - - - - Bb4 - - - -',
+          '- - - - - F4 - - - - - - - - Bb4 -',
+        ) },
     ],
   },
   // Five hundred scroll-ends being quiet at you, in order. Four steps to the
-  // beat turns the loop over every three seconds, which is the only room in the
-  // game that hurries. There is no kick and no snare: a library has no drums,
-  // it has paper, so the page ticks carry the whole pulse under a plucked
-  // square that never stops filing.
+  // beat: the only room in the game that hurries, a four-bar song in twelve
+  // seconds. There is no kick and no snare: a library has no drums, it has
+  // paper, so the page ticks carry the whole pulse under a plucked square that
+  // never stops filing. The hook is lifted a fourth for the B section, a
+  // walking bass holds each bar, and a high sine answers from the far shelf.
   3: {
-    id: 'the-stacks', bpm: 78, stepsPerBeat: 4, steps: 16,
+    id: 'the-stacks', bpm: 78, stepsPerBeat: 4, steps: 64,
     tracks: [
-      { voice: 'triangle', gain: 0.24, gate: 1.90,
-        pattern: pattern('A1 - - - - - - - G1 - - - - - - -') },
-      { voice: 'square', gain: 0.12, gate: 0.45,
-        pattern: pattern('A3 B3 C4 E4 A4 - E4 C4 B3 - C4 D4 E4 - C4 -') },
+      { voice: 'triangle', gain: 0.24, gate: 6,
+        pattern: song(
+          'A1 - - - - - - - G1 - - - - - - -',
+          'A1 - - - - - - - E1 - - - - - - -',
+          'D2 - - - - - - - C2 - - - - - - -',
+          'A1 - - - - - - - G1 - - - E1 - - -',
+        ) },
+      { voice: 'square', gain: 0.12, gate: 0.45, detune: 5,
+        pattern: song(
+          'A3 B3 C4 E4 A4 - E4 C4 B3 - C4 D4 E4 - C4 -',
+          'A3 B3 C4 E4 A4 - E4 C4 B3 - G3 A3 B3 - A3 -',
+          'D4 E4 F4 A4 D5 - A4 F4 E4 - F4 G4 A4 - F4 -',
+          'A3 B3 C4 E4 A4 - E4 C4 D4 - C4 B3 A3 - E3 -',
+        ) },
+      { voice: 'sine', gain: 0.06, gate: 1.4,
+        pattern: song(
+          SILENT,
+          '- - - - - - - - E5 - - - C5 - - -',
+          '- - - - A5 - - - - - - - F5 - - -',
+          '- - - - - - - - E5 - - - A4 - - -',
+        ) },
       { voice: 'noise', gain: 0.07, gate: 1,
-        pattern: pattern('P - P P - P P - P - P P - P - P') },
+        pattern: song(
+          'P - P P - P P - P - P P - P - P',
+          'P - P P - P P - P - P P - P P -',
+          'P P - P - P P - P P - P - P P -',
+          'P - P P - P P - P - P P - P - P',
+        ) },
       { voice: 'noise', gain: 0.04, gate: 1,
-        pattern: pattern('- H - - H - - H - H - - H - H -') },
+        pattern: song(
+          '- H - - H - - H - H - - H - H -',
+          '- H - - H - - H - H - - H - H -',
+          '- - H - H - - H - - H - H - - H',
+          '- H - - H - - H - H - - H - H -',
+        ) },
     ],
   },
-  // A bright hall where somebody checks the shape of things. The kick walks a
-  // 3-3-3-3-2-2 grouping instead of a backbeat, so it processes rather than
-  // marches, and the lead is the campaign's only sine: smooth, even, and
-  // completely uninterested in you. The stamp lands on the fours.
+  // A bright hall where somebody checks the shape of things. F minor. The kick
+  // walks a 3-3-3-3-2-2 grouping instead of a backbeat, so it processes rather
+  // than marches, and the lead is a sine: smooth, even, and completely
+  // uninterested in you. A triangle counter-line answers it a bar behind, the B
+  // section moves the whole procession up to the subdominant, and the stamp
+  // lands on the fours until the last section, where it is joined by a snare.
   4: {
-    id: 'gallery-of-precedents', bpm: 90, stepsPerBeat: 2, steps: 16,
+    id: 'gallery-of-precedents', bpm: 90, stepsPerBeat: 2, steps: 64,
     tracks: [
-      { voice: 'square', gain: 0.17, gate: 0.62,
-        pattern: pattern('F2 - - Ab2 - - C3 - - Db3 - - C3 - Ab2 -') },
-      { voice: 'sine', gain: 0.15, gate: 1.15,
-        pattern: pattern('- - C5 - Eb5 - - F5 - - Eb5 - C5 - - -') },
+      { voice: 'square', gain: 0.16, gate: 0.62,
+        pattern: song(
+          'F2 - - Ab2 - - C3 - - Db3 - - C3 - Ab2 -',
+          'F2 - - Ab2 - - C3 - - Db3 - - C3 - Ab2 -',
+          'Bb2 - - Db3 - - F3 - - Gb3 - - F3 - Db3 -',
+          'F2 - - Ab2 - - C3 - - Db3 - - C3 - F2 -',
+        ) },
+      { voice: 'sine', gain: 0.14, gate: 1.15,
+        pattern: song(
+          '- - C5 - Eb5 - - F5 - - Eb5 - C5 - - -',
+          '- - C5 - Eb5 - - F5 - - Ab5 - F5 - Eb5 -',
+          '- - F5 - Ab5 - - Bb5 - - Ab5 - F5 - Eb5 -',
+          '- - C5 - Eb5 - - F5 - - Eb5 - C5 - Ab4 -',
+        ) },
+      { voice: 'triangle', gain: 0.08, gate: 0.9,
+        pattern: song(
+          '- Ab3 - - C4 - - - Db4 - - - C4 - - -',
+          '- Ab3 - - C4 - - - Db4 - - - C4 - - -',
+          '- Db4 - - F4 - - - Gb4 - - - F4 - - -',
+          '- Ab3 - - C4 - - - Db4 - - - Ab3 - - -',
+        ) },
       { voice: 'noise', gain: 0.11, gate: 1,
-        pattern: pattern('K - - K - - K - - K - - K - K -') },
+        pattern: song(
+          'K - - K - - K - - K - - K - K -',
+          'K - - K - - K - - K - - K - K -',
+          'K - - K - - K - - K - - K - K -',
+          'K - - K - - K - - K - - K - K -',
+        ) },
       { voice: 'noise', gain: 0.06, gate: 1,
-        pattern: pattern('- - P - - - P - - - P - - - P -') },
+        pattern: song(
+          '- - P - - - P - - - P - - - P -',
+          '- - P - - - P - - - P - - - P -',
+          '- - P - - - P - - - P - - - P -',
+          '- - P - - - P - - - P - S - P S',
+        ) },
     ],
   },
   // The only room with sky in it, and the slowest thing in the game: one beat
-  // per step at 66bpm, fourteen seconds a loop, mostly weather. D mixolydian
-  // with a natural C, because a walled garden in the afternoon is not a minor
-  // key. Open fifths drone underneath, the sine phrase arrives four times and
-  // says very little, and the one quiet snare at step 8 is a boot on the wall
-  // walk. No kick at all: nothing down here is in a hurry, including the men
-  // with the bows.
+  // per step at 66bpm, mostly weather. D mixolydian with a natural C, because
+  // a walled garden in the afternoon is not a minor key. Open fifths drone
+  // underneath and hold until the next, a sawtooth pad swells in under them, the
+  // sine phrase arrives and says very little, and the B section lifts both to
+  // the fourth. The one quiet snare is a boot on the wall walk. No kick at all:
+  // nothing down here is in a hurry, including the men with the bows.
   5: {
-    id: 'the-long-garden', bpm: 66, stepsPerBeat: 1, steps: 16,
+    id: 'the-long-garden', bpm: 66, stepsPerBeat: 1, steps: 32,
     tracks: [
-      { voice: 'triangle', gain: 0.25, gate: 1.70,
-        pattern: pattern('D2 - - - A1 - - - G1 - - - A1 - - -') },
+      { voice: 'triangle', gain: 0.25, gate: 4.2,
+        pattern: song(
+          'D2 - - - A1 - - - G1 - - - A1 - - -',
+          'G1 - - - D2 - - - C2 - - - A1 - - -',
+        ) },
       { voice: 'sine', gain: 0.12, gate: 1.05,
-        pattern: pattern('- - - F#4 - - E4 - - - D4 - - - A3 -') },
+        pattern: song(
+          '- - - F#4 - - E4 - - - D4 - - - A3 -',
+          '- - - G4 - - F#4 - - - E4 - - - D4 -',
+        ) },
+      { voice: 'sawtooth', gain: 0.06, gate: 8.2, attack: 0.4, detune: 9,
+        pattern: song(
+          'A2 - - - - - - - G2 - - - - - - -',
+          'D3 - - - - - - - C3 - - - - - - -',
+        ) },
       { voice: 'noise', gain: 0.085, gate: 1,
-        pattern: pattern('W - - - - - W - - - - W - - - -') },
+        pattern: song(
+          'W - - - - - W - - - - W - - - -',
+          '- - W - - - - - W - - - - W - -',
+        ) },
       { voice: 'noise', gain: 0.05, gate: 1,
-        pattern: pattern('- - - - - - - - S - - - - - - -') },
+        pattern: song(
+          '- - - - - - - - S - - - - - - -',
+          '- - - - S - - - - - - - - - - -',
+        ) },
       { voice: 'noise', gain: 0.035, gate: 1,
-        pattern: pattern('- - H - - - - - - - H - - - - -') },
+        pattern: song(
+          '- - H - - - - - - - H - - - - -',
+          '- - - - - H - - - - - - - H - -',
+        ) },
     ],
   },
 });
@@ -850,6 +988,8 @@ export class AudioEngine {
           this._scheduleTone({
             note: token, voice: track.voice,
             duration: stepDuration * track.gate, gain: track.gain,
+            ...(track.attack === undefined ? {} : { attack: track.attack }),
+            ...(track.detune === undefined ? {} : { detune: track.detune }),
           }, this._nextStepAt, musicBus, this._musicSources);
         }
       }
@@ -890,15 +1030,31 @@ export class AudioEngine {
     const slide = noteToFrequency(event.slideTo);
     const duration = Math.max(0.025, event.duration ?? 0.10);
     if (slide) rampExponential(oscillator.frequency, slide, time + duration * 0.86);
-    const peak = Math.min(0.42, Math.max(0.001, event.gain ?? 0.12));
+    // A pad swells; everything else speaks at once. The swell never outlasts
+    // half the note, or the release would land before the attack finished.
+    const attack = Math.min(duration * 0.5, Math.max(0.003, event.attack ?? 0.006));
+    // Two oscillators into one envelope sum to nearly twice the level.
+    const chorus = Boolean(event.detune);
+    const peak = Math.min(0.42, Math.max(0.001, event.gain ?? 0.12)) * (chorus ? 0.6 : 1);
     setAt(envelope.gain, 0.0001, time);
-    rampLinear(envelope.gain, peak, time + 0.006);
+    rampLinear(envelope.gain, peak, time + attack);
     rampExponential(envelope.gain, 0.0001, time + duration);
     oscillator.connect(envelope);
     envelope.connect(bus);
     this._trackSource(oscillator, sources);
     oscillator.start(time);
     oscillator.stop(time + duration + 0.025);
+    if (chorus) {
+      const ratio = 2 ** ((event.detune ?? 0) / 1200);
+      const twin = ctx.createOscillator();
+      twin.type = oscillator.type;
+      setAt(twin.frequency, frequency * ratio, time);
+      if (slide) rampExponential(twin.frequency, slide * ratio, time + duration * 0.86);
+      twin.connect(envelope);
+      this._trackSource(twin, sources);
+      twin.start(time);
+      twin.stop(time + duration + 0.025);
+    }
   }
 
   private _scheduleNoise(

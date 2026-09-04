@@ -10,25 +10,87 @@ import { required } from './helpers.js';
 const NOTE = /^[A-G](?:#|b)?-?\d$/;
 const NOISE = new Set(['K', 'H', 'S', 'W', 'P']);
 
+/** The octave digit of a tracker note, or null for a rest or a noise token. */
+function octaveOf(token: string | null): number | null {
+  if (token == null || !NOTE.test(token)) return null;
+  return Number(token.slice(-1));
+}
+
 void test('tracker themes are deterministic, frozen, and complete for every room', () => {
   assert.deepEqual(Object.keys(ROOM_THEMES), CAMPAIGN_LEVELS.map(String));
   assert.ok(Object.isFrozen(ROOM_THEMES));
   for (const [level, theme] of Object.entries(ROOM_THEMES)) {
-    assert.equal(theme.steps, 16, `level ${level}`);
+    // Songs, not loops: two to four sixteen-step sections.
+    assert.ok([32, 48, 64].includes(theme.steps), `level ${level} steps ${theme.steps}`);
     assert.ok(theme.bpm >= 60 && theme.bpm <= 90, `level ${level} tempo`);
     assert.ok(theme.tracks.length >= 3, `level ${level} tracks`);
     assert.ok(Object.isFrozen(theme.tracks), `level ${level} frozen tracks`);
+    let gainSum = 0;
     for (const track of theme.tracks) {
       assert.equal(track.pattern.length, theme.steps, `level ${level} pattern length`);
       assert.ok(Object.isFrozen(track.pattern), `level ${level} frozen pattern`);
       for (const token of track.pattern) {
         assert.ok(token == null || NOTE.test(token) || NOISE.has(token), `level ${level}: ${token}`);
       }
+      gainSum += track.gain;
+      if (track.attack !== undefined) assert.ok(track.attack >= 0 && track.attack <= 0.6, `level ${level} attack`);
+      if (track.detune !== undefined) assert.ok(Math.abs(track.detune) <= 25, `level ${level} detune`);
     }
+    // More tracks than before, and the compressor at the end of the bus is
+    // not a mixing strategy: the room stays under the level the first pass sat at.
+    assert.ok(gainSum <= 1.1, `level ${level} gain sum ${gainSum}`);
   }
 
   // No runtime randomness or regenerating getters hide behind the exported data.
   assert.equal(JSON.stringify(ROOM_THEMES), JSON.stringify(ROOM_THEMES));
+});
+
+// Owner verdict on the first pass: too repetitive, too thin, wrong mood. A theme
+// is now an arrangement — something low, something singing over it, a kit or
+// weather — and its second half must not be its first half played again.
+void test('every theme has a bass, a lead, percussion, and a second section that differs', () => {
+  for (const [level, theme] of Object.entries(ROOM_THEMES)) {
+    const tonal = theme.tracks.filter((track) => track.voice !== 'noise');
+    const lowest = (track: (typeof tonal)[number]): number =>
+      Math.min(...track.pattern.map((t) => octaveOf(t) ?? 99));
+    const highest = (track: (typeof tonal)[number]): number =>
+      Math.max(...track.pattern.map((t) => octaveOf(t) ?? -1));
+    assert.ok(tonal.some((track) => lowest(track) <= 2), `level ${level} has no bass`);
+    assert.ok(tonal.some((track) => highest(track) >= 3), `level ${level} has no lead`);
+    assert.ok(theme.tracks.some((track) => track.voice === 'noise'), `level ${level} has no kit or weather`);
+    const half = theme.steps / 2;
+    assert.ok(tonal.some((track) =>
+      track.pattern.slice(0, half).join(' ') !== track.pattern.slice(half).join(' ')),
+    `level ${level} repeats its first half`);
+  }
+});
+
+// A detuned track is a chorus: two oscillators into one envelope. Counted from
+// the theme's own data for the steps the first scheduling window covers, so the
+// assertion moves with the arrangement instead of hard-coding a number.
+void test('a detuned track schedules a second oscillator for every note', async () => {
+  const { context, sources } = fakeAudioContext();
+  const audio = new AudioEngine({ contextFactory: () => context });
+  const theme = required(ROOM_THEMES[1], 'cell block theme');
+  assert.ok(theme.tracks.some((track) => track.detune), 'the cell block has a detuned track to count');
+  const stepDuration = 60 / theme.bpm / theme.stepsPerBeat;
+  const LOOK_AHEAD = 0.20;
+  const FIRST_STEP_AT = 0.045;
+  let expected = 0;
+  for (let step = 0; FIRST_STEP_AT + step * stepDuration < LOOK_AHEAD; step += 1) {
+    for (const track of theme.tracks) {
+      const cell = track.pattern[step];
+      if (cell == null) continue;
+      if (cell === 'K') expected += 1; // the kick is a sliding sine
+      else if (NOISE.has(cell)) continue; // buffer sources, not oscillators
+      else expected += track.detune ? 2 : 1;
+    }
+  }
+  assert.equal(audio.startRoom(1), true);
+  assert.equal(await audio.unlock(), true);
+  const oscillators = sources.filter((source) => 'frequency' in source);
+  assert.equal(oscillators.length, expected);
+  await audio.teardown();
 });
 
 void test('note conversion follows equal temperament and rejects non-notes safely', () => {

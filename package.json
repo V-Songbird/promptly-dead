@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "prebuild": "tsx tools/site-files.mts prepare",
-    "build": "tsdown src/main.ts --format esm --platform browser --out-dir dist/src --no-clean --no-config --deps.never-bundle three && tsdown tools/viewport-qa.ts --format esm --platform browser --out-dir dist/tools --no-clean --no-config && tsx tools/site-files.mts copy",
+    "build": "tsdown src/main.ts --format esm --platform browser --out-dir dist/src --no-clean --no-config --deps.never-bundle three && tsdown tools/viewport-qa.ts tools/theme-audition.ts --format esm --platform browser --out-dir dist/tools --no-clean --no-config && tsx tools/site-files.mts copy",
     "start": "npm run build && python -m http.server --directory dist",
     "test": "tsx --test \"test/**/*.test.ts\"",
     "lint": "eslint . --max-warnings 0 --report-unused-disable-directives",
