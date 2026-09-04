@@ -3,11 +3,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CAMPAIGN_LEVELS, LEVELS, findByAlias, newWorld, worstChoice } from '../src/world.js';
+import { CAMPAIGN_LEVELS, LEVELS, MAIN_LEVELS, findByAlias, newWorld, worstChoice } from '../src/world.js';
 import { run } from '../src/engine.js';
 import { interpret } from '../src/interpret.js';
 import { ANTIC_GROUP_OF, ANTIC_VERBS, GALLERY_VERDICTS, RULES_BY_LEVEL, LESSONS, anticBeat, lessonTemplate } from '../src/rules.js';
-import { nextStep } from '../src/plan.js';
+import { WING_LESSON_IDS, nextStep } from '../src/plan.js';
 import type { CampaignLevel, EngineEvent, WorldState, WorldStatus } from '../src/model.js';
 import {
   entity,
@@ -84,6 +84,23 @@ void test('catalog integrity: lessons, flaws, aliases, entity ids — all levels
       if (f.flawKind) assert.ok(['said', 'evidence', 'excess'].includes(f.flawKind), `level ${level} ${cause}`);
     }
   }
+});
+
+// The campaign's victory card says the three rooms hold every lesson but the
+// wing's three. That sentence is built from data, and this keeps the data true:
+// a lesson that moves rooms has to move here too.
+void test('the three campaign rooms teach every lesson except the three the wing holds', () => {
+  const taught = new Set<string>(['one-step-at-a-time']); // the compound-death lesson any room can give
+  for (const [level, rules] of Object.entries(RULES_BY_LEVEL)) {
+    if (!MAIN_LEVELS.some((room) => room === Number(level))) continue;
+    for (const rule of rules) if (rule.lessonId) taught.add(rule.lessonId);
+  }
+  for (const level of MAIN_LEVELS) {
+    for (const f of Object.values(LEVELS[level].fallbackFlaws ?? {})) taught.add(f.lessonId);
+  }
+  const expected = Object.keys(LESSONS).filter((id) => !WING_LESSON_IDS.includes(id)).sort();
+  assert.deepEqual([...taught].sort(), expected);
+  for (const id of WING_LESSON_IDS) assert.ok(!taught.has(id), `${id} is taught before the wing`);
 });
 
 // A death card is read once and the room restarts around it, so it may quote

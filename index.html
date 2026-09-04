@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Promptly Dead — a dungeon that reads your prompt literally</title>
-  <meta name="description" content="A five-room browser puzzle game about prompt engineering. Write a plan for a dungeon hero; a genie runs the worst reading your words still allow.">
+  <meta name="description" content="A three-room browser puzzle game about prompt engineering, with a wing of two harder rooms. Write a plan for a dungeon hero; a genie runs the worst reading your words still allow.">
   <meta name="author" content="Songbird">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#0b0806">
@@ -13,7 +13,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Promptly Dead">
   <meta property="og:title" content="Promptly Dead">
-  <meta property="og:description" content="Write a plan for a dungeon hero. A genie runs the worst reading your words still allow. Five rooms, fifteen lessons, a great many deaths.">
+  <meta property="og:description" content="Write a plan for a dungeon hero. A genie runs the worst reading your words still allow. Three rooms, a wing of two more, fifteen lessons, a great many deaths.">
   <!-- Relative, because the deploy URL is not known here. Most scrapers resolve
        it against the page; make it absolute once the game has a home. -->
   <meta property="og:image" content="assets/brand/social-card.png">
@@ -542,11 +542,13 @@
           <h2 id="v-title">Out. Into the daylight.</h2>
           <div id="v-body"></div>
           <div id="victory-actions" class="card-actions" hidden>
+            <!-- Only on the campaign's card: the wing is the two rooms past it. -->
+            <button id="wing-button" type="button" hidden>continue into the wing</button>
             <button id="copy-plan" type="button">copy your room prompts</button>
             <button id="copy-deaths" type="button">copy your deaths</button>
             <button id="all-lessons" type="button">see all lessons</button>
           </div>
-          <footer><button id="fresh-button" class="continue" type="button">fresh run</button>or any key.</footer>
+          <footer><button id="fresh-button" class="continue" type="button">fresh run</button><span id="victory-anykey">or any key.</span></footer>
         </div>
       </div>
 

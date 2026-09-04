@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   DEMO_PLAN,
   PLAN_MAX,
+  WING_LESSON_IDS,
   completionCandidates,
   completionContext,
   insertCompletion,
@@ -12,10 +13,13 @@ import {
   reconstructRoomPlan,
   sanitizePlan,
   sanitizeSnapshot,
+  victoryAfter,
+  victoryCardAtBoot,
 } from '../src/plan.js';
 import { run } from '../src/engine.js';
 import { interpret } from '../src/interpret.js';
-import { newWorld } from '../src/world.js';
+import { LESSONS } from '../src/rules.js';
+import { CAMPAIGN_LEVELS, MAIN_LEVELS, WING_LEVELS, newWorld } from '../src/world.js';
 import { entity, recordValue, required, stringList } from './helpers.js';
 
 // The opening runs this line before the player types anything, so a rules
@@ -130,10 +134,48 @@ void test('saved session state accepts only bounded counters, known lessons, and
   assert.equal(stringList(recordValue(clean.completedPlans, '2'), 'room 2 plan').length, PLAN_MAX);
   assert.deepEqual(stringList(recordValue(clean.completedPlans, '3'), 'room 3 plan'), ['win']);
   assert.deepEqual(stringList(recordValue(clean.completedPlans, '4'), 'room 4 plan'), ['complete']);
-  // A saved victory is a victory over every room there is, not over four of them.
   assert.deepEqual(stringList(recordValue(clean.completedPlans, '5'), 'room 5 plan'), ['out']);
   assert.equal(clean.pendingLevel, 2);
   assert.equal(clean.victory, true);
+});
+
+// A saved victory is the campaign cleared: the three rooms, whether or not the
+// wing past them was ever entered.
+void test('a saved victory needs the three campaign rooms archived, and nothing more', () => {
+  const saved = (rooms: readonly number[]): boolean => sanitizeSnapshot({
+    level: 3,
+    victory: true,
+    completedPlans: Object.fromEntries(rooms.map((room) => [room, ['won']])),
+  }).victory;
+  assert.equal(saved([1, 2, 3]), true);
+  assert.equal(saved([1, 2, 3, 4, 5]), true);
+  assert.equal(saved([1, 2]), false);
+  assert.equal(saved([1, 2, 4, 5]), false);
+});
+
+void test('the campaign ends after its last room and the wing after its own', () => {
+  assert.deepEqual(MAIN_LEVELS.concat(WING_LEVELS), CAMPAIGN_LEVELS);
+  assert.equal(victoryAfter(3), 'main');
+  assert.equal(victoryAfter(5), 'wing');
+  assert.equal(victoryAfter(1), null);
+  assert.equal(victoryAfter(2), null);
+  assert.equal(victoryAfter(4), null);
+  for (const id of WING_LESSON_IDS) assert.ok(LESSONS[id], `unknown wing lesson ${id}`);
+});
+
+void test('a restored session reopens only the victory card it was standing on', () => {
+  const snapshot = (level: number, rooms: readonly number[], pendingLevel: number | null = null) =>
+    sanitizeSnapshot({
+      level,
+      pendingLevel,
+      victory: true,
+      completedPlans: Object.fromEntries(rooms.map((room) => [room, ['won']])),
+    });
+  assert.equal(victoryCardAtBoot(snapshot(3, [1, 2, 3])), 'main');
+  assert.equal(victoryCardAtBoot(snapshot(3, [1, 2, 3], 4)), null, 'the wing door is already open');
+  assert.equal(victoryCardAtBoot(snapshot(4, [1, 2, 3])), null, 'playing the gallery');
+  assert.equal(victoryCardAtBoot(snapshot(5, [1, 2, 3, 4, 5])), 'wing');
+  assert.equal(victoryCardAtBoot(snapshot(5, [1, 2, 3])), null, 'a warp into the garden is not a wing clear');
 });
 
 void test('saved plan belongs to exactly the declared current room', () => {

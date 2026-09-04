@@ -2,7 +2,7 @@
 
 import { run } from './engine.js';
 import { interpret } from './interpret.js';
-import { CAMPAIGN_LEVELS, levelData, newWorld } from './world.js';
+import { CAMPAIGN_LEVELS, MAIN_LEVELS, levelData, newWorld } from './world.js';
 import type {
   CampaignLevel,
   EngineEvent,
@@ -95,6 +95,35 @@ export const SYSTEM_LINE = 'You are a professional dungeon hero. Do this room’
  * lesson is the opening's thesis, that a goal is not a plan.
  */
 export const DEMO_PLAN: readonly string[] = Object.freeze(['free Pip']);
+
+export type VictoryKind = 'main' | 'wing';
+
+/** The victory a cleared room ends: the campaign after its last room, the wing after its, or none. */
+export function victoryAfter(level: CampaignLevel): VictoryKind | null {
+  if (level === MAIN_LEVELS.at(-1)) return 'main';
+  if (level === CAMPAIGN_LEVELS.at(-1)) return 'wing';
+  return null;
+}
+
+/**
+ * The victory card a restored session should reopen, if it was standing on one.
+ * A saved `victory` means the campaign is cleared and stays true all through
+ * the wing, so the card comes back only on the room it belongs to, and only
+ * when no next room is pending behind an interstitial.
+ */
+export function victoryCardAtBoot(snapshot: SessionSnapshot): VictoryKind | null {
+  if (!snapshot.victory || snapshot.pendingLevel) return null;
+  const archived = (rooms: readonly CampaignLevel[]): boolean =>
+    rooms.every((room) => snapshot.completedPlans[room].length > 0);
+  if (snapshot.level === CAMPAIGN_LEVELS.at(-1) && archived(CAMPAIGN_LEVELS)) return 'wing';
+  if (snapshot.level === MAIN_LEVELS.at(-1) && archived(MAIN_LEVELS)) return 'main';
+  return null;
+}
+
+/** The lessons only the wing teaches. The campaign's victory card names them. */
+export const WING_LESSON_IDS: readonly string[] = Object.freeze([
+  'show-pattern', 'curate-precedents', 'brief-the-blind',
+]);
 export const REFERENCE_PLANS: Readonly<Record<CampaignLevel, readonly string[]>> = Object.freeze({
   1: Object.freeze([
     'take the sword',
@@ -384,7 +413,8 @@ export function sanitizeSnapshot(
     plan,
     completedPlans,
     pendingLevel,
-    victory: raw.victory === true && [...VALID_LEVELS].every((room) => completedPlans[room].length > 0),
+    // A saved victory is the campaign cleared: the three rooms, not the wing.
+    victory: raw.victory === true && MAIN_LEVELS.every((room) => completedPlans[room].length > 0),
     worstAnnounced: raw.worstAnnounced === true,
     anticAnnounced: raw.anticAnnounced === true,
   };

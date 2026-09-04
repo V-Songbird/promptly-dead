@@ -849,6 +849,16 @@ export const LEVELS: Record<CampaignLevel, LevelConfig> = {
  */
 export const CAMPAIGN_LEVELS: CampaignLevel[] = [1, 2, 3, 4, 5];
 
+/**
+ * The campaign a newcomer plays, and the wing past it. The first three rooms
+ * teach prompt hygiene with things you can pick up; the last two teach the
+ * idioms of an agent harness and are optional. CAMPAIGN_LEVELS stays the whole
+ * set on purpose: every level-keyed table, sweep, save whitelist and the warp
+ * read it, and a room missing from it looks like a room that works.
+ */
+export const MAIN_LEVELS: CampaignLevel[] = [1, 2, 3];
+export const WING_LEVELS: CampaignLevel[] = [4, 5];
+
 /** The per-level config pack for a world. */
 export function levelData(world: Pick<WorldState, 'level'>): LevelConfig {
   return isCampaignLevel(world.level) ? LEVELS[world.level] : LEVELS[1];

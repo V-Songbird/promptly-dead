@@ -1608,13 +1608,15 @@ design history; where they conflict with this section, this section wins.
 
 ### 12.1 Campaign and plan lifecycle
 
-- The playable campaign has five rooms: Cell Block, Vault of the Helpful Dead,
-  The Stacks, the Gallery of Precedents, and the Long Garden. Every newly
-  entered room receives a blank plan; all five successful room prompts are
-  archived for the final recap. `CAMPAIGN_LEVELS` in `world.ts` is the single
-  source of that count — the warp, the victory recap, the copy-your-prompts
-  export, the saved-session allow-list and the test sweeps all derive from it,
-  so a sixth room cannot leave a stale four behind in another file.
+- The campaign has three rooms: Cell Block, Vault of the Helpful Dead and The
+  Stacks. Past its victory card is the wing, two harder optional rooms: the
+  Gallery of Precedents and the Long Garden (section 15.5, 2026-09-04). Every
+  newly entered room receives a blank plan; every successful room prompt is
+  archived for the recap. `CAMPAIGN_LEVELS` in `world.ts` is still the whole
+  set of five — the warp, the copy-your-prompts export, the saved-session
+  allow-list and the test sweeps all derive from it, so a room cannot leave a
+  stale count behind in another file — and `MAIN_LEVELS` / `WING_LEVELS` beside
+  it say which rooms are the campaign and which the wing.
 - A prompt is one room-scoped plan of at most ten ordered steps. It is not a
   campaign-wide allowance: every newly entered room receives a blank plan.
 - On room completion, the exact winning plan is archived for the final recap.

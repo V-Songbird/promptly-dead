@@ -1,6 +1,6 @@
 // main.ts — room-scoped plan/session orchestration and the retry loop.
 
-import { CAMPAIGN_LEVELS, newWorld, ROOM_GOALS } from './world.js';
+import { CAMPAIGN_LEVELS, MAIN_LEVELS, newWorld, ROOM_GOALS } from './world.js';
 import { interpret } from './interpret.js';
 import { run } from './engine.js';
 import { render as renderScene, sceneSettled, stageCaption } from './render.js';
@@ -11,6 +11,7 @@ import {
   PLAN_MAX,
   REFERENCE_PLANS,
   SYSTEM_LINE,
+  WING_LESSON_IDS,
   completionCandidates,
   completionContext,
   insertCompletion,
@@ -19,6 +20,8 @@ import {
   planWordCount,
   reconstructRoomPlan,
   sanitizeSnapshot,
+  victoryAfter,
+  victoryCardAtBoot,
 } from './plan.js';
 import type {
   CampaignLevel,
@@ -33,6 +36,7 @@ import type {
   CompletionContext,
   PlanStep,
   SavedLedgerEntry,
+  VictoryKind,
 } from './plan.js';
 
 type AwaitingKey = 'title' | 'death' | 'interstitial' | 'victory';
@@ -165,6 +169,9 @@ let demoRun = false;
 let afterTitle: (() => void) | null = null;
 let pendingLevel: CampaignLevel | null = null;
 let campaignComplete = restored.victory;
+// Which card is up: the campaign's, whose any-key goes up the stairs into the
+// wing, or the wing's, whose any-key is a fresh run.
+let victoryKind: VictoryKind | null = null;
 let sheetOpen = false;
 let storageReady = false;
 // A reload restores the plan but not the transcript, so the first run rebuilds
@@ -338,8 +345,9 @@ function archivedLevels(): CampaignLevel[] {
   return CAMPAIGN_LEVELS.filter((level) => session.completedPlans[level].length > 0);
 }
 
+/** The campaign is the three rooms; the wing does not gate it. */
 function campaignReady(): boolean {
-  return archivedLevels().length === CAMPAIGN_LEVELS.length;
+  return MAIN_LEVELS.every((level) => session.completedPlans[level].length > 0);
 }
 
 function serializePlan(): PlanStep[] {
@@ -714,8 +722,8 @@ function onVaultWin() {
 
 function onLibraryWin() {
   showInterstitial(
-    'The iron door opens.',
-    '(The stairs go up. This feels suspiciously like progress.)',
+    'Up the stairs.',
+    '(The wing. This feels suspiciously like extra credit.)',
     'Past the last shelf: brass frames, little status ribbons, and a curator measuring the air with a ruler.',
     'The gallery keeps examples. It keeps their mistakes too.',
     4,
@@ -776,11 +784,15 @@ function showVictoryActions(): void {
   deaths.disabled = session.deaths === 0;
 }
 
-function onVictory(): void {
+function onVictory(kind: VictoryKind = 'wing'): void {
   awaitingKey = 'victory';
+  victoryKind = kind;
   pendingLevel = null;
   campaignComplete = campaignReady();
   blurActiveElement();
+  // The campaign's card is the iron door; the wing's is the garden gate.
+  const rooms = kind === 'main' ? MAIN_LEVELS : CAMPAIGN_LEVELS;
+  $('v-title').textContent = kind === 'main' ? 'The iron door opens.' : 'Out. Into the daylight.';
   const body = $('v-body');
   body.replaceChildren();
   const p = (text: string, cls = ''): HTMLParagraphElement => {
@@ -793,8 +805,10 @@ function onVictory(): void {
 
   const cleared = archivedLevels();
   p(campaignComplete
-    ? '(Somewhere below, Pip and three ghosts all insist they contributed.)'
-    : `(Debug route complete: ${cleared.length} of ${CAMPAIGN_LEVELS.length} rooms have archived prompts.)`, 'said');
+    ? (kind === 'main'
+      ? '(The stairs go up. Somewhere below, Pip and two ghosts all insist they contributed.)'
+      : '(Somewhere below, Pip and three ghosts all insist they contributed.)')
+    : `(Debug route complete: ${cleared.length} of ${rooms.length} rooms have archived prompts.)`, 'said');
 
   if (session.deaths === 0) {
     p('No deaths. Not one. I am furious, impressed, and a little lonely.');
@@ -826,17 +840,36 @@ function onVictory(): void {
 
   p(`Deaths: ${session.deaths} · Commands: ${session.commands} · Lessons: ${session.lessons.size} of ${LESSON_COUNT}`, 'said');
   const authoredWords = planWordCount(completedPlanSteps());
-  const referenceWords = planWordCount(Object.values(REFERENCE_PLANS).flat());
-  p(`Your ${cleared.length} saved room ${cleared.length === 1 ? 'plan used' : 'plans used'} ${authoredWords} words. A full set of ${CAMPAIGN_LEVELS.length} takes about ${referenceWords}. Keep every word that adds a fact, a limit, or a check. Short is not the goal. Clear is.`, 'said');
+  const referenceWords = planWordCount(rooms.flatMap((level) => REFERENCE_PLANS[level]));
+  p(`Your ${cleared.length} saved room ${cleared.length === 1 ? 'plan used' : 'plans used'} ${authoredWords} words. A full set of ${rooms.length} takes about ${referenceWords}. Keep every word that adds a fact, a limit, or a check. Short is not the goal. Clear is.`, 'said');
+  if (kind === 'main') {
+    // Built from the data, never a literal: the count and the titles move with
+    // LESSONS and WING_LESSON_IDS, and a test keeps the split true.
+    const held = WING_LESSON_IDS.map((id) => lessonFor(id)?.title ?? '').filter(Boolean);
+    p(`The three rooms hold ${LESSON_COUNT - WING_LESSON_IDS.length} of the ${LESSON_COUNT} lessons. Two more rooms wait up the stairs, the gallery and the garden, with the other three: ${held.join(' ')} They are harder, and they are optional.`);
+  }
   p('The genie is meaner than any real assistant. Real ones work best the same way though. Say what you want and why you want it, give them what they need to know, set the limits that matter, and check the result yourself.');
   showVictoryActions();
+  $('wing-button').hidden = kind !== 'main';
+  $('victory-anykey').textContent = kind === 'main' ? 'or any key for the wing.' : 'or any key.';
   $('victory').hidden = false;
   setPlanStatus(campaignComplete
-    ? `You are out. Your ${CAMPAIGN_LEVELS.length} room prompts are ready to copy.`
+    ? (kind === 'main'
+      ? `You are out. Your ${rooms.length} room prompts are ready to copy, and the wing is open.`
+      : `You are out. Your ${rooms.length} room prompts are ready to copy.`)
     : 'Debug room clear. Only actually cleared room prompts will be copied.');
   updateActionControls();
   saveState();
-  syncModalIsolation('fresh-button');
+  syncModalIsolation(kind === 'main' ? 'wing-button' : 'fresh-button');
+}
+
+/** Off the campaign's victory card and up the stairs: the gallery, then the garden. */
+function enterWing(): void {
+  $('victory').hidden = true;
+  awaitingKey = null;
+  victoryKind = null;
+  syncModalIsolation();
+  onLibraryWin();
 }
 
 function replacePlan(steps: readonly (PlanStep | string)[] = []): void {
@@ -862,6 +895,7 @@ function freshRun(): void {
   session.completedPlans = emptyCompletedPlans();
   pendingLevel = null;
   campaignComplete = false;
+  victoryKind = null;
   awaitingKey = null;
   sheetOpen = false;
   // Every overlay, not just the victory card: this clears awaitingKey, so any
@@ -1414,11 +1448,13 @@ async function runPlan(): Promise<void> {
       if (result.levelWon) {
         archiveRoomPlan(result.executedLevel, rows, index);
         saveState();
-        if (result.executedLevel === 1) onRoomOneWin();
+        // The campaign ends after its last room and the wing after its last;
+        // between rooms, each door has its own interstitial.
+        const victory = victoryAfter(result.executedLevel);
+        if (victory) onVictory(victory);
+        else if (result.executedLevel === 1) onRoomOneWin();
         else if (result.executedLevel === 2) onVaultWin();
-        else if (result.executedLevel === 3) onLibraryWin();
         else if (result.executedLevel === 4) onGalleryWin();
-        else onVictory();
         break;
       }
       await settleScene();
@@ -1551,6 +1587,7 @@ $('deeper-button').addEventListener('click', () => {
   enterLevel(pendingLevel ?? campaignLevel(Math.min(LAST_LEVEL, world.level + 1)));
 });
 $('fresh-button').addEventListener('click', freshRun);
+$('wing-button').addEventListener('click', enterWing);
 
 function examineSceneNoun(rawNoun: unknown): void {
   const noun = typeof rawNoun === 'string' ? rawNoun.trim() : '';
@@ -1612,6 +1649,8 @@ document.addEventListener('keydown', (event) => {
   else if (awaitingKey === 'death') resetAfterDeath();
   else if (awaitingKey === 'interstitial') {
     enterLevel(pendingLevel ?? campaignLevel(Math.min(LAST_LEVEL, world.level + 1)));
+  } else if (victoryKind === 'main') {
+    enterWing();
   } else {
     freshRun();
   }
@@ -1632,6 +1671,7 @@ document.addEventListener('pointerdown', (event) => {
   else if (awaitingKey === 'interstitial') {
     enterLevel(pendingLevel ?? campaignLevel(Math.min(LAST_LEVEL, world.level + 1)));
   }
+  else if (victoryKind === 'main') enterWing();
   else freshRun();
 });
 $('title-begin').addEventListener('click', dismissTitle);
@@ -1690,10 +1730,11 @@ stats();
 render(world);
 audio.startRoom(world.level);
 updateMuteButton();
-if (restored.victory) {
+const bootCard = victoryCardAtBoot(restored);
+if (bootCard) {
   log('— victory restored —', 'divider');
-  log(INTROS[LAST_LEVEL], 'genie');
-  afterTitle = onVictory;
+  log(INTROS[campaignLevel(world.level)], 'genie');
+  afterTitle = () => { onVictory(bootCard); };
 } else if (restoredRaw) {
   log(`— restored at room ${world.level} —`, 'divider');
   log(INTROS[campaignLevel(world.level)], 'genie');

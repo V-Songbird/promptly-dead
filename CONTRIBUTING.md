@@ -1,8 +1,8 @@
 # Contributing
 
-Thanks for looking. Promptly Dead is a small, deliberate game: five rooms, a
-deterministic genie, and no framework. Changes are welcome when they keep it
-that way.
+Thanks for looking. Promptly Dead is a small, deliberate game: three rooms and
+a wing of two more, a deterministic genie, and no framework. Changes are
+welcome when they keep it that way.
 
 ## New here?
 

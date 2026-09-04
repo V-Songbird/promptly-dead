@@ -25,7 +25,8 @@ purpose. It will tell you so afterwards, kindly:
 > If your words fit two things, you did not choose. I did, and I picked the
 > worse one. I did warn you.
 
-Then you rewrite the step and go again. That is the game. Five rooms of it.
+Then you rewrite the step and go again. That is the game. Three rooms of it,
+and a wing of two more if you want them.
 
 It runs in a browser. No install, no account, no sign-up, no tutorial popup
 asking if you'd like a tour.
@@ -88,7 +89,7 @@ That is the whole contract. It is on your side. Barely.
 
 ---
 
-## The five rooms
+## The three rooms
 
 ### 1. The Cell Block
 
@@ -136,6 +137,12 @@ you can wave at the shelf and find out what that costs.
 
 **Teaches:** exact names beat descriptions, cite the smallest thing that
 answers, and call a helper by its actual name.
+
+## The wing
+
+Two more rooms past the victory card, for anyone who wants the agent-harness
+half: exact paths, riders, examples as evidence, and a scout that knows only
+what you wrote. Harder, and optional.
 
 ### 4. The Gallery of Precedents
 
@@ -208,6 +215,9 @@ wearing a fantasy costume:
 `WHICH` · `WITH WHAT` · `ROUTE` · `ORDER` · `CHECK` · `DONE` · `LIMIT` ·
 `LOOK` · `WORDS` · `THE NAME` · `SMALL` · `THE RIDER` · `EXAMPLES` ·
 `THE BRIEF` · `CHECK THEM`
+
+Twelve of them live in the three rooms. `EXAMPLES`, `CHECK THEM` and
+`THE BRIEF` live in the wing.
 
 Nothing here is a trick specific to this game. The genie fails the way a
 literal-minded assistant fails: it fills your silences, and it fills them
