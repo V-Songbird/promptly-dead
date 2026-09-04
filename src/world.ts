@@ -542,8 +542,8 @@ function entities5(): EntityMap {
 
 /**
  * One goal sentence per room, and one list of what the genie answers to. Both
- * are printed in three places each — the room look, 'help', and the log line
- * under the room intro — so both live here once. A room that teaches a new
+ * are printed in three places each — the room look, 'help', and the goal line
+ * pinned above the plan — so both live here once. A room that teaches a new
  * verb class has to say so in the same breath it refuses an unknown one.
  */
 export const ROOM_GOALS: Readonly<Record<number, string>> = {

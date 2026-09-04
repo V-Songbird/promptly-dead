@@ -87,6 +87,14 @@ function campaignLevel(value: unknown): CampaignLevel | null {
 
 export const PLAN_MAX = 10;
 export const SYSTEM_LINE = 'You are a professional dungeon hero. Do this room’s steps in order. Respect any limits they set. Stop when the goal is done, or when a step fails.';
+/**
+ * The opening demo: the goal, typed as if it were a step. A true first visit
+ * runs this line before the player has written anything, and the death it earns
+ * is not billed. It is ROOM_GOALS[1] verbatim; it is not ambiguous, so the
+ * once-only house-rule line waits for the player's own first choice; and its
+ * lesson is the opening's thesis, that a goal is not a plan.
+ */
+export const DEMO_PLAN: readonly string[] = Object.freeze(['free Pip']);
 export const REFERENCE_PLANS: Readonly<Record<CampaignLevel, readonly string[]>> = Object.freeze({
   1: Object.freeze([
     'take the sword',

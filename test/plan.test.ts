@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  DEMO_PLAN,
   PLAN_MAX,
   completionCandidates,
   completionContext,
@@ -16,6 +17,19 @@ import { run } from '../src/engine.js';
 import { interpret } from '../src/interpret.js';
 import { newWorld } from '../src/world.js';
 import { entity, recordValue, required, stringList } from './helpers.js';
+
+// The opening runs this line before the player types anything, so a rules
+// change that let it survive would break the first ten seconds in silence.
+void test('the opening demo line dies in the cell block without spending the house-rule beat', () => {
+  const world = newWorld(1);
+  const line = required(DEMO_PLAN[0], 'demo line');
+  const it = interpret(line, world);
+  assert.equal(it.ambiguous, false, 'the once-only house rule waits for the player');
+  assert.equal(it.lessonId, 'avoid-vague-verbs');
+  const result = run(world, it.actions);
+  assert.equal(result.world.status, 'dead');
+  assert.equal(result.events.at(-1)?.type, 'died');
+});
 
 void test('autocomplete detects only an @path or /rider touching the caret', () => {
   assert.deepEqual(completionContext('read @shelf/un', 14), { query: '@shelf/un', start: 5, end: 14 });

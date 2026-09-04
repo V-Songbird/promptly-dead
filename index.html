@@ -223,7 +223,15 @@
     #system-line .role {
       color: var(--genie); font: 9px/1.8 var(--ui); letter-spacing: 1px; text-transform: uppercase;
     }
-    #brief-note { margin: 0 0 6px; color: var(--faint); font-size: 12px; line-height: 1.4; }
+    /* The room's goal, pinned. It was a transcript line and scrolled away with
+       the first death; a goal the player cannot see is not a goal. */
+    #plan-goal {
+      display: flex; gap: 7px; align-items: baseline; margin: 0 0 6px;
+      color: var(--ink); font-size: 13px; line-height: 1.4;
+    }
+    #plan-goal .role {
+      flex: none; color: var(--safe); font: 9px/1.8 var(--ui); letter-spacing: 1px; text-transform: uppercase;
+    }
     #plan-status { min-height: 1.4em; margin: 0 0 6px; color: var(--dim); font-size: 12px; }
     #plan-steps { list-style: none; margin: 0 0 8px; padding: 0; counter-reset: step; }
     #plan-steps li { position: relative; display: flex; gap: 6px; margin: 4px 0; align-items: center; }
@@ -292,8 +300,6 @@
     #log li.event::before { content: 'room'; }
     #log li.lesson { color: var(--ink); }
     #log li.lesson::before { content: 'lesson'; color: var(--genie); }
-    #log li.goal { color: var(--ink); }
-    #log li.goal::before { content: 'goal'; color: var(--safe); }
     #log li.meta { color: var(--dim); font-size: 13px; }
     #log li.meta::before { content: 'note'; }
     #log li.divider {
@@ -345,6 +351,9 @@
       font-weight: 400; letter-spacing: 3px; text-shadow: var(--drop);
     }
     #deathcard h2 { color: var(--danger); }
+    #title h2 { color: var(--ink); font-size: 26px; }
+    #title h2 b { color: var(--genie); font-weight: inherit; }
+    #title p { font-size: 15px; color: var(--ink); max-width: 420px; margin: 0 auto; }
     #victory h2 { color: var(--safe); }
     .overlay p { margin: 7px 0; }
     .overlay .said { color: var(--dim); }
@@ -487,6 +496,16 @@
         <div id="scene-action-list"></div>
       </details>
 
+      <!-- Shown on every boot, never hidden here: dismissing it is the gesture
+           that unlocks audio, so the room theme starts the moment play does. -->
+      <div id="title" class="overlay" role="dialog" aria-modal="true" aria-labelledby="title-heading">
+        <div class="card panel">
+          <h2 id="title-heading">Promptly <b>Dead</b></h2>
+          <p>Write the plan. A genie runs the worst reading your words still allow.</p>
+          <footer><button id="title-begin" class="continue" type="button">begin</button>or any key.</footer>
+        </div>
+      </div>
+
       <div id="deathcard" class="overlay" role="alertdialog" aria-modal="true" aria-labelledby="death-title" hidden>
         <div class="card panel">
           <h2 id="death-title">Promptly Dead</h2>
@@ -555,7 +574,7 @@
         <li data-rooms="5"><code>pull <i>thing</i></code> — or <code>ring <i>thing</i></code>, which is not the same</li>
         <li><code>wait</code></li>
       </ul>
-      <p>Click anything in the room to examine it.</p>
+      <p>Click anything in the room to examine it. While a plan runs, any key or tap skips the waiting between steps.</p>
     </section>
 
     <aside id="side">
@@ -567,9 +586,8 @@
           <span class="role">system</span>
           <span id="system-text"></span>
         </div>
-        <!-- Says out loud what the panel has been since room 1. One line: the
-             mechanic is already built, and this only names it. -->
-        <p id="brief-note">That line and these steps are the whole brief for a hero who reads exactly: ten steps at most, replayed from the top every run, and nothing you did not write down.</p>
+        <!-- The room's one-line goal, filled by main.ts on every render. -->
+        <p id="plan-goal"><span class="role">goal</span> <span id="plan-goal-text"></span></p>
         <p id="plan-status" aria-live="polite">Write this room’s plan, then run it.</p>
         <ol id="plan-steps"></ol>
         <div id="plan-btns">

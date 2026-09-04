@@ -7,6 +7,7 @@ import { render as renderScene, sceneSettled } from './render.js';
 import { LESSONS, lessonTemplate } from './rules.js';
 import { AudioEngine } from './audio.js';
 import {
+  DEMO_PLAN,
   PLAN_MAX,
   REFERENCE_PLANS,
   SYSTEM_LINE,
@@ -34,9 +35,9 @@ import type {
   SavedLedgerEntry,
 } from './plan.js';
 
-type AwaitingKey = 'death' | 'interstitial' | 'victory';
+type AwaitingKey = 'title' | 'death' | 'interstitial' | 'victory';
 type PlanStatus = 'idle' | 'done' | 'fatal';
-type LogClass = 'genie' | 'event' | 'lesson' | 'goal' | 'meta' | 'you' | 'divider';
+type LogClass = 'genie' | 'event' | 'lesson' | 'meta' | 'you' | 'divider';
 
 interface SessionState {
   deaths: number;
@@ -155,6 +156,13 @@ let hurry = false;
 // Read through a call: a module `let` narrows to `false` after an early
 // return, and stays narrowed across the awaits where it has to be re-read.
 const hurried = (): boolean => hurry;
+// The first death is free. While this is set, the run that is playing was
+// written by the genie, not the player, and nothing it does is billed: no
+// death, no ledger row, no lesson, no attempt. Cleared when the card is dismissed.
+let demoRun = false;
+// What the title card hands over to when it goes: a restored victory card, the
+// opening demo on a true first visit, or nothing but focus.
+let afterTitle: (() => void) | null = null;
 let pendingLevel: CampaignLevel | null = null;
 let campaignComplete = restored.victory;
 let sheetOpen = false;
@@ -217,13 +225,20 @@ function syncHelpForms(level: number): void {
   $('help-room').textContent = room ? `— in the ${ROOM_NAMES[room].toLowerCase()}` : '';
 }
 
+/** The room's one-line goal, pinned above the plan so it never scrolls away. */
+function syncGoal(level: number): void {
+  $('plan-goal-text').textContent = roomGoal(level);
+}
+
 function render(worldState: WorldState): void {
   renderScene(worldState);
   syncSceneActions(worldState);
   syncHelpForms(worldState.level);
+  syncGoal(worldState.level);
 }
 
 const MODAL_FOR_STATE = {
+  title: 'title',
   death: 'deathcard',
   interstitial: 'interstitial',
   victory: 'victory',
@@ -273,7 +288,7 @@ function trapModalTab(event: KeyboardEvent, modal: HTMLElement | null): void {
 
 // Keyed by room number, not positional: an off-by-one on a positional array
 // logs the string `undefined` at the player and looks like a working room.
-const INTRO = 'I am the genie in the walls. Your hero does exactly what you type. Not one word more. Where your words leave a choice, I make it, and I choose badly on purpose. Everything you need is already in sight: two cells, two keys, one sword, and one large disagreement in the middle of the room. Say it plainly, say all of it, and Pip walks free.';
+const INTRO = 'I am the genie in the walls. Your hero does exactly what you type. Where your words leave a choice, I choose badly, on purpose.';
 const INTRO_2 = "Down we go. The vault. One way out, and several ways to stop being a problem. The warden is dead and thrilled to help. Everything you need is drawn here. So is everything you should leave alone.";
 const INTRO_3 = 'The library. Everything ever said, filed exactly once. The scrolls are far too old to carry and never leave the stacks. The door is across the room, and its ear only hears what is said to its face. Blank cards are free in the bottom drawer, and you do not have to read a thing to copy it. The catalog gives out exact names, the librarian is dead and lonely, and doors here open for words read aloud by something that can actually read.';
 const INTRO_4 = 'The gallery. Every old success is framed on these walls, including the parts nobody meant to copy. One job to finish, seven old examples to copy from, and five lines to type. Read two examples, clip the job, clip the two, then hang the answer. The reading is not a formality: a clip will not take an example you have not read. Then name the fields your answer keeps, because the Frame hangs those and nothing else. A field you leave out never happens. A field you add does. Curator Vale checks the shape of your answer, never the choice. Start with @gallery/house-rule.xml, which prints all five lines. Both ways to kill yourself in here are labelled.';
@@ -385,7 +400,7 @@ function setPlanStatus(text: string): void {
 }
 
 /** Appends one entry to the #log list and scrolls the log box (never the page).
- *  cls ∈ 'genie' | 'event' | 'lesson' | 'goal' | 'meta' | 'you' | 'divider' */
+ *  cls ∈ 'genie' | 'event' | 'lesson' | 'meta' | 'you' | 'divider' */
 function log(text: string, cls: LogClass = 'event'): void {
   const ol = $('log');
   // A player reading back through the run has scrolled up on purpose. Follow
@@ -511,7 +526,9 @@ function showDeathCard(
     lines.appendChild(el);
     return el;
   };
-  p('said').textContent = `You said: “${cmd}”`;
+  p('said').textContent = demoRun
+    ? `Your first plan, written by me: “${cmd}”. The next one is yours.`
+    : `You said: “${cmd}”`;
   p('heard').textContent = `I heard: ${it.reading}`;
   // What actually happened in the room. Without it the card explains a death
   // the player never saw, because the card covers the scene that showed it.
@@ -577,14 +594,18 @@ function onDeath(
   it: Interpretation,
   events: readonly EngineEvent[] = [],
 ): void {
-  session.deaths += 1;
-  session.ledger.push({ n: session.deaths, cmd, lessonId: it.lessonId ?? null, level: campaignLevel(world.level) });
-  if (it.lessonId) session.lessons.add(it.lessonId);
+  if (!demoRun) {
+    session.deaths += 1;
+    session.ledger.push({ n: session.deaths, cmd, lessonId: it.lessonId ?? null, level: campaignLevel(world.level) });
+    if (it.lessonId) session.lessons.add(it.lessonId);
+  }
   stats();
   showDeathCard(cmd, it, events);
   awaitingKey = 'death';
   blurActiveElement();
-  setPlanStatus('That step failed and is marked. Dismiss the card, revise that step, and resume.');
+  setPlanStatus(demoRun
+    ? 'That was my line. Dismiss the card, rewrite it, then run the plan.'
+    : 'That step failed and is marked. Dismiss the card, revise that step, and resume.');
   updateActionControls();
   saveState();
   syncModalIsolation('retry-button');
@@ -614,31 +635,37 @@ function attemptBark(attempt: number, level: number): string | null {
   return null;
 }
 
-function resetAfterDeath(typed = ''): void {
+function resetAfterDeath(): void {
   world = newWorld(world.level);
   render(world);
   $('deathcard').hidden = true;
   audio.playUi('dismiss');
   awaitingKey = null;
   syncModalIsolation();
-  session.attempt += 1;
-  log(`— attempt ${session.attempt} · room ${world.level} —`, 'divider');
-  const bark = attemptBark(session.attempt, world.level);
-  if (bark) log(bark, 'genie');
-  setPlanStatus('Steps that already ran will reconstruct silently. The run resumes at the failed step.');
+  const wasDemo = demoRun;
+  demoRun = false;
+  if (wasDemo) {
+    log(`— attempt ${session.attempt} · room ${world.level} —`, 'divider');
+    setPlanStatus('That was my line. Rewrite it, then run the plan.');
+  } else {
+    session.attempt += 1;
+    log(`— attempt ${session.attempt} · room ${world.level} —`, 'divider');
+    const bark = attemptBark(session.attempt, world.level);
+    if (bark) log(bark, 'genie');
+    setPlanStatus('Steps that already ran will reconstruct silently. The run resumes at the failed step.');
+  }
   // Re-enable the plan before reaching for the fatal row: focus() on a still
   // disabled input is silently dropped, and the retry loop is the whole point.
   updateActionControls();
-  // Caret to the end, never a selection: the card just told the player which
-  // qualifier is missing, and the retry loop is adding it to what they wrote.
-  // Selecting the row would make the next keystroke wipe the whole command.
+  // Caret to the end, never a selection, and the dismissing keystroke is eaten
+  // rather than typed: the card just said which qualifier is missing, and the
+  // fix is usually a word in the middle of what they wrote. Replacing the row
+  // with the key that closed the card used to wipe the whole command.
   const row = planRows().find((li) => li.dataset.status === 'fatal');
   focusRow(row);
-  if (typed && row) {
+  if (row) {
     const input = rowInput(row);
-    input.value = typed;
-    input.setSelectionRange(typed.length, typed.length);
-    refreshCompletions(input);
+    input.setSelectionRange(input.value.length, input.value.length);
   }
   saveState();
 }
@@ -716,7 +743,6 @@ function enterLevel(level: CampaignLevel): void {
   log(INTROS[level], 'genie');
   const callback = roomCallback(level);
   if (callback) log(callback, 'genie');
-  log(roomGoal(level), 'goal');
   render(world);
   stats();
   audio.startRoom(level, { transition: true });
@@ -840,11 +866,13 @@ function freshRun(): void {
   sheetOpen = false;
   // Every overlay, not just the victory card: this clears awaitingKey, so any
   // card left standing would be a modal nothing can dismiss.
+  $('title').hidden = true;
   $('deathcard').hidden = true;
   $('interstitial').hidden = true;
   $('victory').hidden = true;
   $('lessons-sheet').hidden = true;
   $('victory-actions').hidden = true;
+  demoRun = false;
   syncModalIsolation();
   replacePlan();
   log('— a fresh run —', 'divider');
@@ -912,7 +940,6 @@ async function runCommand(
       log(cmd, 'you');
       log('— somewhere above, a songbird —', 'divider');
       log(INTROS[level], 'genie');
-      log(roomGoal(level), 'goal');
       render(world);
       stats();
       audio.startRoom(level, { transition: true });
@@ -921,7 +948,7 @@ async function runCommand(
       return { status: world.status, executedLevel, levelWon: false, meta: true };
     }
 
-    session.commands += 1;
+    if (!demoRun) session.commands += 1;
     log(cmd, 'you');
 
     if (/^genie,?\s*just tell me\W*$/i.test(cmd)) {
@@ -995,7 +1022,7 @@ async function runCommand(
       // On death the stinger is the sound of the lesson; doubling it there
       // would land a small tone under a large one.
       if (world.status === 'playing') audio.playUi('lesson');
-      if (interpretation.lessonId) session.lessons.add(interpretation.lessonId);
+      if (interpretation.lessonId && !demoRun) session.lessons.add(interpretation.lessonId);
     }
     stats();
 
@@ -1543,7 +1570,7 @@ muteButton.addEventListener('click', () => {
 document.addEventListener('pointerdown', () => { void audio.unlock(); }, { capture: true });
 document.addEventListener('keydown', (event) => {
   void audio.unlock();
-  if (planInFlight) hurry = true;
+  if (planInFlight && !event.repeat) hurry = true;
   const modal = activeModal();
   if (sheetOpen) {
     if (event.key === 'Escape') {
@@ -1559,15 +1586,17 @@ document.addEventListener('keydown', (event) => {
     trapModalTab(event, modal);
     return;
   }
-  if (eventTargetElement(event)?.closest('button, input, textarea, select, a')
+  // Enter or Space on a focused control is that control's own click, except on
+  // the title card, where any key at all is the way in and the card's button is
+  // the only thing that can hold focus.
+  if (awaitingKey !== 'title' && eventTargetElement(event)?.closest('button, input, textarea, select, a')
       && ['Enter', ' '].includes(event.key)) return;
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key.length > 1 && !['Enter', 'Escape'].includes(event.key)) return;
   event.preventDefault();
-  if (awaitingKey === 'death') {
-    const typed = event.key.length === 1 && event.key !== ' ' ? event.key : '';
-    resetAfterDeath(typed);
-  } else if (awaitingKey === 'interstitial') {
+  if (awaitingKey === 'title') dismissTitle();
+  else if (awaitingKey === 'death') resetAfterDeath();
+  else if (awaitingKey === 'interstitial') {
     enterLevel(pendingLevel ?? campaignLevel(Math.min(LAST_LEVEL, world.level + 1)));
   } else {
     freshRun();
@@ -1584,12 +1613,51 @@ document.addEventListener('pointerdown', (event) => {
   // Dragging the transcript's scrollbar is not a dismissal.
   if (!awaitingKey || target?.closest('.card, #transcript')) return;
   event.preventDefault();
-  if (awaitingKey === 'death') resetAfterDeath();
+  if (awaitingKey === 'title') dismissTitle();
+  else if (awaitingKey === 'death') resetAfterDeath();
   else if (awaitingKey === 'interstitial') {
     enterLevel(pendingLevel ?? campaignLevel(Math.min(LAST_LEVEL, world.level + 1)));
   }
   else freshRun();
 });
+$('title-begin').addEventListener('click', dismissTitle);
+
+// ── the opening ────────────────────────────────────────────────────────────
+
+function showTitle(): void {
+  awaitingKey = 'title';
+  blurActiveElement();
+  updateActionControls();
+  syncModalIsolation('title-begin');
+}
+
+function dismissTitle(): void {
+  if (awaitingKey !== 'title') return;
+  $('title').hidden = true;
+  awaitingKey = null;
+  syncModalIsolation();
+  updateActionControls();
+  const next = afterTitle;
+  afterTitle = null;
+  if (next) next();
+  else focusRow(firstRunnableRow() ?? planList.firstElementChild);
+}
+
+/**
+ * A true first visit opens with the obvious wrong plan already written and
+ * running: the goal, typed as if it were a step. The player watches the genie
+ * read it and the hero die, and their first act is to edit a dead line rather
+ * than write from a blank page. The premise is performed, not described.
+ */
+async function startDemo(): Promise<void> {
+  replacePlan(DEMO_PLAN);
+  demoRun = true;
+  log('Most people start like this. Watch.', 'genie');
+  audio.playUi('planStart');
+  await runPlan();
+  // If a rules change ever lets the line survive, there is nothing to waive.
+  if (awaitingKey !== 'death') demoRun = false;
+}
 
 window.addEventListener('pagehide', (event) => {
   saveState();
@@ -1611,13 +1679,10 @@ updateMuteButton();
 if (restored.victory) {
   log('— victory restored —', 'divider');
   log(INTROS[LAST_LEVEL], 'genie');
-  onVictory();
+  afterTitle = onVictory;
 } else if (restoredRaw) {
   log(`— restored at room ${world.level} —`, 'divider');
   log(INTROS[campaignLevel(world.level)], 'genie');
-  // The goal rides with the intro on every entry path. A restored session used
-  // to open on a room whose one-line objective had scrolled away with the tab.
-  log(roomGoal(world.level), 'goal');
   if (restored.pendingLevel) {
     setPlanStatus('The prior room prompt is archived. Write a fresh plan for this room.');
   } else {
@@ -1628,8 +1693,7 @@ if (restored.victory) {
   }
 } else {
   log(INTRO, 'genie');
-  log(roomGoal(1), 'goal');
   setPlanStatus('Write this room’s plan, then run it.');
+  afterTitle = () => { void startDemo(); };
 }
-updateActionControls();
-if (!activeModal()) focusRow(firstRunnableRow() ?? planList.firstElementChild);
+showTitle();
