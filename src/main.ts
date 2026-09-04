@@ -3,7 +3,7 @@
 import { CAMPAIGN_LEVELS, newWorld, ROOM_GOALS } from './world.js';
 import { interpret } from './interpret.js';
 import { run } from './engine.js';
-import { render as renderScene, sceneSettled } from './render.js';
+import { render as renderScene, sceneSettled, stageCaption } from './render.js';
 import { LESSONS, lessonTemplate } from './rules.js';
 import { AudioEngine } from './audio.js';
 import {
@@ -877,6 +877,7 @@ function freshRun(): void {
   replacePlan();
   log('— a fresh run —', 'divider');
   render(world);
+  stageCaption(null);
   stats();
   audio.startRoom(1, { transition: true });
   setPlanStatus('Write this room’s plan, then run it.');
@@ -941,6 +942,7 @@ async function runCommand(
       log('— somewhere above, a songbird —', 'divider');
       log(INTROS[level], 'genie');
       render(world);
+      stageCaption(null);
       stats();
       audio.startRoom(level, { transition: true });
       setPlanStatus('The songbird changed rooms. This room gets a fresh plan.');
@@ -978,6 +980,10 @@ async function runCommand(
       log("House rule, said once: where your words leave a choice, I take the worst one they still allow. It's in my contract.", 'meta');
     }
     log(interpretation.reading, 'genie');
+    // The reading lands on the stage too, over the hero, so the joke happens in
+    // the picture and not only in the panel beside it. Scene clicks stay quiet:
+    // the hero did nothing, so there is nothing over its head to say.
+    if (fromPlan) stageCaption(interpretation.reading, 'heard');
     if (interpretation.antic && !session.anticAnnounced) {
       session.anticAnnounced = true;
       log('House rule, said once: I will humor anything you like, but only deeds move this room. That was not a deed.', 'meta');
@@ -1029,8 +1035,15 @@ async function runCommand(
     const status = world.status;
     const levelWon = status === 'won';
     if (status === 'dead') {
+      const died = result.events.find((event) => event.type === 'died');
       if (!prefersReducedMotion.matches && !hurry && sceneOnScreen() && pageIsVisible()) {
-        await beat(550);
+        // The reading rides the walk. The death line lands where the hero fell
+        // and gets a beat of its own before the card covers the room.
+        await settleScene(1400);
+        if (died?.text) stageCaption(died.text, 'death');
+        await beat(900);
+      } else if (died?.text) {
+        stageCaption(died.text, 'death');
       }
       onDeath(cmd, interpretation, result.events);
     } else if (!levelWon) {
@@ -1175,6 +1188,7 @@ function resetPlanExecutionFrom(startIndex: number, orderChanged = false): void 
   session.completedPlans[campaignLevel(world.level)] = [];
   world = newWorld(world.level);
   render(world);
+  stageCaption(null);
   audio.startRoom(world.level, { transition: true });
   log(orderChanged
     ? '— plan order changed; later proof reset —'

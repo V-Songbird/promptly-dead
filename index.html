@@ -144,7 +144,7 @@
        the canvas and under #labels, so the room gets the tube and the text
        stays crisp. */
     #crt {
-      pointer-events: none; opacity: 0.55;
+      pointer-events: none; opacity: 0.25;
       background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.32) 0 1px, transparent 1px 3px);
     }
     #crt::after {
@@ -162,6 +162,15 @@
     }
     #labels > span.strong { color: var(--ink); }
     #labels > span.hover { color: #fff; text-shadow: 0 0 6px var(--genie); }
+    /* The genie's line, over the hero's head. Speech, not a label: the prose
+       face, and it says what was heard rather than what a thing is called. */
+    #caption {
+      position: absolute; margin: 0; transform: translate(-50%, 0); max-width: 46%;
+      padding: 5px 8px; border: 1px solid var(--line); background: rgba(10, 6, 4, 0.88);
+      box-shadow: var(--bevel); font: italic 12px/1.35 var(--prose); color: var(--genie);
+      pointer-events: none; white-space: normal; text-align: left;
+    }
+    #caption[data-kind="death"] { color: var(--ink); font-style: normal; border-color: var(--danger); }
     [hidden] { display: none; }
 
     /* Narrow-viewport labels. Fifteen wrapped Gallery plaques cannot share a
@@ -434,6 +443,7 @@
       .overlay .card { max-height: 88vh; overflow-y: auto; }
     }
     @media (max-width: 600px) {
+      #caption { font-size: 11px; max-width: 60%; }
       #game {
         padding-top: max(6px, env(safe-area-inset-top));
         padding-right: max(7px, env(safe-area-inset-right));

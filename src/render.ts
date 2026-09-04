@@ -371,13 +371,18 @@ const SPOT_XY: Partial<Record<CampaignLevel, Record<string, Point2>>> = {
   },
 };
 
+// Closer than the first pass by a sixth in the small rooms: at 640x360 the
+// characters were twenty pixels tall and the room read as a dim box under its
+// labels. A label clamped to the frame edge is the sign a prop has left the
+// picture, and that is the check every camera move is held to.
 const CAM: Record<CampaignLevel, { pos: THREE.Vector3; look: THREE.Vector3 }> = {
-  1: { pos: new THREE.Vector3(0, 8.6, 9.8), look: new THREE.Vector3(0, 0.1, -0.8) },
-  2: { pos: new THREE.Vector3(0.2, 8.6, 9.8), look: new THREE.Vector3(0.2, 0.1, -0.7) },
-  3: { pos: new THREE.Vector3(-0.3, 8.6, 9.8), look: new THREE.Vector3(-0.3, 0.1, -0.7) },
-  4: { pos: new THREE.Vector3(0, 8.9, 10.5), look: new THREE.Vector3(0, 0.55, -0.9) },
+  1: { pos: new THREE.Vector3(0, 7.3, 8.2), look: new THREE.Vector3(0, 0.15, -0.6) },
+  2: { pos: new THREE.Vector3(0.2, 7.3, 8.2), look: new THREE.Vector3(0.2, 0.15, -0.5) },
+  3: { pos: new THREE.Vector3(-0.3, 7.3, 8.2), look: new THREE.Vector3(-0.3, 0.15, -0.5) },
+  4: { pos: new THREE.Vector3(0, 7.7, 9.1), look: new THREE.Vector3(0, 0.55, -0.8) },
   // Higher and further back than any other room: the garden is half again as
-  // deep as the rest, and the far end is where the answer is.
+  // deep as the rest, and the far end is where the answer is. Left where three
+  // owner passes measured it: any closer and the south gate's label clamps.
   5: { pos: new THREE.Vector3(0, 10.2, 11.4), look: new THREE.Vector3(0, 0.35, -2.4) },
 };
 
@@ -424,6 +429,12 @@ let prevRegOpen = false;
 let confetti: ConfettiState | null = null;
 let previousVisual: VisualSnapshot | null = null;
 let vignette: HTMLDivElement;
+// The genie's caption: one line of speech over the hero's head. DOM like the
+// labels, never drawn into the canvas, so the pixelation costs it nothing.
+let captionEl: HTMLParagraphElement | null = null;
+let captionAnchor: THREE.Object3D | null = null;
+let captionText = '';
+let captionUntil = Infinity;
 let screenPulse: ScreenPulse | null = null;
 let cameraShake: CameraShake | null = null;
 let reducedMotion = false;
@@ -648,11 +659,11 @@ function torch(parent: THREE.Object3D, x: number, y: number, z: number): THREE.G
   cyl(g, 0.035, 0.05, 0.36, 0x3c2b1c, 0, -0.18, 0);
   const flame = add(g, new THREE.ConeGeometry(0.1, 0.26, 6),
     new THREE.MeshBasicMaterial({ color: 0xe8973f }), 0, 0.13, 0);
-  const light = new THREE.PointLight(0xd98a44, 11, 8, 2);
+  const light = new THREE.PointLight(0xd98a44, 13, 8, 2);
   light.position.set(0, 0.3, 0);
   g.add(light);
   parent.add(g);
-  A.flames.push({ flame, light, base: 11, phase: Math.random() * 9 });
+  A.flames.push({ flame, light, base: 13, phase: Math.random() * 9 });
   return g;
 }
 
@@ -960,6 +971,54 @@ function buildHero(): void {
   // replaceable presentation fallback.
   hero = { g, body, sword, fallback: body };
   scene.add(g);
+}
+
+function buildCaption(): void {
+  captionEl = document.createElement('p');
+  captionEl.id = 'caption';
+  captionEl.hidden = true;
+  $('labels').appendChild(captionEl);
+  captionAnchor = new THREE.Object3D();
+  captionAnchor.position.set(0, 1.15, 0);
+  hero.g.add(captionAnchor);
+}
+
+/**
+ * Put the genie's words on the stage, over the hero. A reading fades after a
+ * few seconds scaled to its length; a death line stays until the room resets.
+ * Null takes the caption down. Speech, not a label: it says what was heard,
+ * never what a thing is called, so the name-only label rule does not reach it.
+ * #labels is aria-hidden, so the transcript stays the accessible record.
+ */
+export function stageCaption(text: string | null, kind: 'heard' | 'death' = 'heard'): void {
+  if (!captionEl) return;
+  captionText = text ?? '';
+  captionEl.dataset.kind = kind;
+  captionEl.hidden = !captionText;
+  if (!captionText) return;
+  const words = captionText.split(/\s+/).length;
+  captionUntil = kind === 'death'
+    ? Infinity
+    : performance.now() / 1000 + Math.min(9, Math.max(3.5, words * 0.4));
+}
+
+function updateCaption(t: number): void {
+  if (!captionEl || !captionAnchor || captionEl.hidden) return;
+  if (t > captionUntil) { captionEl.hidden = true; return; }
+  const boxEl = $('labels');
+  const W = boxEl.clientWidth, H = boxEl.clientHeight;
+  captionAnchor.getWorldPosition(V).project(camera);
+  // Under the pin threshold the labels are numbers; the caption keeps only its
+  // first sentence so it does not bury the room it is talking about.
+  const shown = pinnedLabels
+    ? (/^.*?[.!?](?=\s|$)/.exec(captionText)?.[0] ?? captionText)
+    : captionText;
+  if (captionEl.textContent !== shown) captionEl.textContent = shown;
+  const w = captionEl.offsetWidth, h = captionEl.offsetHeight;
+  const px = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, (V.x * 0.5 + 0.5) * W));
+  const py = Math.max(4, Math.min(H - h - 4, (-V.y * 0.5 + 0.5) * H - h - 6));
+  captionEl.style.left = `${px}px`;
+  captionEl.style.top = `${py}px`;
 }
 
 function buildPip(parent: THREE.Object3D): FallbackVisual {
@@ -2562,14 +2621,18 @@ export function render(world: WorldState): void {
   cur.level = level;
   cur.dead = world.status === 'dead';
   cur.armed = world.hero.holding.includes('sword');
+  // A caption belongs to the room and the run it was said in. A new room, or a
+  // reset out of death, takes it down; the transcript still has the words.
+  if (previousVisual && (previousVisual.level !== world.level
+    || (previousVisual.status === 'dead' && world.status === 'playing'))) stageCaption(null);
   for (const [n, grp] of Object.entries(L)) grp.visible = Number(n) === world.level;
   canvas.setAttribute('aria-label', ARIA[level]);
 
   const FOGS: Record<CampaignLevel, readonly [color: number, near: number, far: number]> = {
-    1: [0x14100e, 11, 30],
-    2: [0x0d0a08, 9, 24],
-    3: [0x0f0c08, 10, 27],
-    4: [0x17100f, 12, 31],
+    1: [0x1a1512, 13, 34],
+    2: [0x120e0b, 11, 28],
+    3: [0x14100b, 12, 31],
+    4: [0x1c1412, 14, 35],
     // Open air, and pushed well back: the far end is twice as far off as
     // anything else in the game and its three gates have to be legible from
     // the gatehouse or the room is not fair.
@@ -2794,13 +2857,14 @@ function init(): boolean {
   }
   camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 60);
   scene = new THREE.Scene();
-  fog = new THREE.Fog(0x14100e, 11, 30);
+  fog = new THREE.Fog(0x1a1512, 13, 34);
   scene.fog = fog;
   scene.background = fog.color;
-  scene.add(new THREE.AmbientLight(0x594a3c, 1.25));
-  scene.add(new THREE.HemisphereLight(0x4a4036, 0x191008, 0.8));
+  scene.add(new THREE.AmbientLight(0x6b5b4b, 1.75));
+  scene.add(new THREE.HemisphereLight(0x5e5246, 0x24190f, 1.2));
   raycaster = new THREE.Raycaster();
   buildHero();
+  buildCaption();
   pixelBillboards?.mountTargets({ hero });
   if (pixelBillboards) {
     window.addEventListener('pagehide', (event) => {
@@ -3213,6 +3277,7 @@ function frame(ts: number): void {
 
   updateHover();
   updateLabels();
+  updateCaption(t);
   renderer.render(scene, camera);
 }
 
