@@ -116,11 +116,14 @@ function normalize(cmd: string): string {
   let s = cmd.toLowerCase();
   s = s.replace(/[!?:"“”]+/g, ' ');
   s = s.replace(/\.(?![a-z0-9])/g, ' '); // sentence dots go; dots inside @paths (unlock-door.md) stay
-  s = s.replace(/\b(?:please|kindly|would you|could you|can you|will you|i want you to|i'd like you to|i would like you to|go ahead and|go and|just|now|i want to|i'd like to|i would like to|i wish to|let's|lets|let me|we should|you should|try to|attempt to)\b/g, ' ');
+  s = s.replace(/\b(?:please|kindly|would you|could you|can you|will you|i want you to|i'd like you to|i would like you to|go ahead and|go and|just|now|i want to|i'd like to|i would like to|i wish to|let's|lets|let me|we should|you should|try to|attempt to|make sure to|be sure to|remember to|proceed to)\b/g, ' ');
   // 'talk with the warden' names who you are addressing. Everywhere else `with`
   // introduces an instrument, so leaving this alone read the warden as a tool
   // and left the command with no one to talk to.
   s = s.replace(/\b(talk|speak|chat|converse|gossip)\s+with\b/g, '$1 to');
+  s = s.replace(/\bsquared\b/g, 'square');
+  s = s.replace(/\brounded\b/g, 'round');
+  s = s.replace(/\b(square|round)-topped\b/g, '$1 topped');
   return s.replace(/\s+/g, ' ').trim();
 }
 
@@ -241,7 +244,7 @@ function extractSlots(text: string, world: WorldState, cls: VerbClass | null = n
   }
 
   // Locative: "from/off the board" pins referents to what actually sits there.
-  const loc = t.match(/\b(?:from|off) the ([a-z][a-z ]*?)(?= with | using |,|$)/);
+  const loc = t.match(/\b(?:from|off) (?:the |a |an )?([a-z][a-z ]*?)(?= with | using |,|$)/);
   const locative = loc?.[1];
   if (loc && locative !== undefined && !/\bhere\b/.test(locative)) { slots.locative = locative.trim(); t = t.replace(loc[0], ' '); }
 
@@ -252,8 +255,12 @@ function extractSlots(text: string, world: WorldState, cls: VerbClass | null = n
   if (wi >= 0) {
     const phrase = t.slice(wi).replace(/^ (?:with|using) /, '').trim().replace(/^(?:the|my|a|his|your) /, '');
     if (phrase && !/ in (?:it|there)\b| inside\b/.test(phrase)) {
-      slots.instrument = phrase;
-      t = t.slice(0, wi) + ' ';
+      if (cls === 'take' && /^(?:left |right |bare |own |two )*hands?$/.test(phrase)) {
+        t = t.slice(0, wi) + ' ';
+      } else {
+        slots.instrument = phrase;
+        t = t.slice(0, wi) + ' ';
+      }
     }
   }
 
@@ -404,7 +411,7 @@ type GalleryIssue =
   | { kind: 'relevance' | 'policy' | 'disputed'; ids: string[] }
   | { kind: 'fields'; ids: string[]; available: GalleryField[] }
   | { kind: 'unknown-field'; ids: string[]; available: GalleryField[]; invented: string[] }
-  | { kind: 'accepted' | 'contradiction' | 'leak' | 'unbounded' | 'formless'; ids: string[]; available: GalleryField[] };
+  | { kind: 'accepted' | 'contradiction' | 'overfit' | 'leak' | 'unbounded' | 'formless'; ids: string[]; available: GalleryField[] };
 
 type GalleryIssueKind = GalleryIssue['kind'];
 
@@ -463,7 +470,7 @@ function gallerySubmissionIssue(
   if (invented.length) return { kind: 'unknown-field', ids, available, invented };
   const request = commission[1].request;
   if (!isGalleryRequest(request)) return { kind: 'exactness', ids };
-  const { outcome } = judgeGalleryAnswer(catalog.answer, declared.fields, request);
+  const { outcome } = judgeGalleryAnswer(catalog.answer, declared.fields, request, catalog.overfit === true);
   return { kind: outcome, ids, available };
 }
 
@@ -486,6 +493,7 @@ function gallerySubmissionReading(issue: GalleryIssue): string {
     fields: `Vale holds the empty field clips up. The Frame hangs the fields you name and no others, so name them. These two examples show ${listed}.`,
     'unknown-field': `Vale will not clip a field your examples never show. Between them they show ${listed}.`,
     contradiction: 'Your two examples say opposite things. Naming the field does not settle which value it holds. I take the worse one, and it reaches the loose latch.',
+    overfit: 'Your two examples agree on every word. Two that agree that well teach me the words, not the shape, so I hang their words under your latch. Their words never mention pulling.',
     leak: 'You asked for that extra field, so I hang it. Subject, limit, and then one more line telling the room what to do afterwards.',
     unbounded: 'A subject and no limit. I hang exactly that, and a latch with no rule on it is an invitation.',
     formless: 'A limit with nothing to limit. The Frame reads it, admires it, and stays shut.',
@@ -501,6 +509,7 @@ const GALLERY_LESSONS: Partial<Record<GalleryIssueKind, string>> = {
   'unknown-field': 'show-pattern', formless: 'show-pattern',
   'no-job': 'show-pattern', 'clip-nothing': 'show-pattern', 'clip-wrong-slot': 'show-pattern',
   review: 'curate-precedents', contradiction: 'curate-precedents', relevance: 'curate-precedents',
+  overfit: 'show-pattern',
   policy: 'curate-precedents', disputed: 'curate-precedents',
   leak: 'every-word-a-handle', unbounded: 'say-what-not-to-do',
   exactness: 'point-dont-describe',
@@ -517,6 +526,7 @@ const GALLERY_FLAWS: Partial<Record<GalleryIssueKind, string>> = {
   fields: "'keeping subject and boundary' — the Frame hangs the fields you name and no others",
   'unknown-field': 'fields your two examples actually show',
   contradiction: 'examples that agree — these two say opposite things',
+  overfit: 'examples that differ in everything but the shape — these two agree on every word',
   leak: "'after' — a field this job never asked for, and I pull every handle you hand me",
   unbounded: "'boundary' — the limit is the half of the answer that keeps you alive",
   formless: "'subject' — an answer has to be about something",

@@ -473,6 +473,7 @@ const gallery = () => newWorld(4);
 const CROWN = '@examples/crown.xml';
 const FRESCO = '@examples/fresco.xml';
 const COUNTERFEIT = '@examples/crown-copy.xml';
+const SEAL = '@examples/seal.xml';
 const NIGHT_WATCH = '@examples/night-watch.xml';
 const ODE = '@examples/ode.xml';
 const VISITOR = '@examples/visitor-note.xml';
@@ -647,6 +648,17 @@ void test('gallery arity, duplicate, unknown, and unreviewed failures are safe a
     assert.equal(entity(world, 'red-cord').pulled, false);
     assert.ok(blockedIn(events));
   }
+});
+
+void test('gallery overfit is authored physics: two matching answers pull only the latch', () => {
+  const { world, events } = galleryVerdict(reviewedGallery(CROWN, SEAL), [CROWN, SEAL]);
+  assert.equal(world.status, 'dead');
+  assert.equal(world.verdict, 'overfit');
+  assert.equal(entity(world, 'exit-latch').pulled, true);
+  assert.equal(entity(world, 'red-cord').pulled, false);
+  assert.equal(events.findLast((event) => event.type === 'died')?.cause, 'overfit');
+  const sound = galleryVerdict(reviewedGallery(FRESCO, SEAL), [FRESCO, SEAL]);
+  assert.equal(sound.world.status, 'won');
 });
 
 void test('gallery contradiction is authored L14 physics: disputed crown pulls only the latch', () => {

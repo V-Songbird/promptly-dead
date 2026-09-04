@@ -36,7 +36,7 @@ type GhostId = 'vale' | 'warden' | 'wick';
 type MechanismId = 'exit-latch' | 'red-cord';
 type OccupantId = 'pip' | 'skeleton';
 type RecordId = 'commission' | 'gallery-index' | 'house-rule'
-  | 'precedent-counterfeit' | 'precedent-crown' | 'precedent-fresco'
+  | 'precedent-counterfeit' | 'precedent-crown' | 'precedent-fresco' | 'precedent-seal'
   | 'precedent-night-watch' | 'precedent-ode' | 'precedent-visitor-note';
 type ScoutId = 'scout-1' | 'scout-2' | 'scout-3';
 type SceneryId = 'bell-post' | 'board' | 'bridge' | 'catalog' | 'gate-rope'
@@ -81,6 +81,7 @@ const EXPECTED_KIND: Readonly<Record<string, EntityKind>> = {
   'precedent-counterfeit': 'record',
   'precedent-crown': 'record',
   'precedent-fresco': 'record',
+  'precedent-seal': 'record',
   'precedent-night-watch': 'record',
   'precedent-ode': 'record',
   'precedent-visitor-note': 'record',

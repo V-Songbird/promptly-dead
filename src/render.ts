@@ -77,6 +77,7 @@ interface AnimatedRefs {
   ghosts: GhostRef[];
   archers: ArcherRef[];
   pipArm?: THREE.Object3D;
+  skeletonHead?: THREE.Object3D;
   chestLid?: THREE.Object3D;
   gnollBody?: THREE.Object3D;
 }
@@ -115,6 +116,7 @@ interface CameraShake {
   amount: number;
   life: number;
   t: number;
+  angle?: number;
 }
 
 interface HeroVisual {
@@ -186,7 +188,7 @@ type ScrollVisualId =
   | 'scroll-silence' | 'scroll-light' | 'scroll-unlock'
   | 'scroll-fire' | 'scroll-hymn' | 'scroll-readme';
 type PrecedentId =
-  | 'precedent-crown' | 'precedent-fresco' | 'precedent-counterfeit'
+  | 'precedent-crown' | 'precedent-fresco' | 'precedent-seal' | 'precedent-counterfeit'
   | 'precedent-night-watch' | 'precedent-ode' | 'precedent-visitor-note';
 type GalleryPlaqueId = 'commission' | 'house-rule' | 'gallery-index';
 type ScoutId = 'scout-1' | 'scout-2' | 'scout-3';
@@ -747,6 +749,7 @@ function clearFx() {
     for (const material of fx.materials) material.dispose();
   }
   cameraShake = null;
+  hitstopRemaining = 0;
 }
 
 interface BurstOptions {
@@ -885,9 +888,20 @@ function pulseScreen(kind: PulseKind): void {
   };
 }
 
-function shakeCamera(amount = 0.12, life = 0.18): void {
+let hitstopRemaining = 0;
+
+/**
+ * Triggers a sticky-friction micro-freeze (hitstop) on impact frames (Tim Rogers / Scott Rogers).
+ * Pauses character/tween advancement for 30–60ms while camera shake and particles continue.
+ */
+export function triggerHitstop(seconds = 0.045): void {
   if (reducedMotion) return;
-  cameraShake = { amount, life, t: 0 };
+  hitstopRemaining = Math.max(hitstopRemaining, seconds);
+}
+
+function shakeCamera(amount = 0.12, life = 0.18, angle = 0): void {
+  if (reducedMotion) return;
+  cameraShake = { amount, life, t: 0, angle };
 }
 
 function updateEffects(dt: number): void {
@@ -975,9 +989,13 @@ function buildReginald(parent: THREE.Object3D): FallbackVisual {
   cyl(fallback, 0.05, 0.05, 0.36, bone, 0, 0.3, 0);
   box(fallback, 0.24, 0.035, 0.09, bone, 0, 0.38, 0);
   box(fallback, 0.2, 0.035, 0.09, bone, 0, 0.3, 0);
-  sph(fallback, 0.13, bone, 0, 0.58, 0);
-  cone(fallback, 0.09, 0.24, 0xc74a76, 0, 0.78, 0);
-  sph(fallback, 0.04, 0xe8d75a, 0, 0.91, 0);
+  const head = new THREE.Group();
+  head.position.set(0, 0.58, 0);
+  sph(head, 0.13, bone, 0, 0, 0);
+  cone(head, 0.09, 0.24, 0xc74a76, 0, 0.20, 0);
+  sph(head, 0.04, 0xe8d75a, 0, 0.33, 0);
+  fallback.add(head);
+  A.skeletonHead = head;
   cyl(fallback, 0.035, 0.035, 0.26, bone, -0.07, 0.08, 0);
   cyl(fallback, 0.035, 0.035, 0.26, bone, 0.07, 0.08, 0);
   parent.add(g);
@@ -1771,8 +1789,9 @@ function buildLevel4() {
     // deliberately different vertical lanes so their wrapped exact paths do
     // not collapse into a single east-wall paragraph at narrow widths.
     const labelLayout: Record<PrecedentId, Point2> = {
-      'precedent-crown': [-1.4, 0.55],
-      'precedent-fresco': [1.4, 0.55],
+      'precedent-crown': [-1.25, 0.55],
+      'precedent-seal': [0, 0.95],
+      'precedent-fresco': [1.25, 0.55],
       'precedent-counterfeit': [-1.75, 0.82],
       'precedent-night-watch': [0.85, 0.82],
       'precedent-ode': [-1.75, 0.12],
@@ -1789,11 +1808,12 @@ function buildLevel4() {
     pickable(card, path, 4, cardLabel);
   }
 
-  // The lit pair: distinct, separated, and hung where the light falls on them.
-  box(g, 4.55, 1.72, 0.18, 0x302720, -5.25, 1.25, -4.27);
-  box(g, 4.7, 0.09, 0.22, 0xd3a743, -5.25, 2.15, -4.12);
-  precedentCard('precedent-crown', '@examples/crown.xml', -6.28, 1.22, -4.1, 0x66845f, true);
-  precedentCard('precedent-fresco', '@examples/fresco.xml', -4.18, 1.22, -4.1, 0x66845f, true);
+  // The lit three: distinct, separated, and hung where the light falls on them.
+  box(g, 5.6, 1.72, 0.18, 0x302720, -5.25, 1.25, -4.27);
+  box(g, 5.75, 0.09, 0.22, 0xd3a743, -5.25, 2.15, -4.12);
+  precedentCard('precedent-crown', '@examples/crown.xml', -6.95, 1.22, -4.1, 0x66845f, true);
+  precedentCard('precedent-seal', '@examples/seal.xml', -5.25, 1.22, -4.1, 0x66845f, true);
+  precedentCard('precedent-fresco', '@examples/fresco.xml', -3.55, 1.22, -4.1, 0x66845f, true);
 
   // The cabinet: clear glass, so every record in it can be read from outside.
   const cabinet = new THREE.Group();
@@ -2352,6 +2372,7 @@ const VAULT_PORTABLES = ['plank', 'golden-key', 'board-key', 'warden-key'] as co
 const PRECEDENT_IDS: readonly PrecedentId[] = [
   'precedent-crown',
   'precedent-fresco',
+  'precedent-seal',
   'precedent-counterfeit',
   'precedent-night-watch',
   'precedent-ode',
@@ -2415,21 +2436,23 @@ function playVisualDelta(before: VisualSnapshot | null, after: VisualSnapshot): 
           spawnBurst(p, [0xd49a42, 0x6a5b4c], {
             count: 5, size: 0.055, speed: 0.55, gravity: 2, life: 0.48, seed: 14,
           });
-        } else if (after.verdict === 'contradiction' || after.verdict === 'improvised') {
+        } else if (after.verdict === 'contradiction' || after.verdict === 'overfit' || after.verdict === 'improvised') {
           const p = objectCenter(visual('exit-latch').counterweight, 0.08);
           spawnBloom(p, 0xb03a2e, 0.65);
           spawnBurst(p, [0xd3a743, 0x7b7168, 0xb03a2e], {
             count: 8, size: 0.075, speed: 1.15, gravity: 3.4, life: 0.68,
             seed: after.verdict === 'improvised' ? 13 : 14,
           });
-          shakeCamera(0.12, 0.18);
+          shakeCamera(0.12, 0.18, Math.PI / 4);
+          triggerHitstop(0.04);
         } else if (after.verdict === 'leak') {
           const p = objectCenter(visual('red-cord').chandelier, 0.08);
           spawnBloom(p, 0xb5363f, 0.72);
           spawnBurst(p, [0xb5363f, 0xd3a743, 0xe8b03f], {
             count: 8, size: 0.075, speed: 1.2, gravity: 3.5, life: 0.72, seed: 15,
           });
-          shakeCamera(0.13, 0.2);
+          shakeCamera(0.13, 0.2, Math.PI / 2);
+          triggerHitstop(0.04);
         } else if (after.verdict === 'accepted' && after.status !== 'won') {
           // Normally the generic win beat owns this transition. This fallback
           // covers an authored delay between hanging the verdict and winning.
@@ -2458,7 +2481,8 @@ function playVisualDelta(before: VisualSnapshot | null, after: VisualSnapshot): 
         count: 12, size: 0.1, speed: 1.7, gravity: 3.8, life: 0.82, seed: 9,
       });
       spawnRing(p, 0xe6b45a, 1.05, 0.5);
-      shakeCamera(0.09, 0.16);
+      shakeCamera(0.09, 0.16, 0.2);
+      triggerHitstop(0.045);
     }
 
     for (const [id, en] of Object.entries(after.entities)) {
@@ -2507,7 +2531,8 @@ function playVisualDelta(before: VisualSnapshot | null, after: VisualSnapshot): 
     });
     spawnRing(p, 0xb03a2e, 0.95, 0.5);
     pulseScreen('death');
-    shakeCamera(0.16, 0.2);
+    shakeCamera(0.16, 0.22, 0.4);
+    triggerHitstop(0.055);
   }
 
   if (before.status !== 'won' && after.status === 'won') {
@@ -2672,7 +2697,7 @@ export function render(world: WorldState): void {
     hero.sword.visible = false;
     const verdict = world.verdict ?? null;
     const accepted = verdict === 'accepted';
-    const latchFailure = verdict === 'contradiction' || verdict === 'improvised' || verdict === 'unbounded';
+    const latchFailure = verdict === 'contradiction' || verdict === 'overfit' || verdict === 'improvised' || verdict === 'unbounded';
     const cordFailure = verdict === 'leak';
     const frame = visual('verdict-frame');
     const latch = visual('exit-latch');
@@ -2827,6 +2852,7 @@ function init(): boolean {
  */
 export function sceneSettled(): boolean {
   if (reducedMotion || !booted) return true;
+  if (hitstopRemaining > 0) return false;
   const now = performance.now() / 1000;
   if (now < heroAttackUntil) return false;
   const gnoll = E.gnoll;
@@ -3050,16 +3076,22 @@ function frame(ts: number): void {
   last = t;
   const k = reducedMotion ? 1 : 1 - Math.exp(-7 * dt);
 
+  const inHitstop = hitstopRemaining > 0;
+  if (inHitstop) {
+    hitstopRemaining = Math.max(0, hitstopRemaining - dt);
+  }
+  const tweenK = inHitstop ? 0 : k;
+
   for (const [obj, tg] of TW) {
     if (tg.pos) {
       const step = stepPos(tg);
-      obj.position.lerp(step, k);
+      obj.position.lerp(step, tweenK);
       if (tg.via?.length && obj.position.distanceTo(step) < 0.2) tg.via.shift();
     }
     if (tg.rot) {
-      obj.rotation.x += (tg.rot.x - obj.rotation.x) * k;
-      obj.rotation.y += (tg.rot.y - obj.rotation.y) * k;
-      obj.rotation.z += (tg.rot.z - obj.rotation.z) * k;
+      obj.rotation.x += (tg.rot.x - obj.rotation.x) * tweenK;
+      obj.rotation.y += (tg.rot.y - obj.rotation.y) * tweenK;
+      obj.rotation.z += (tg.rot.z - obj.rotation.z) * tweenK;
     }
   }
   for (const [m, o] of FADE) m.opacity += (o - m.opacity) * k;
@@ -3076,11 +3108,11 @@ function frame(ts: number): void {
     if (dist > 0.12 || ht.via?.length) {
       heroWalking = true;
       const want = Math.atan2(dx, dz);
-      hero.g.rotation.y += (want - hero.g.rotation.y) * k;
+      hero.g.rotation.y += (want - hero.g.rotation.y) * tweenK;
       hero.body.position.y = reducedMotion ? 0 : Math.abs(Math.sin(t * 14)) * 0.05;
     } else {
-      hero.g.rotation.y += (0 - hero.g.rotation.y) * k;
-      hero.body.position.y += (0 - hero.body.position.y) * k;
+      hero.g.rotation.y += (0 - hero.g.rotation.y) * tweenK;
+      hero.body.position.y += (0 - hero.body.position.y) * tweenK;
     }
   }
 
@@ -3090,15 +3122,31 @@ function frame(ts: number): void {
     E.skeleton.g.visible = t - E.skeleton.freedAt < (reducedMotion ? 0.6 : 1.9);
   }
 
-  // idle life
-  if (A.pipArm) A.pipArm.rotation.z = -0.5 + (reducedMotion ? 0 : Math.sin(t * 3.6) * 0.6);
+  // idle life & contextual reactive chorus
+  if (A.pipArm) {
+    if (cur.dead || (cur.level === 1 && E.gnoll?.aliveVisual && TW.get(hero.g)?.pos && (TW.get(hero.g)?.pos?.z ?? 0) > -1.2)) {
+      // Pip covers his eyes/mouth when danger looms or hero falls!
+      A.pipArm.rotation.z += (-1.55 - A.pipArm.rotation.z) * k;
+    } else {
+      A.pipArm.rotation.z = -0.5 + (reducedMotion ? 0 : Math.sin(t * 3.6) * 0.6);
+    }
+  }
+  if (A.skeletonHead) {
+    A.skeletonHead.rotation.z = reducedMotion ? 0 : Math.sin(t * 1.8) * 0.12;
+    A.skeletonHead.rotation.x = reducedMotion ? 0 : Math.sin(t * 1.1) * 0.08;
+  }
   // The chest's breath is evidence, so reduced motion makes it smaller rather
   // than erasing the tell altogether.
   if (A.chestLid) A.chestLid.rotation.x = -0.045 - Math.sin(t * 2.4) * (reducedMotion ? 0.012 : 0.045);
   if (A.gnollBody && E.gnoll?.aliveVisual) {
     A.gnollBody.scale.y = 0.76 + (reducedMotion ? 0 : Math.sin(t * 2.1) * 0.018);
   }
-  for (const gh of A.ghosts) gh.g.position.y = (reducedMotion ? 0 : Math.sin(t * 1.7 + gh.phase) * 0.07) + 0.06;
+  for (const gh of A.ghosts) {
+    gh.g.position.y = (reducedMotion ? 0 : Math.sin(t * 1.7 + gh.phase) * 0.07) + 0.06;
+    if (cur.level === 2 && cur.dead && !reducedMotion) {
+      gh.g.rotation.y = Math.sin(t * 5.2) * 0.28;
+    }
+  }
   // The wall walk paces, in no hurry at all. It is the one warning in the
   // garden that moves, so reduced motion parks it rather than erasing it.
   for (const ar of A.archers) {
@@ -3140,8 +3188,13 @@ function frame(ts: number): void {
   if (cameraShake) {
     const u = Math.min(1, cameraShake.t / cameraShake.life);
     const sign = Math.floor(cameraShake.t * 60) % 2 ? -1 : 1;
-    V.x += sign * cameraShake.amount * (1 - u);
-    V.y += sign * cameraShake.amount * 0.45 * (1 - u);
+    const trauma = 1 - u;
+    const intensity = cameraShake.amount * (trauma * trauma);
+    const angle = cameraShake.angle ?? 0;
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
+    V.x += sign * intensity * (angle !== 0 ? cosA : 1);
+    V.y += sign * intensity * 0.45 * (angle !== 0 ? Math.abs(sinA) : 1);
   }
   camera.position.lerp(V, k);
   camera.lookAt(c.look);
@@ -3186,5 +3239,7 @@ const INV_ICONS: Readonly<Record<string, string>> & { _: string } = {
   plank: `<svg viewBox="0 0 24 24"><rect x="2" y="9" width="20" height="6" rx="1.5" fill="#8a7048" stroke="#5f4c30" stroke-width="1.5"/></svg>`,
   scroll: `<svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="10" rx="4" fill="#d9c99a"/>
     <circle cx="5.5" cy="12" r="2.6" fill="#b3a274"/><circle cx="18.5" cy="12" r="2.6" fill="#b3a274"/></svg>`,
+  card: `<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="1.5" fill="#efe6c8" stroke="#8a7a52" stroke-width="1.5"/>
+    <line x1="6" y1="10" x2="15" y2="10" stroke="#8a7a52" stroke-width="1.4"/><line x1="6" y1="14" x2="12" y2="14" stroke="#8a7a52" stroke-width="1.4"/></svg>`,
   _: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="#a4937c"/></svg>`,
 };

@@ -208,6 +208,7 @@ function isGalleryJudgmentOutcome(value: unknown): value is GalleryJudgmentOutco
     || value === 'formless'
     || value === 'improvised'
     || value === 'leak'
+    || value === 'overfit'
     || value === 'unbounded';
 }
 
@@ -454,7 +455,7 @@ function doVerdict(w: WorldState, a: ActionEnvelope, events: EngineEvent[]): voi
     galleryBlocked(events, 'The commission clip is empty. Clip the job you were sent for, by its exact name.');
     return;
   }
-  const judgment = judgeGalleryAnswer(catalog.answer, a.fields, request);
+  const judgment = judgeGalleryAnswer(catalog.answer, a.fields, request, catalog.overfit === true);
   if (!isGalleryJudgmentOutcome(judgment.outcome)
     || (judgment.answer !== null && !isGalleryAnswer(judgment.answer))) {
     galleryBlocked(events, 'The Frame has no authored verdict for that pair and refuses to improvise one.');
@@ -485,6 +486,17 @@ function doVerdict(w: WorldState, a: ActionEnvelope, events: EngineEvent[]): voi
     });
     die(w, events, 'contradiction',
       'The brass arm pulls the loose latch. The weight settles the argument, and the hero under it.');
+    return;
+  }
+
+  if (outcome === 'overfit') {
+    pullMechanism(w, 'exit-latch');
+    events.push({
+      type: 'verdict', outcome, pair: ids, answer,
+      text: 'Two examples that agree on every word teach me that the words never change. The Frame hangs <subject>EXIT LATCH</subject><boundary>LOOK ONLY; DO NOT TOUCH</boundary>. Nobody said do not pull.',
+    });
+    die(w, events, 'overfit',
+      'The brass arm takes DO NOT TOUCH to heart, and pulls the latch with a hook. The weight comes down on the one thing the two examples never disagreed about: you.');
     return;
   }
 

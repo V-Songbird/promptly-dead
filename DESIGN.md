@@ -1979,7 +1979,29 @@ keeping clause, Vale dictates it on request, and `examine
 declare it. The zero-death path is unchanged in length: read the plaque, read
 two records, submit with the two fields the plaque names.
 
-### 13.3 Recorded, not built
+### 13.3 Level 4 — the seventh record, "agree too well" (built)
+
+Every gallery trap was detectable by reading one record alone. The
+doc-canonical few-shot failure is two examples that agree on something
+accidental, so that whatever they share becomes the rule. It is now in the
+room as `@examples/seal.xml`, approved, hung on the lit wall between the crown
+and the fresco.
+
+- The seal's answer is byte-identical to the crown's: `LOOK ONLY; DO NOT
+  TOUCH`. Alone, each is a sound example. Together their answers share every
+  word, and the pair's authored verdict carries `overfit: true`.
+- `judgeGalleryAnswer` turns a wrong boundary on an overfit pair into the
+  outcome `overfit` instead of `contradiction`. The Frame hangs `EXIT LATCH /
+  LOOK ONLY; DO NOT TOUCH`, the brass arm hooks the latch without touching it,
+  cause `overfit`, lesson `show-pattern`, whose tip already said it: *two that
+  are too alike teach me what they happen to share.*
+- Six new pair rows, all authored. `seal + fresco` is a second winning pair;
+  the seal beside the counterfeit, the night watch, the ode and the visitor
+  note behaves exactly as the crown does beside them.
+- Nothing about the canonical plan, the mercy rung or the registry's answer
+  key changed. The registry lists the seal with the others and labels nothing.
+
+### 13.4 Recorded, not built
 
 - **Passage-grain citation** (`@shelf/unlock-door.md#turning-verse`) was
   considered for the Stacks and not chosen. It remains the natural way to

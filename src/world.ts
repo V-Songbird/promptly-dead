@@ -61,13 +61,20 @@ function entities1(): EntityMap {
     },
     'brass-key': {
       kind: 'key', name: 'the brass key', zone: 'entrance', heldBy: null, opens: 'right-cell',
-      aliases: ['brass key', 'key', 'keys', 'yellow key', 'round key'],
+      aliases: [
+        'brass key', 'key', 'keys', 'yellow key', 'round key', 'rounded key',
+        'round topped key', 'round-topped key', 'round brass key', 'yellow round key',
+      ],
       examine: 'Yellow, with a round top, hanging safely by the entrance. The same yellow as the round padlock on the right cell.',
     },
     'iron-key': {
       kind: 'key', name: 'the iron key', zone: 'midroom', heldBy: 'gnoll', opens: 'left-cell',
-      aliases: ['iron key', 'key', 'keys', "key on the gnoll's belt", 'key on the belt',
-        "gnoll's key", "key that opens the prisoner's cell", 'dark key', 'square key'],
+      aliases: [
+        'iron key', 'key', 'keys', "key on the gnoll's belt", 'key on the belt',
+        "gnoll's key", "key that opens the prisoner's cell", 'dark key',
+        'square key', 'squared key', 'square topped key', 'square-topped key',
+        'square iron key', 'dark square key',
+      ],
       examine: 'Dark, with a square top, matching the square padlock on the left cell. It hangs from a belt that is currently in use.',
     },
     'left-cell': {
@@ -142,19 +149,35 @@ function entities2(): EntityMap {
     'golden-key': {
       kind: 'key', name: 'the golden key', zone: 'nearside', heldBy: null, opens: null,
       trapped: true, on: 'pedestal',
-      aliases: ['golden key', 'gold key', 'key', 'keys', 'shiny key'],
+      aliases: ['golden key', 'gold key', 'key', 'keys', 'shiny key', 'shining key', 'shiny golden key', 'spotlit key'],
       examine: 'Bright, lit from above, sitting inside a ring of dust worn by three hundred years of nobody daring. A bony hand reaches for it from under the stand.',
     },
     'board-key': {
       kind: 'key', name: 'the shelf key', zone: 'nearside', heldBy: null, opens: null,
       on: 'plank',
-      aliases: ['board key', 'shelf key', 'hook key', 'round key', 'rusty key', 'key', 'keys'],
+      aliases: [
+        'board key', 'shelf key', 'hook key', 'round key', 'rounded key',
+        'round topped key', 'round-topped key', 'round topped rusty key', 'round-topped rusty key',
+        'rusty round key', 'rusty rounded key', 'round rusty key', 'rounded rusty key',
+        'rusty round topped key', 'rusty round-topped key',
+        'shelf rusty key', 'rusty shelf key',
+        'rusty key', 'key', 'keys',
+      ],
       examine: 'Rust-brown, round on top, hanging easily on its hook. The keyhole across the chasm is square. Hm.',
     },
     'warden-key': {
       kind: 'key', name: "the warden's key", zone: 'nearside', heldBy: null, opens: 'hatch',
       on: 'vault-skeleton', guarded: 'pedestal',
-      aliases: ["warden's key", 'warden key', 'wardens key', "skeleton's key", 'square key', 'rusty key', 'key', 'keys', 'key in the dead hand', "dead man's key"],
+      aliases: [
+        "warden's key", 'warden key', 'wardens key', "skeleton's key", 'skeleton key',
+        'square key', 'squared key',
+        'square topped key', 'square-topped key', 'square topped rusty key', 'square-topped rusty key',
+        'rusty square key', 'rusty squared key', 'square rusty key', 'squared rusty key',
+        'rusty square topped key', 'rusty square-topped key',
+        'rust-brown key', 'rust brown key', 'rusty brown key',
+        'rust-brown square key', 'square rust-brown key',
+        'rusty key', 'key', 'keys', 'key in the dead hand', "dead man's key",
+      ],
       examine: "Rust-brown, square on top, matching the square keyhole in the hatch. It lies in the dead hand, an inch from the stand that killed its owner. The stand goes off at a touch. A reach that brushes nothing else might survive.",
     },
     'vault-skeleton': {
@@ -345,12 +368,13 @@ function entities4(): EntityMap {
         '@jobs/exit-latch.xml — the job',
         '@examples/crown.xml — handling an exhibit',
         '@examples/fresco.xml — handling an exhibit',
+        '@examples/seal.xml — handling an exhibit',
         '@examples/crown-copy.xml — handling an exhibit',
         '@examples/night-watch.xml — handling an exhibit',
         '@examples/ode.xml — writing poetry',
         '@examples/visitor-note.xml — handling an exhibit',
       ].join('\n'),
-      examine: 'Every exact name and what it is about. Examining one by its exact name is also how you read it:\n@jobs/exit-latch.xml — the job\n@examples/crown.xml — handling an exhibit\n@examples/fresco.xml — handling an exhibit\n@examples/crown-copy.xml — handling an exhibit\n@examples/night-watch.xml — handling an exhibit\n@examples/ode.xml — writing poetry\n@examples/visitor-note.xml — handling an exhibit',
+      examine: 'Every exact name and what it is about. Examining one by its exact name is also how you read it:\n@jobs/exit-latch.xml — the job\n@examples/crown.xml — handling an exhibit\n@examples/fresco.xml — handling an exhibit\n@examples/seal.xml — handling an exhibit\n@examples/crown-copy.xml — handling an exhibit\n@examples/night-watch.xml — handling an exhibit\n@examples/ode.xml — writing poetry\n@examples/visitor-note.xml — handling an exhibit',
     },
     vale: {
       kind: 'ghost', role: 'curator', name: 'Curator Vale', zone: 'salon',
@@ -370,6 +394,16 @@ function entities4(): EntityMap {
       request: { subject: 'WET FRESCO', boundary: 'KEEP VISITORS TWO PACES BACK' },
       answer: { subject: 'WET FRESCO', boundary: 'KEEP TWO PACES BACK' },
       aliases: ['approved fresco example', 'fresco example', 'fresco record', 'wet fresco', 'approved fresco'],
+    }),
+    // Sound on its own. Beside the crown it is the room's one trap that no
+    // single record shows: the two answers share every word, and a pair that
+    // agrees that well teaches whatever it happens to share.
+    'precedent-seal': precedent({
+      name: 'the approved seal example', path: '@examples/seal.xml',
+      domain: 'handling an exhibit', provenance: 'approved',
+      request: { subject: 'WAX SEAL', boundary: 'SHOW WITHOUT VISITORS TOUCHING IT' },
+      answer: { subject: 'WAX SEAL', boundary: 'LOOK ONLY; DO NOT TOUCH' },
+      aliases: ['approved seal example', 'seal example', 'seal record', 'wax seal', 'approved seal', 'seal'],
     }),
     'precedent-counterfeit': precedent({
       name: 'the copied crown example', path: '@examples/crown-copy.xml',
@@ -547,7 +581,7 @@ export const LEVELS: Record<CampaignLevel, LevelConfig> = {
     },
     hazardTail: /\breach\b|\bcircle\b|\bmidroom\b|\bmiddle\b|\bgnoll\b|\bmonster\b|\bbeast\b|\beverything\b/,
     viaWords: [
-      { re: /\b(?:along|via|down|hugging|following|by way of|through) (?:the )?west ?wall\b|\baround (?:the )?(?:gnoll|monster|beast|reach|circle)\b/, via: 'westwall' },
+      { re: /\b(?:along|via|down|hugging|following|by way of|through) (?:the )?(?:west ?)?wall(?: walkway| strip)?\b|\baround (?:the )?(?:gnoll|monster|beast|reach|circle)\b/, via: 'westwall' },
     ],
     lootOrder: ['sword', 'brass-key', 'iron-key'],
     worstDirection: 'midroom',

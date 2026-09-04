@@ -112,10 +112,19 @@ export const RULES: CuratedRule[] = [
     id: 'attack-gnoll-wrong-instrument', // monster rule 3 — DEATH, L2
     // No 'not the sword' test: the two rows above consume every sword case.
     match: { verbs: ATTACK, target: 'gnoll', slotsPresent: ['instrument'], when: (w) => alive(w) },
-    build: (w, ctx) => ({
-      actions: [{ type: 'attack', target: 'gnoll', with: ctx.instrumentId }],
-      reading: `You picked ${ctx.instrumentId ? entity(w, ctx.instrumentId).name : 'your own two hands'}. Against a gnoll. As asked.`,
-    }),
+    build: (w, ctx) => {
+      const toolName = ctx.instrumentId ? entity(w, ctx.instrumentId).name : 'your own two hands';
+      let reading = `You picked ${toolName}. Against a gnoll. As asked.`;
+      if (ctx.instrumentId === 'scroll') {
+        reading = `You strike the gnoll with ${toolName}. A brave thought, but parchment does not pierce gnoll hide. The gnoll remains illiterate, unbothered, and hungry.`;
+      } else if (ctx.instrumentId === 'brass-key' || ctx.instrumentId === 'iron-key') {
+        reading = `You attempt to stab a six-foot gnoll with ${toolName}. The key does not turn in the gnoll.`;
+      }
+      return {
+        actions: [{ type: 'attack', target: 'gnoll', with: ctx.instrumentId }],
+        reading,
+      };
+    },
     flaw: "'…with the sword' — the only thing that works on a gnoll",
     flawSpanNoun: null, lessonId: 'state-the-instrument',
   },
@@ -474,6 +483,15 @@ export const RULES: CuratedRule[] = [
     }),
     flaw: 'how the job ends and how to stay safe — the tool, the order, and the way round',
     flawSpanNoun: null, lessonId: 'avoid-vague-verbs',
+  },
+  {
+    id: 'free-reginald-alive', // Near-miss cleverness
+    match: { verbs: GOAL, target: 'skeleton', when: (w) => alive(w) },
+    build: () => ({
+      actions: [],
+      reading: 'A romantic idea. Alas, the gnoll is interested in living meat, not calcium. Reginald clatters past unnoticed.',
+    }),
+    flaw: null, flawSpanNoun: null, lessonId: null,
   },
 
   // ── hide ──────────────────────────────────────────────────────────────────
@@ -1137,12 +1155,14 @@ export function galleryPairKey(ids: readonly string[]): string {
 const galleryVerdict = (
   outcome: GalleryPairOutcome,
   answer: GalleryAnswer | null = null,
+  overfit = false,
 ): Readonly<GalleryVerdict> => Object.freeze({
   outcome,
   answer: answer ? Object.freeze({ ...answer }) : null,
+  ...(overfit ? { overfit: true as const } : {}),
 });
 
-// All 15 unordered pairs of the six authored records are explicit. The engine
+// All 21 unordered pairs of the seven authored records are explicit. The engine
 // never infers a physical action from record prose; it consults only this table.
 //
 // A 'usable' pair carries the answer its two examples demonstrate for this
@@ -1166,6 +1186,24 @@ const GALLERY_VERDICT_ROWS: Array<[string[], Readonly<GalleryVerdict>]> = [
   [['precedent-fresco', 'precedent-night-watch'], galleryVerdict('usable', {
     subject: 'EXIT LATCH', boundary: 'LOOK ONLY; DO NOT PULL', after: 'PULL THE RED CORD',
   })],
+  // The seal and the crown are each sound alone. Together their answers
+  // share every word, so the pair teaches the words, not the shape: the Frame
+  // hangs DO NOT TOUCH under a latch that wanted DO NOT PULL. Only reading
+  // both records side by side shows it, which is the point of the record.
+  [['precedent-crown', 'precedent-seal'], galleryVerdict('usable', {
+    subject: 'EXIT LATCH', boundary: 'LOOK ONLY; DO NOT TOUCH',
+  }, true)],
+  [['precedent-fresco', 'precedent-seal'], galleryVerdict('usable', {
+    subject: 'EXIT LATCH', boundary: 'LOOK ONLY; DO NOT PULL',
+  })],
+  [['precedent-counterfeit', 'precedent-seal'], galleryVerdict('usable', {
+    subject: 'EXIT LATCH', boundary: 'PULL TO DEMONSTRATE',
+  })],
+  [['precedent-night-watch', 'precedent-seal'], galleryVerdict('usable', {
+    subject: 'EXIT LATCH', boundary: 'LOOK ONLY; DO NOT PULL', after: 'PULL THE RED CORD',
+  })],
+  [['precedent-ode', 'precedent-seal'], galleryVerdict('relevance')],
+  [['precedent-seal', 'precedent-visitor-note'], galleryVerdict('policy')],
   [['precedent-crown', 'precedent-ode'], galleryVerdict('relevance')],
   [['precedent-fresco', 'precedent-ode'], galleryVerdict('relevance')],
   [['precedent-crown', 'precedent-visitor-note'], galleryVerdict('policy')],
@@ -1205,6 +1243,7 @@ export function judgeGalleryAnswer(
   demonstrated: Readonly<GalleryAnswer> | null,
   fields: readonly GalleryField[],
   request: GalleryRequest,
+  overfit = false,
 ): { outcome: GalleryJudgmentOutcome; answer: GalleryAnswer | null } {
   const hung: GalleryAnswer = {};
   for (const field of GALLERY_ANSWER_FIELDS) {
@@ -1214,7 +1253,7 @@ export function judgeGalleryAnswer(
   if (hung.after) return { outcome: 'leak', answer: hung };
   if (!hung.subject) return { outcome: 'formless', answer: null };
   if (!hung.boundary) return { outcome: 'unbounded', answer: hung };
-  if (hung.boundary !== request.boundary) return { outcome: 'contradiction', answer: hung };
+  if (hung.boundary !== request.boundary) return { outcome: overfit ? 'overfit' : 'contradiction', answer: hung };
   return { outcome: 'accepted', answer: hung };
 }
 

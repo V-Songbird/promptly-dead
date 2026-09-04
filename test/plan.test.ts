@@ -110,7 +110,7 @@ void test('saved session state accepts only bounded counters, known lessons, and
   assert.equal(clean.deaths, 0);
   assert.equal(clean.commands, 4);
   assert.deepEqual(clean.lessons, ['known']);
-  assert.deepEqual(required(clean.ledger[1], 'second sanitized ledger entry'), { n: 2, cmd: '', lessonId: null });
+  assert.deepEqual(required(clean.ledger[1], 'second sanitized ledger entry'), { n: 2, cmd: '', lessonId: null, level: null });
   assert.equal(clean.attempt, 1);
   assert.deepEqual(stringList(recordValue(clean.completedPlans, '1'), 'room 1 plan'), ['take sword']);
   assert.equal(stringList(recordValue(clean.completedPlans, '2'), 'room 2 plan').length, PLAN_MAX);

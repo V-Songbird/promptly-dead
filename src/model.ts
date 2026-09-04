@@ -44,6 +44,7 @@ export type GalleryJudgmentOutcome =
   | 'formless'
   | 'improvised'
   | 'leak'
+  | 'overfit'
   | 'unbounded';
 export type GalleryOutcome = GalleryPairOutcome | GalleryJudgmentOutcome;
 export type WorldVerdict = GalleryJudgmentOutcome | 'rejected';
@@ -382,6 +383,12 @@ export interface LevelConfig {
 export interface GalleryVerdict {
   outcome: GalleryPairOutcome;
   answer: Readonly<GalleryAnswer> | null;
+  /**
+   * The two examples agree on every word of the answer, so the Frame learns
+   * the words as a constant instead of the shape. Set only on the pairs the
+   * catalog authors that way; the engine never infers it from record prose.
+   */
+  overfit?: true;
 }
 
 export type EngineEvent =

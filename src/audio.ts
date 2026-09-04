@@ -285,6 +285,7 @@ export const ROOM_THEMES: Readonly<Record<Level, RoomTheme>> = deepFreeze({
 export const STINGERS: Readonly<Record<StingerName, Cue>> = deepFreeze({
   death: {
     events: [
+      { at: 0.00, noise: 'K', gain: 0.22 },
       { at: 0.00, note: 'E4', voice: 'square', duration: 0.16, gain: 0.28 },
       { at: 0.11, note: 'C4', voice: 'square', duration: 0.18, gain: 0.27 },
       { at: 0.23, note: 'G3', voice: 'sawtooth', duration: 0.22, gain: 0.24 },
@@ -326,6 +327,7 @@ export const EVENT_SFX: Readonly<Record<EventSfxName, Cue>> = deepFreeze({
   },
   attack: {
     events: [
+      { at: 0.00, noise: 'K', gain: 0.18 },
       { at: 0.00, note: 'E3', voice: 'sawtooth', duration: 0.10, gain: 0.20, slideTo: 'E2' },
       { at: 0.025, noise: 'S', gain: 0.16 },
     ],
@@ -467,7 +469,10 @@ export const UI_SFX: Readonly<Record<UiSfxName, Cue>> = deepFreeze({
     ],
   },
   step: {
-    events: [{ at: 0.00, note: 'C5', voice: 'square', duration: 0.04, gain: 0.07 }],
+    events: [
+      { at: 0.00, noise: 'P', gain: 0.04 },
+      { at: 0.00, note: 'C5', voice: 'square', duration: 0.04, gain: 0.07 },
+    ],
   },
   stepGone: {
     events: [{ at: 0.00, note: 'C5', voice: 'square', duration: 0.05, gain: 0.07, slideTo: 'F4' }],
@@ -529,6 +534,7 @@ const VERDICT_EVENT_CUES: Readonly<Record<string, readonly EventSfxName[]>> = de
   policy: ['verdictRejected'],
   disputed: ['verdictRejected'],
   contradiction: ['latch', 'counterweight'],
+  overfit: ['latch', 'counterweight'],
   improvised: ['latch', 'counterweight'],
   leak: ['chandelier'],
 });

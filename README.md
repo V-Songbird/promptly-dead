@@ -146,8 +146,9 @@ answers, and call a helper by its actual name.
 Curator Vale wants a finished piece. You do not describe the house style to
 her, you clip two examples off the wall and let them do the talking. The
 gallery is happy to hand you an example that disagrees with the others, one
-about entirely the wrong subject, and one that quietly smuggles an extra
-instruction along with it.
+about entirely the wrong subject, one that quietly smuggles an extra
+instruction along with it, and two that agree with each other so well they
+teach the wrong thing.
 
 **Teaches:** show the pattern instead of explaining it, and check your examples
 before you trust them.

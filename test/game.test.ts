@@ -1397,6 +1397,7 @@ const COMMISSION = '@jobs/exit-latch.xml';
 const CROWN = '@examples/crown.xml';
 const FRESCO = '@examples/fresco.xml';
 const COUNTERFEIT = '@examples/crown-copy.xml';
+const SEAL = '@examples/seal.xml';
 const NIGHT_WATCH = '@examples/night-watch.xml';
 const ODE = '@examples/ode.xml';
 const VISITOR = '@examples/visitor-note.xml';
@@ -1415,7 +1416,7 @@ void test('L4 integrity: exact render ids, paths, roles, exhaustive pair catalog
   assert.equal(w.verdict, null);
   const requiredIds = [
     'verdict-frame', 'exit-latch', 'red-cord', 'commission', 'house-rule', 'gallery-index', 'vale',
-    'precedent-crown', 'precedent-fresco', 'precedent-counterfeit', 'precedent-night-watch',
+    'precedent-crown', 'precedent-fresco', 'precedent-seal', 'precedent-counterfeit', 'precedent-night-watch',
     'precedent-ode', 'precedent-visitor-note',
   ];
   for (const id of requiredIds) assert.ok(w.entities[id], id);
@@ -1429,7 +1430,7 @@ void test('L4 integrity: exact render ids, paths, roles, exhaustive pair catalog
       entity.path ?? entity.name,
     );
   }
-  assert.equal(Object.keys(GALLERY_VERDICTS).length, 15); // C(6,2), exhaustive
+  assert.equal(Object.keys(GALLERY_VERDICTS).length, 21); // C(7,2), exhaustive
 });
 
 void test('L4 exact examine reveals and reviews a record; repeated review is idempotent', () => {
@@ -1584,6 +1585,21 @@ void test('L4 unreviewed named precedents block safely and teach curation', () =
   assert.deepEqual(events, []);
   assert.deepEqual(entity(world, 'verdict-frame').examples, []);
   assert.match(it.reading, /read an example|before you can use it/i);
+});
+
+// The one gallery trap no single record shows. The seal is clean, the crown is
+// clean, and their answers share every word, so together they teach the words.
+void test('L4 two approved examples that agree too well overfit fatally and teach L13', () => {
+  const overfit = play(reviewed(CROWN, SEAL), submit(CROWN, SEAL));
+  assert.equal(overfit.it.lessonId, 'show-pattern');
+  assert.equal(overfit.world.status, 'dead');
+  assert.equal(overfit.world.verdict, 'overfit');
+  assert.equal(overfit.events.findLast((event) => event.type === 'died')?.cause, 'overfit');
+  assert.match(overfit.it.reading, /agree on every word/);
+  // The seal is a sound example beside one that differs from it.
+  const win = play(reviewed(FRESCO, SEAL), submit(FRESCO, SEAL));
+  assert.equal(win.world.status, 'won');
+  assert.equal(win.world.verdict, 'accepted');
 });
 
 void test('L4 approved plus counterfeit is fatal contradiction and teaches L14', () => {
@@ -2319,3 +2335,63 @@ void test('every death offers a shape hint built from the room it happened in', 
   }
   assert.ok(seen.size >= 10, `expected a broad death sweep, saw ${[...seen].join(', ')}`);
 });
+
+void test('natural phrasing: locatives without the and hand instruments resolve cleanly', () => {
+  // Locative without "the": "take sword from rack"
+  const takeFromRack = play(newWorld(1), 'take sword from rack');
+  assert.equal(takeFromRack.it.actions[0]?.type, 'take');
+  assert.equal((takeFromRack.it.actions[0] as { id: string }).id, 'sword');
+  assert.equal(takeFromRack.world.hero.holding.includes('sword'), true);
+
+  // Taking with hand: natural human phrasing should not be treated as a foreign tool
+  const takeWithHand = play(newWorld(1), 'take the brass key with my left hand');
+  assert.equal(takeWithHand.it.actions[0]?.type, 'take');
+  assert.equal((takeWithHand.it.actions[0] as { id: string }).id, 'brass-key');
+  assert.equal(takeWithHand.world.hero.holding.includes('brass-key'), true);
+
+  // Walk along the wall: maps to westwall via
+  const walkAlongWall = play(newWorld(1), 'go to the cells along the wall');
+  assert.equal(walkAlongWall.world.hero.zone, 'cells');
+  assert.equal(walkAlongWall.world.status, 'playing');
+});
+
+void test('near-miss feedback: clever non-solutions provide bespoke narrative commentary', () => {
+  // Trying to free Sir Reginald to distract the gnoll
+  const freeReginald = play(newWorld(1), 'free Sir Reginald');
+  assert.match(freeReginald.it.reading, /romantic idea/);
+  assert.match(freeReginald.it.reading, /living meat/);
+  assert.equal(freeReginald.world.status, 'playing');
+
+  // Attacking the gnoll with parchment scroll
+  const attackWithScroll = play(newWorld(1), 'attack the gnoll with the scroll');
+  assert.equal(attackWithScroll.world.status, 'dead');
+  assert.match(attackWithScroll.it.reading, /parchment does not pierce/);
+});
+
+void test('vault: "pick the rusty squared key" identifies the warden key without confusing it with the golden key', () => {
+  // Unconstrained reach: identified correctly as warden-key, dies to brush (L3 constrain-the-path) rather than golden key ambiguity
+  const unconstrained = play(newWorld(2), 'pick the rusty squared key');
+  assert.equal(unconstrained.world.status, 'dead');
+  assert.equal(unconstrained.it.actions[0]?.type, 'take');
+  assert.equal((unconstrained.it.actions[0] as { id: string }).id, 'warden-key');
+  assert.equal(unconstrained.it.lessonId, 'constrain-the-path');
+  assert.match(unconstrained.it.reading, /The square key, out of the dead hand/);
+  assert.doesNotMatch(unconstrained.it.reading, /fit the golden one/);
+
+  // Constrained reach: "pick the rusty squared key without touching the pedestal" safely takes the warden key
+  const safeTake = play(newWorld(2), 'pick the rusty squared key without touching the pedestal');
+  assert.equal(safeTake.world.status, 'playing');
+  assert.equal(safeTake.it.flaw, null);
+  assert.ok(safeTake.world.hero.holding.includes('warden-key'));
+
+  // Square-topped phrasing
+  const squareTopped = play(newWorld(2), 'take the square-topped rusty key without touching the pedestal');
+  assert.equal(squareTopped.world.status, 'playing');
+  assert.ok(squareTopped.world.hero.holding.includes('warden-key'));
+
+  // Round-topped shelf key
+  const roundTopped = play(newWorld(2), 'take the round-topped rusty key');
+  assert.equal(roundTopped.world.status, 'playing');
+  assert.ok(roundTopped.world.hero.holding.includes('board-key'));
+});
+

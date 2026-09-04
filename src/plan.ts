@@ -35,6 +35,8 @@ export interface SavedLedgerEntry {
   n: number;
   cmd: string;
   lessonId: string | null;
+  /** The room it happened in, so a later room can remember it. Null on old saves. */
+  level: CampaignLevel | null;
 }
 
 export interface SessionSnapshot {
@@ -48,6 +50,9 @@ export interface SessionSnapshot {
   completedPlans: Record<CampaignLevel, string[]>;
   pendingLevel: CampaignLevel | null;
   victory: boolean;
+  /** The two "house rule, said once" notes: once per save, not once per reload. */
+  worstAnnounced: boolean;
+  anticAnnounced: boolean;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -334,6 +339,7 @@ export function sanitizeSnapshot(
         lessonId: typeof saved.lessonId === 'string' && known.has(saved.lessonId)
           ? saved.lessonId
           : null,
+        level: campaignLevel(saved.level),
       };
     })
     : [];
@@ -371,5 +377,7 @@ export function sanitizeSnapshot(
     completedPlans,
     pendingLevel,
     victory: raw.victory === true && [...VALID_LEVELS].every((room) => completedPlans[room].length > 0),
+    worstAnnounced: raw.worstAnnounced === true,
+    anticAnnounced: raw.anticAnnounced === true,
   };
 }

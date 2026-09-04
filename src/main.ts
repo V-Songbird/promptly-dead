@@ -140,8 +140,8 @@ const session: SessionState = {
   commands: restored.commands,
   lessons: new Set(restored.lessons),
   ledger: restored.ledger,
-  worstAnnounced: false,
-  anticAnnounced: false,
+  worstAnnounced: restored.worstAnnounced,
+  anticAnnounced: restored.anticAnnounced,
   attempt: restored.attempt,
   completedPlans: restored.completedPlans,
 };
@@ -149,6 +149,12 @@ const session: SessionState = {
 let awaitingKey: AwaitingKey | null = null;
 let commandInFlight = false;
 let planInFlight = false;
+// The twiddle-your-thumbs button: any key or tap during a run skips the pauses
+// between steps. The steps still run in order; only the waiting goes.
+let hurry = false;
+// Read through a call: a module `let` narrows to `false` after an early
+// return, and stays narrowed across the awaits where it has to be re-read.
+const hurried = (): boolean => hurry;
 let pendingLevel: CampaignLevel | null = null;
 let campaignComplete = restored.victory;
 let sheetOpen = false;
@@ -270,7 +276,7 @@ function trapModalTab(event: KeyboardEvent, modal: HTMLElement | null): void {
 const INTRO = 'I am the genie in the walls. Your hero does exactly what you type. Not one word more. Where your words leave a choice, I make it, and I choose badly on purpose. Everything you need is already in sight: two cells, two keys, one sword, and one large disagreement in the middle of the room. Say it plainly, say all of it, and Pip walks free.';
 const INTRO_2 = "Down we go. The vault. One way out, and several ways to stop being a problem. The warden is dead and thrilled to help. Everything you need is drawn here. So is everything you should leave alone.";
 const INTRO_3 = 'The library. Everything ever said, filed exactly once. The scrolls are far too old to carry and never leave the stacks. The door is across the room, and its ear only hears what is said to its face. Blank cards are free in the bottom drawer, and you do not have to read a thing to copy it. The catalog gives out exact names, the librarian is dead and lonely, and doors here open for words read aloud by something that can actually read.';
-const INTRO_4 = 'The gallery. Every old success is framed on these walls, including the parts nobody meant to copy. One job to finish, six old examples to copy from, and five lines to type. Read two examples, clip the job, clip the two, then hang the answer. The reading is not a formality: a clip will not take an example you have not read. Then name the fields your answer keeps, because the Frame hangs those and nothing else. A field you leave out never happens. A field you add does. Curator Vale checks the shape of your answer, never the choice. Start with @gallery/house-rule.xml, which prints all five lines. Both ways to kill yourself in here are labelled.';
+const INTRO_4 = 'The gallery. Every old success is framed on these walls, including the parts nobody meant to copy. One job to finish, seven old examples to copy from, and five lines to type. Read two examples, clip the job, clip the two, then hang the answer. The reading is not a formality: a clip will not take an example you have not read. Then name the fields your answer keeps, because the Frame hangs those and nothing else. A field you leave out never happens. A field you add does. Curator Vale checks the shape of your answer, never the choice. Start with @gallery/house-rule.xml, which prints all five lines. Both ways to kill yourself in here are labelled.';
 const INTRO_5 = "The garden. Three gates, three different walks, and only one of them is a way out. The south gate stands behind you and its bar is worked from the far side. The west postern is out in the middle of the open lawn, under four archers, and the board that still recommends it is three springs old. That leaves the north gate, at the far end, past where the hedge stops — and since the re-hang its bar rides a counterweight. The rope beside it lifts that bar while something is pulling the rope, and drops it the moment nothing is. You have one pair of hands. Beside you stands a rack of three clay scouts: each goes once, does what your brief writes on its slate, cannot come back to ask you anything, and never once decides it has held on long enough. It walks the ground you walk, and the arrows out there do not care which of you is on it, so a brief that leaves out the way round leaves out the whole errand. Out past the end of the hedge the wall walk can see all of you. Whatever you do out there, you do it once.";
 const INTROS: Readonly<Record<CampaignLevel, string>> = {
   1: INTRO, 2: INTRO_2, 3: INTRO_3, 4: INTRO_4, 5: INTRO_5,
@@ -282,6 +288,28 @@ const ROOM_DIVIDERS: Readonly<Record<CampaignLevel, string>> = {
   1: '— the cell block —', 2: '— the vault —', 3: '— the library —',
   4: '— the gallery —', 5: '— the garden —',
 };
+/** "the cell block", "the vault" … — the divider without its dashes. */
+function roomPhrase(level: CampaignLevel): string {
+  return ROOM_DIVIDERS[level].replace(/^— | —$/g, '');
+}
+/**
+ * One line under a room's intro when an earlier room already taught a lesson
+ * this room tests again. Six entries, one printed per room at most. The genie
+ * remembers the death; it never says what would have won.
+ */
+const CALLBACKS: Readonly<Partial<Record<CampaignLevel, readonly (readonly [string, string])[]>>> = {
+  2: [['name-your-referent', 'Three keys this time. You know how I count.']],
+  3: [['look-before-you-wish', 'Nothing here breathes. The shelf is worse.']],
+  4: [['point-dont-describe', 'The names are on the frames. Use them.']],
+  5: [
+    ['constrain-the-path', 'You have walked a wall before. This one is a hedge.'],
+    ['order-the-steps', 'The half you cannot do comes first.'],
+    ['name-your-referent', 'Three gates. Say which.'],
+  ],
+};
+function roomCallback(level: CampaignLevel): string | null {
+  return CALLBACKS[level]?.find(([lessonId]) => session.lessons.has(lessonId))?.[1] ?? null;
+}
 const LAST_LEVEL: CampaignLevel = CAMPAIGN_LEVELS.at(-1) ?? 5;
 // The warp is a debug door, and it has to open onto every room there is. Built
 // from the campaign so a new room cannot leave it one short again.
@@ -326,6 +354,8 @@ function saveState() {
       completedPlans: session.completedPlans,
       pendingLevel,
       victory: campaignComplete,
+      worstAnnounced: session.worstAnnounced,
+      anticAnnounced: session.anticAnnounced,
     }));
   } catch {
     // Storage may be unavailable or full. The in-memory run remains playable.
@@ -378,7 +408,7 @@ function log(text: string, cls: LogClass = 'event'): void {
 }
 
 const beat = (ms: number): Promise<void> => new Promise((resolve) => {
-  setTimeout(resolve, prefersReducedMotion.matches ? 0 : ms);
+  setTimeout(resolve, prefersReducedMotion.matches || hurry ? 0 : ms);
 });
 
 /**
@@ -402,12 +432,12 @@ async function settleScene(capMs = 2000): Promise<void> {
   // step would otherwise burn the whole cap watching a frozen scene. The same
   // is true of a scrolled-off canvas, which is the ordinary case on a phone:
   // one column, canvas above the panel, and the plan holding the viewport.
-  if (prefersReducedMotion.matches || document.hidden || !sceneOnScreen()) return;
+  if (prefersReducedMotion.matches || hurry || document.hidden || !sceneOnScreen()) return;
   const deadline = performance.now() + capMs;
   await beat(90);
   // Poll on a timer, never on requestAnimationFrame: a backgrounded tab stops
   // painting, and an rAF wait there would never resolve to re-check the cap.
-  while (!sceneSettled() && pageIsVisible() && performance.now() < deadline) {
+  while (!sceneSettled() && !hurried() && pageIsVisible() && performance.now() < deadline) {
     await new Promise((resolve) => { setTimeout(resolve, 40); });
   }
   await beat(110);
@@ -548,7 +578,7 @@ function onDeath(
   events: readonly EngineEvent[] = [],
 ): void {
   session.deaths += 1;
-  session.ledger.push({ n: session.deaths, cmd, lessonId: it.lessonId ?? null });
+  session.ledger.push({ n: session.deaths, cmd, lessonId: it.lessonId ?? null, level: campaignLevel(world.level) });
   if (it.lessonId) session.lessons.add(it.lessonId);
   stats();
   showDeathCard(cmd, it, events);
@@ -560,6 +590,30 @@ function onDeath(
   syncModalIsolation('retry-button');
 }
 
+function attemptBark(attempt: number, level: number): string | null {
+  if (attempt === 3) {
+    if (level === 1) return 'We are becoming quite well acquainted with this corner of the carpet.';
+    if (level === 2) return 'The chasm remains deep. It has had all afternoon to practice.';
+    if (level === 3) return 'Wick is beginning to file your visits under regular correspondence.';
+    if (level === 4) return 'The Frame does not wear out from being looked at, thankfully.';
+    if (level === 5) return 'The archers are beginning to recognize the shape of your stride.';
+  }
+  if (attempt === 6) {
+    if (level === 1) return 'Take your time. The gnoll has been here since the Second Age; he is in no rush.';
+    if (level === 2) return 'The warden has three centuries of patience and very little else to do.';
+    if (level === 3) return 'Five hundred scrolls. Still in alphabetical order. Still waiting.';
+    if (level === 4) return 'Curator Vale adjusts her spectacles. Precision takes as many tries as it takes.';
+    if (level === 5) return 'A kitchen garden is an exacting master. The hedge continues to grow.';
+  }
+  if (attempt === 10) {
+    return 'Ten attempts. The stones know your footsteps. Let us see if you know the stones.';
+  }
+  if (attempt === 15) return 'Fifteen. I have started a ledger. It is not a short ledger.';
+  if (attempt === 20) return 'Twenty. Somewhere a bard is writing this down, and it does not scan.';
+  if (attempt === 25) return 'Twenty-five. I will stop counting now. You will not.';
+  return null;
+}
+
 function resetAfterDeath(typed = ''): void {
   world = newWorld(world.level);
   render(world);
@@ -569,6 +623,8 @@ function resetAfterDeath(typed = ''): void {
   syncModalIsolation();
   session.attempt += 1;
   log(`— attempt ${session.attempt} · room ${world.level} —`, 'divider');
+  const bark = attemptBark(session.attempt, world.level);
+  if (bark) log(bark, 'genie');
   setPlanStatus('Steps that already ran will reconstruct silently. The run resumes at the failed step.');
   // Re-enable the plan before reaching for the fatal row: focus() on a still
   // disabled input is silently dropped, and the retry loop is the whole point.
@@ -658,6 +714,8 @@ function enterLevel(level: CampaignLevel): void {
   replacePlan();
   log(ROOM_DIVIDERS[level], 'divider');
   log(INTROS[level], 'genie');
+  const callback = roomCallback(level);
+  if (callback) log(callback, 'genie');
   log(roomGoal(level), 'goal');
   render(world);
   stats();
@@ -687,6 +745,9 @@ function completedPlanSteps(): string[] {
 function showVictoryActions(): void {
   $('victory-actions').hidden = false;
   $('copy-plan').textContent = 'copy your room prompts';
+  const deaths = buttonById('copy-deaths');
+  deaths.textContent = session.deaths ? 'copy your deaths' : 'no deaths to copy';
+  deaths.disabled = session.deaths === 0;
 }
 
 function onVictory(): void {
@@ -708,6 +769,7 @@ function onVictory(): void {
   p(campaignComplete
     ? '(Somewhere below, Pip and three ghosts all insist they contributed.)'
     : `(Debug route complete: ${cleared.length} of ${CAMPAIGN_LEVELS.length} rooms have archived prompts.)`, 'said');
+
   if (session.deaths === 0) {
     p('No deaths. Not one. I am furious, impressed, and a little lonely.');
   } else {
@@ -807,7 +869,15 @@ function lessonLine(it: Interpretation, status: WorldStatus): string | null {
   // On death the card is the teacher, and how much it gives away is earned by
   // the death count. The transcript outlives the card, so it repeats the same
   // lesson the card just showed and never the words that would have won.
-  if (status === 'dead') return lesson ? `The lesson: ${lesson.title} ${lesson.tip}` : null;
+  if (status === 'dead') {
+    if (!lesson) return null;
+    // The ledger remembers. A lesson paid for in an earlier room gets one line
+    // saying so, and nothing else changes: the card still teaches it in full.
+    const earlier = session.ledger.find((entry) => entry.lessonId === it.lessonId
+      && entry.level != null && entry.level < world.level);
+    const paid = earlier?.level != null ? ` You paid for this one in ${roomPhrase(earlier.level)}.` : '';
+    return `The lesson: ${lesson.title} ${lesson.tip}${paid}`;
+  }
   if (!it.flaw) return null;
   const said = it.flawKind === 'evidence'
     ? `The scene already told you: ${it.flaw}.`
@@ -835,7 +905,9 @@ async function runCommand(
       world = newWorld(level);
       pendingLevel = null;
       campaignComplete = false;
-      session.completedPlans = emptyCompletedPlans();
+      // The warp lands on a room, so that room and the ones after it start
+      // over. The rooms below it were cleared honestly and stay archived.
+      for (const room of CAMPAIGN_LEVELS) if (room >= level) session.completedPlans[room] = [];
       replacePlan();
       log(cmd, 'you');
       log('— somewhere above, a songbird —', 'divider');
@@ -929,8 +1001,12 @@ async function runCommand(
 
     const status = world.status;
     const levelWon = status === 'won';
-    if (status === 'dead') onDeath(cmd, interpretation, result.events);
-    else if (!levelWon) {
+    if (status === 'dead') {
+      if (!prefersReducedMotion.matches && !hurry && sceneOnScreen() && pageIsVisible()) {
+        await beat(550);
+      }
+      onDeath(cmd, interpretation, result.events);
+    } else if (!levelWon) {
       saveState();
     }
     // Green has to mean the step did something. A fizzle and an antic both
@@ -1215,6 +1291,7 @@ async function runPlan(): Promise<void> {
   if (!rows.some((li) => rowInput(li).value.trim())) return;
   closeCompletions();
   planInFlight = true;
+  hurry = false;
   updateActionControls();
 
   try {
@@ -1307,6 +1384,7 @@ async function runPlan(): Promise<void> {
     }
   } finally {
     planInFlight = false;
+    hurry = false;
     updateActionControls();
   }
 }
@@ -1366,7 +1444,23 @@ async function copyWinningPlan(): Promise<void> {
       `SYSTEM: ${SYSTEM_LINE}`,
       ...session.completedPlans[level].map((step, index) => `${index + 1}. ${step}`),
     ].join('\n'));
-  const text = blocks.join('\n\n');
+  await copyText(blocks.join('\n\n'), 'copy-plan');
+}
+
+/**
+ * The war story, in the player's own words: what they said, where, and what it
+ * taught. Nothing here is authored after the fact. It is the ledger, as text.
+ */
+async function copyDeaths(): Promise<void> {
+  const lines = session.ledger.map((entry) => {
+    const where = entry.level ? `, ${roomPhrase(entry.level)}` : '';
+    const lesson = lessonFor(entry.lessonId);
+    return `Death ${entry.n}${where}: “${entry.cmd}”${lesson ? ` → ${lesson.title}` : ''}`;
+  });
+  await copyText(lines.join('\n'), 'copy-deaths');
+}
+
+async function copyText(text: string, buttonId: string): Promise<void> {
   let copied: boolean;
   try {
     await navigator.clipboard.writeText(text);
@@ -1383,7 +1477,7 @@ async function copyWinningPlan(): Promise<void> {
     scratch.remove();
   }
   audio.playUi(copied ? 'select' : 'fizzle');
-  $('copy-plan').textContent = copied ? 'copied!' : 'copy unavailable';
+  $(buttonId).textContent = copied ? 'copied!' : 'copy unavailable';
 }
 
 // ── event wiring and boot ──────────────────────────────────────────────────
@@ -1408,6 +1502,7 @@ $('plan-fresh').addEventListener('click', () => {
 $('all-lessons').addEventListener('click', openLessonsSheet);
 $('close-lessons').addEventListener('click', closeLessonsSheet);
 $('copy-plan').addEventListener('click', () => void copyWinningPlan());
+$('copy-deaths').addEventListener('click', () => void copyDeaths());
 $('retry-button').addEventListener('click', () => {
   resetAfterDeath();
 });
@@ -1448,6 +1543,7 @@ muteButton.addEventListener('click', () => {
 document.addEventListener('pointerdown', () => { void audio.unlock(); }, { capture: true });
 document.addEventListener('keydown', (event) => {
   void audio.unlock();
+  if (planInFlight) hurry = true;
   const modal = activeModal();
   if (sheetOpen) {
     if (event.key === 'Escape') {
@@ -1479,6 +1575,7 @@ document.addEventListener('keydown', (event) => {
 }, { capture: true });
 
 document.addEventListener('pointerdown', (event) => {
+  if (planInFlight) hurry = true;
   const target = eventTargetElement(event);
   if (sheetOpen) {
     if (!target?.closest('#lessons-sheet .card')) closeLessonsSheet();
