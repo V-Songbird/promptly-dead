@@ -2414,7 +2414,11 @@ const VERDICT_STYLE: Partial<Record<WorldVerdict, VerdictStyle>> = {
   leak: [0x8f2630, 0x641019, 1.25],
   improvised: [0x8f3d3a, 0x5c1512, 1.2],
   unbounded: [0x8f3d3a, 0x5c1512, 1.2],
+  overfit: [0x8f3d3a, 0x5c1512, 1.2],
 };
+// Every fatal verdict the Frame can hand down has a plate. The seventh record
+// shipped with its death animated and its plate empty; test/contract.test.ts
+// now reads these two tables against the outcomes that reach them.
 const VERDICT_TEXT: Partial<Record<WorldVerdict, string>> = {
   accepted: 'ACCEPTED · EXIT LATCH · LOOK ONLY; DO NOT PULL',
   rejected: 'REJECTED · WRONG EXAMPLES · DOORS SEALED',
@@ -2422,6 +2426,7 @@ const VERDICT_TEXT: Partial<Record<WorldVerdict, string>> = {
   leak: 'ASKED FOR AN EXTRA FIELD · RED CORD PULLED',
   improvised: 'NO EXAMPLES · I MADE ONE UP · LATCH PULLED',
   unbounded: 'NO BOUNDARY CLIPPED · DEMONSTRATOR PULLED THE LATCH',
+  overfit: 'TWO EXAMPLES AGREED ON EVERY WORD · DEMONSTRATOR PULLED THE LATCH',
 };
 
 // The things a room lets you pick up and carry off, in the order they are drawn.

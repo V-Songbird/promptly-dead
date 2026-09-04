@@ -1733,9 +1733,11 @@ design history; where they conflict with this section, this section wins.
   prompting minimum.
 - **Context is a boundary, and the brief is the whole of it.** The plan panel
   has always been one: a locked system line, at most ten ordered steps, replayed
-  from the top, and nothing that was not written down. One line beside the
-  system instruction now says so out loud, and the copy-your-prompts export has
-  produced exactly that artifact since room 1.
+  from the top, and nothing that was not written down. The copy-your-prompts
+  export has produced exactly that artifact since room 1. The line that said so
+  beside the system instruction was retired on 2026-09-04 (15.4): thirty-six
+  words naming a mechanic the panel already showed, read before the first step.
+  The room's goal is pinned in its place.
 - **Delegation is about what crosses, not about how many go.** The Long Garden
   sends a fixed roster of three scouts, each once, each carrying only its slate.
   A scout has none of the sender's context and cannot come back to ask; whatever
@@ -2064,7 +2066,7 @@ surface draws from it.
 - **The tube.** `#crt` lays static scanlines and a corner falloff over the
   canvas and under `#labels`, so the room reads as a CRT and the text stays
   crisp. `#vignette` keeps the death and win flashes.
-- **Every log line is tagged.** `you | genie | room | lesson | goal | note`
+- **Every log line is tagged.** `you | genie | room | lesson | note`
   prints as a monospace chip in a fixed left column, so who is speaking survives
   a greyscale screenshot, the same double-coding rule the plan rows already
   obeyed. `--faint` is the quietest ink that carries text and is held at 4.7:1.
@@ -2507,3 +2509,118 @@ claim and four of them the picture disagreeing with the fiction.
 - **The hero and the rack moved west**, into the gap the cut gardener left.
 
 No lesson, death or win condition changed except the added `route` setback.
+
+## 15. The opening pass (2026-09-04, owner verdict)
+
+The owner's verdict after playing the shipped campaign: not fun enough, the
+Gallery overwhelming and niche, and the whole thing needed to hook a player in
+the first ten seconds. Six game-design skills were read against the build and
+the live site was played before anything changed. The diagnosis, and what each
+finding became, in the order the batches shipped (roadmap 072-076).
+
+### 15.1 The first death is free
+
+The cold start opened on 67 words of intro, two empty plan rows and silence:
+audio is gesture-gated and nothing asked for a gesture. The premise — "I choose
+badly, on purpose" — was described, never performed, and the player's first act
+was to author a plan from a blank page.
+
+- **A title card on every boot.** One line and a key. Dismissing it is the
+  gesture that unlocks audio, so the room theme plays from the first frame of
+  play. It is not a tutorial and README's promise of none stands: it says what
+  the game is in eleven words and asks for a key.
+- **A true first visit runs the wrong plan for you.** With no saved session,
+  the plan arrives already filled with `DEMO_PLAN` — `free Pip`, the room goal
+  typed as if it were a step — and runs itself. The hero walks straight at Pip,
+  through the gnoll, and the card explains. The player's first act is to edit a
+  dead line. Why that line: it is `ROOM_GOALS[1]` verbatim; it is not ambiguous,
+  so the once-only house-rule line waits for the player's own first choice; and
+  its lesson is the opening's thesis, `avoid-vague-verbs` — a goal is not a plan.
+  `demoRun` in `main.ts` waives the death, the ledger row, the lesson, the
+  command and the attempt count. `test/plan.test.ts` holds the line to dying.
+  Once per browser: `freshRun` rewrites the save, so "start over" is not cold.
+- **The dismissing keystroke is eaten.** `resetAfterDeath` used to write the
+  key that closed the card over the fatal row, against its own comment and
+  roadmap 057. The fix is usually a word in the middle of what was typed; the
+  row now comes back whole with the caret at its end.
+- `INTRO` is 25 words. The room's two-cells-two-keys inventory is on the
+  stage, where it always was.
+
+### 15.2 The genie speaks on the stage
+
+The reading and every death landed as italic prose in the side panel while the
+picture stayed a dim box under its labels; the juice was there (hitstop, shake,
+bursts) but the meaning of an outcome was only ever text.
+
+- `stageCaption(text, kind)` in `render.ts`: a `<p id="caption">` inside
+  `#labels`, anchored to a `THREE.Object3D` 1.15 above the hero root and
+  projected with the same three lines `updateLabels` uses. Never drawn into the
+  canvas. A reading fades after `min(9, max(3.5, words × 0.4))` seconds; a
+  death line stays until the room resets. Under the pin threshold it keeps only
+  its first sentence.
+- **Speech, not a label.** It says what was heard, never what a thing is
+  called, so 12.2's name-only rule does not reach it. `#labels` is
+  `aria-hidden`; the transcript remains the accessible record.
+- Order on a fatal step: the reading rides the walk, `settleScene(1400)`, the
+  death line lands where the hero fell, `beat(900)`, then the card. Scene
+  clicks caption nothing: the hero did nothing.
+- Cleared on a room change, on a reset out of death, and explicitly on a
+  same-room plan reset, a fresh run and a warp.
+
+### 15.3 Light and camera
+
+- Ambient `(0x594a3c, 1.25)` → `(0x6b5b4b, 1.75)`; hemisphere
+  `(0x4a4036, 0x191008, 0.8)` → `(0x5e5246, 0x24190f, 1.2)`; torch lights 11 →
+  13; `FOGS` for rooms 1-4 one notch lighter and about 15% further back; the
+  CRT scanline layer 0.55 → 0.25.
+- `CAM` rooms 1-3 about a sixth closer, room 4 about 13%. Room 5 stays where
+  14.12 measured it: one notch closer clamps the south gate's label against the
+  frame, and a clamped label is the sign a prop has left the picture.
+
+### 15.4 The goal is pinned
+
+"Free Pip." was a transcript line and scrolled off with the first death.
+`#plan-goal` now sits above the steps, filled by `syncGoal` on every render;
+the four transcript goal lines and the `goal` log class are gone. `#brief-note`
+is retired with it (12.3).
+
+### 15.5 Three rooms and a wing
+
+Rooms 3-5 teach agent-harness idioms — exact `@paths`, `/riders`, XML few-shot
+records, subagents — and their intros run 84, 117 and 202 words; rooms 1-2
+teach prompt hygiene with things you can pick up. The owner judged the Gallery
+overwhelming and niche and chose the split.
+
+- `MAIN_LEVELS = [1, 2, 3]` and `WING_LEVELS = [4, 5]` in `world.ts`.
+  `CAMPAIGN_LEVELS` stays the whole set of five on purpose: every level-keyed
+  table, sweep, save whitelist and the warp read it, and a room missing from it
+  looks like a room that works (roadmap 063).
+- Winning room 3 opens the campaign's victory card: "The iron door opens.",
+  the recap, and a paragraph built from `LESSONS` and `WING_LESSON_IDS` — never
+  a literal — saying the three rooms hold twelve of the fifteen lessons and
+  naming the three the wing holds. `#wing-button`, or any key, goes up the
+  stairs through the library's interstitial into the gallery. Winning room 5
+  opens the wing's card, "Out. Into the daylight.", as before.
+- A saved `victory` means the campaign cleared and stays true through the wing;
+  `victoryCardAtBoot` reopens only the card a session was standing on, and
+  never while a next room is pending behind an interstitial.
+- The HUD still counts lessons of fifteen. `test/game.test.ts` proves the three
+  rooms teach exactly `LESSONS` minus the wing's three, so the victory sentence
+  cannot drift from the data.
+
+### 15.6 Music
+
+Recorded at 12.2, "A theme is a small song, not a loop": sections joined by
+`song()`, a bass, a lead and a kit or weather in every room, per-track `attack`
+and `detune`, and `tools/theme-audition.html` to judge a piece without warping
+through its room.
+
+### 15.7 Small fixes
+
+- The `overfit` verdict had no plate: `VERDICT_STYLE` and `VERDICT_TEXT` in
+  `render.ts` omitted it, so the newest gallery death animated the latch and
+  hung an empty label. Both tables have the row, and `test/contract.test.ts`
+  reads them against the outcomes that reach the Frame.
+- An antic beat still counted six examples after the seventh record shipped.
+- The link-preview image is an absolute URL at the site's home, with `og:url`
+  beside it, now that the game has one.

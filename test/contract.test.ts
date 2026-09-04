@@ -59,6 +59,48 @@ void test('index.html loads the vendored renderer and no remote one', () => {
   assert.doesNotMatch(html, /<script[^>]*\bsrc="https?:/i, 'the page must not fetch script from another host');
 });
 
+// The one thing on the page that must be a remote URL: link-preview scrapers do
+// not all resolve a relative image against the page, and the game has a home.
+void test('the link-preview card is an absolute URL at the site the game lives at', () => {
+  const html = text('index.html');
+  const home = 'https://v-songbird.github.io/promptly-dead/';
+  assert.match(html, new RegExp(`<meta property="og:url" content="${home}"`));
+  assert.match(html, new RegExp(`<meta property="og:image" content="${home}assets/brand/`));
+});
+
+// ---------------------------------------------------------------------------
+// Every verdict the Frame hands down has a plate to say so
+// ---------------------------------------------------------------------------
+//
+// The gallery's seventh record shipped with its death — `overfit` — animating
+// the latch and the weight and hanging an empty plate: VERDICT_TEXT and
+// VERDICT_STYLE in render.ts are hand-authored tables, and nothing checked them
+// against the outcomes model.ts declares. Read as source, like the determinism
+// check above, because render.ts needs a browser to import. `formless` is not
+// listed: the engine hands it to the room as `rejected`.
+
+const PLATE_OUTCOMES = ['accepted', 'rejected', 'contradiction', 'improvised', 'leak', 'overfit', 'unbounded'];
+
+function tableKeys(source: string, name: string): string[] {
+  const start = source.indexOf(`const ${name}`);
+  assert.ok(start >= 0, `${name} is missing from render.ts`);
+  const body = source.slice(start, source.indexOf('};', start));
+  return [...body.matchAll(/^\s*([a-z]+):/gm)].map((match) => match[1] ?? '');
+}
+
+void test('every verdict outcome that reaches the Frame has plate text and a style', () => {
+  const source = text('src/render.ts');
+  const declared = text('src/model.ts');
+  for (const outcome of PLATE_OUTCOMES) {
+    assert.ok(declared.includes(`'${outcome}'`), `model.ts no longer declares ${outcome}`);
+  }
+  for (const name of ['VERDICT_TEXT', 'VERDICT_STYLE']) {
+    const keys = tableKeys(source, name);
+    const missing = PLATE_OUTCOMES.filter((outcome) => !keys.includes(outcome));
+    assert.deepEqual(missing, [], `${name} has no row for these verdicts`);
+  }
+});
+
 // ---------------------------------------------------------------------------
 // The deterministic core
 // ---------------------------------------------------------------------------

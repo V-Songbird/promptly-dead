@@ -1999,7 +1999,7 @@ const ANTIC_BEATS: AnticCatalog = {
       '*': (w, name) => `You measure ${name}. Vale watches with open professional approval and revises nothing.`,
     },
     count: {
-      none: 'Six examples, two clips, one job. The arithmetic was never the hard part.',
+      none: 'Seven examples, two clips, one job. The arithmetic was never the hard part.',
     },
     perform: {
       none: 'You perform for the gallery. Vale checks the shape of it, never the choice, and awards nothing.',
