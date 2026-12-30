@@ -14,8 +14,7 @@ what, and walks you through a first change. Start there, then come back.
 
 Read [DESIGN.md](DESIGN.md#12-authoritative-as-built-contract-2026-08-11). It is
 the authoritative as-built contract, not a wish list. `PROMPTING_GUIDANCE.md`
-maps every lesson a room teaches to the real prompting practice behind it, and
-`ROADMAP.jsonl` governs structural work in this repository.
+maps every lesson a room teaches to the real prompting practice behind it.
 
 Open an issue before a large change. A room rework, a new level, or anything
 that touches the interpreter seam is worth agreeing on first.

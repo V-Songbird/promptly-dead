@@ -246,9 +246,8 @@ version.
 ## While you are here
 
 The dungeon is a joke about being taken literally. These are the tools I built
-for the days when that stops being funny — Claude Code plugins, part of
-[**foundry**](https://github.com/V-Songbird/foundry), and all three were used
-to build this game.
+for the days when that stops being funny — three Claude Code plugins, all used
+to build this game. They are retired now and get no updates.
 
 | | |
 | --- | --- |

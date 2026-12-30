@@ -1,7 +1,7 @@
 **What changed**
 
 **Why**
-Link the issue or the `ROADMAP.jsonl` entry.
+Link the issue.
 
 **Checks**
 - [ ] `npm run check` passes.
