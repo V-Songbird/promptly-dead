@@ -162,7 +162,6 @@ the order that keeps the test suite green. Ask for it before you start, or read
 | [DESIGN.md](DESIGN.md#12-authoritative-as-built-contract-2026-08-11) | **Authoritative.** The as-built contract. If code and DESIGN disagree, one of them is a bug. |
 | [PROMPTING_GUIDANCE.md](PROMPTING_GUIDANCE.md) | Every lesson mapped to the real prompting practice, and which dungeon bits are invented. |
 | [PIXEL_ART_PIPELINE.md](PIXEL_ART_PIPELINE.md) | The visual contract and the sprite provenance rules. |
-| `ROADMAP.jsonl` | Governs structural work. Read it before you restructure anything. |
 | [AUDIT.md](AUDIT.md) | A historical record of the 2026-08-12 blind pass, at four rooms. Not current. |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | The house rules and the pull request checklist. |
 
